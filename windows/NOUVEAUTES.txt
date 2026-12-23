@@ -1,5 +1,6 @@
 Nouvel onglet Fichiers : vos fichiers 3MF rangés dans des dossiers, avec leur image, à renommer ou à déplacer.
 « Scanner le dossier » retrouve les fichiers 3MF que vous avez déjà rangés, sous-dossiers compris.
+Chaque fichier a son bouton Imprimer, qui vérifie vos filaments puis ouvre Bambu Studio, et sa corbeille.
 Importer et Envoyer vers Bambu Studio demandent le dossier et le nom du fichier.
 Les sauvegardes automatiques s'importent directement depuis les réglages, sans chercher le fichier.
 Le bouton « Accueil » remplace « Retour aux bobines ».
