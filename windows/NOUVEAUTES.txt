@@ -1,2 +1,3 @@
-Les réglages sont rangés en onglets, avec un ! sur celui qui demande une action.
-Nouvel onglet Base de données : sauvegarder, importer une sauvegarde, et purger l'historique, les bobines ou tout, avec une copie de sécurité juste avant.
+Nouvel onglet Fichiers : vos fichiers 3MF rangés dans des dossiers, à choisir dès l'import.
+Les sauvegardes automatiques s'importent directement depuis les réglages, sans chercher le fichier.
+Le bouton « Accueil » remplace « Retour aux bobines ».
