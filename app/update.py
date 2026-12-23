@@ -101,7 +101,7 @@ class Updates:
             return {"packages": []}
         return {"packages": [{
             "package": "SuiviFilament", "version": e["version"], "dname": "Suivi filament",
-            "desc": "Suit les bobines de filament et la consommation d'une imprimante Bambu Lab A1.",
+            "desc": "Suit les bobines de filament et la consommation d'une imprimante Bambu Lab.",
             "link": e["link"], "md5": e["md5"], "size": e["size"], "changelog": e["changelog"],
             "thumbnail": [self.base + "icone-72.png", self.base + "icone-256.png"],
             "thumbnail_retina": [self.base + "icone-256.png"] * 2, "snapshot": [],

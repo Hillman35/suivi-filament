@@ -1,4 +1,4 @@
-# Suivi des filaments pour Bambu Lab A1
+# Suivi des filaments pour Bambu Lab
 
 Application web à héberger sur un NAS Synology. Elle lit l'imprimante par le réseau local et déduit le filament utilisé de chaque bobine.
 
@@ -23,7 +23,7 @@ Pour publier une version : `sh synology/publier.sh 1.4.1-0007 "Ce qui change"`, 
 ## Ce qu'il faut
 
 - Pour le `.spk`, un NAS sous DSM 7. Pour l'autre méthode, DSM 7.2 ou plus récent avec le paquet **Container Manager** (il n'est pas proposé sur tous les modèles : cherchez-le dans le Centre de paquets).
-- L'A1 et le NAS sur le même réseau, avec de préférence une adresse IP fixe pour l'imprimante, réservée dans votre box.
+- L'imprimante et le NAS sur le même réseau. Si son adresse IP change, l'application la retrouve par son numéro de série.
 - Une carte SD dans l'imprimante et l'option « Store sent files on external storage » activée. Sans cela, les impressions sont suivies mais leur poids est à saisir à la main.
 
 ## Installation avec Container Manager
@@ -37,9 +37,17 @@ Pour publier une version : `sh synology/publier.sh 1.4.1-0007 "Ce qui change"`, 
 
 Si le port 8484 est déjà pris, changez le nombre de gauche dans `docker-compose.yml`.
 
+## Modèles pris en charge
+
+L'application est écrite pour l'A1 avec AMS lite. Elle reconnaît le modèle et suit aussi, d'après les messages documentés par d'autres projets, l'A1 mini, les séries P1, X1, P2S, H2 et X2D, l'A2L, les AMS HT et les imprimantes à deux buses. Rien de cela n'a été essayé sur de vraies machines. Pour les modèles qui rangent les filaments à l'intérieur (H3C, P3C), le poids est suivi mais la bobine est à choisir dans l'historique.
+
+Pour changer d'imprimante, cherchez ou saisissez la nouvelle dans les **Réglages** : elle remplace l'ancienne. Bobines, historique et fichiers sont conservés, les emplacements repartent de zéro. L'application suit une imprimante à la fois.
+
+Si la recherche ne trouve rien, vérifiez que le pare-feu de DSM laisse entrer le port UDP 2021. Elle ne voit pas une imprimante placée sur un autre réseau : saisissez alors son adresse.
+
 ## Premiers réglages
 
-1. Ouvrez les **Réglages** avec la roue dentée en haut à droite, puis saisissez l'adresse IP, le numéro de série et le code d'accès de l'imprimante.
+1. Ouvrez les **Réglages** avec la roue dentée en haut à droite, puis choisissez **Chercher l'imprimante sur le réseau**, ou saisissez vous-même son adresse IP et son numéro de série. Le code d'accès, affiché sur l'écran de l'imprimante, est toujours à saisir.
 2. Appuyez sur **Tester l'accès aux fichiers**.
 3. En haut de la page, touchez chaque emplacement pour indiquer la bobine qui s'y trouve. Les bobines Bambu avec puce sont ensuite reconnues automatiquement.
 

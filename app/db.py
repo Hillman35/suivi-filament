@@ -119,6 +119,7 @@ DEFAULTS = {
     "sd_keep": "[]",   # fichiers présents à l'activation, à ne jamais supprimer tout seul
     "files_gb": "5",   # place maximale des copies de fichiers 3MF sur le NAS ; 0 pour ne rien garder
     "files_dir": "",   # dossier choisi pour ces copies ; vide pour celui de l'application
+    "model": "",       # modèle indiqué par l'imprimante
     "seen": "",        # l'imprimante a déjà répondu avec ces réglages
 }
 

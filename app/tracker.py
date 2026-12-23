@@ -32,25 +32,59 @@ def to_int(value, default=None):
         return default
 
 
-def flat_slot(value) -> int | None:
-    """Emplacement d'après « ams_mapping » : 0 à 15 pour l'AMS, 254/255 pour la bobine externe."""
+# Numéros d'emplacement, comme dans « ams_mapping » : 0 à 15 pour quatre AMS de quatre bobines, 16 à 23 pour les AMS HT
+# (unités 128 à 135, une bobine chacune), 24 à 27 pour l'AMS lite d'une A2L (unité 16), 254 pour la bobine externe et
+# 255 pour la seconde des imprimantes à deux buses. Ces numéros sont aussi les bits de « tray_exist_bits ».
+AMS_SLOTS = 28
+
+
+def unit_slot(unit, tray) -> int | None:
+    """Emplacement d'après le numéro d'unité et la position dans l'unité."""
+    if unit is None or tray is None or tray < 0:
+        return None
+    if 0 <= unit < 4 and tray < 4:
+        return unit * 4 + tray
+    if 128 <= unit < 136 and tray == 0:
+        return 16 + unit - 128
+    if unit == 16 and tray < 4:
+        return 24 + tray
+    return None
+
+
+def external(unit, dual=False) -> int:
+    """Une imprimante à une buse n'a qu'une bobine externe, numérotée 254 ou 255 selon les messages."""
+    return unit if dual else EXTERNAL
+
+
+def flat_slot(value, detail=None, dual=False) -> int | None:
+    """Emplacement d'après « ams_mapping », complété par « ams_mapping2 » : {'ams_id', 'slot_id'}, seul à dire
+    qu'un filament vient de la bobine externe sur les modèles récents."""
+    if isinstance(detail, dict):
+        unit, tray = to_int(detail.get("ams_id")), to_int(detail.get("slot_id"))
+        if unit in (254, 255):
+            return None if tray == 255 else external(unit, dual)
+        slot = unit_slot(unit, tray)
+        if slot is not None:
+            return slot
     value = to_int(value)
     if value is None or value < 0:
         return None
     if value in (254, 255):
-        return EXTERNAL
-    return value if value < 16 else None
+        return external(value, dual)
+    if value >= 512:                        # AMS HT, impression lancée depuis l'écran : unité x 4
+        return unit_slot(value // 4, value % 4)
+    if value >= 128:
+        return unit_slot(value, 0)
+    return value if value < AMS_SLOTS else None
 
 
-def packed_slot(value) -> int | None:
+def packed_slot(value, dual=False) -> int | None:
     """Emplacement d'après « mapping », codé unité << 8 | position."""
     value = to_int(value)
     if value is None or value == 0xFFFF or value < 0:
         return None
     unit, tray = value >> 8, value & 0xFF
-    if unit in (254, 255):
-        return EXTERNAL
-    return unit * 4 + tray if unit < 4 and tray < 4 else None
+    return external(unit, dual) if unit in (254, 255) else unit_slot(unit, tray)
 
 
 class Tracker:
@@ -68,8 +102,20 @@ class Tracker:
             self.state: dict = {}
             self.trays: dict[int, dict] = {}
             self.has_ams = False
+            self.dual = False           # deux buses, donc deux bobines externes
+            self.outside = False
             self.start_cmd: dict | None = None
             self.need_sync = True
+
+    def replaced(self):
+        """Une autre imprimante prend la suite : bobines et historique restent, les emplacements repartent de zéro."""
+        with self.lock, self.db:
+            cur = self.current()
+            if cur:
+                self._finish(cur, "unknown", live=False)
+            self.db.run("DELETE FROM slots")
+            self.db.run("UPDATE prints SET file_path = ''")
+            self.reset()
 
     def disconnected(self):
         """Une impression a pu finir et une autre commencer pendant la coupure."""
@@ -89,7 +135,7 @@ class Tracker:
             if msg.get("command", "push_status") != "push_status":
                 return
             for key, value in msg.items():
-                if key not in ("ams", "vt_tray"):
+                if key not in ("ams", "vt_tray", "vir_slot"):
                     self.state[key] = value
             self._merge_trays(msg)
             if self.need_sync:
@@ -103,10 +149,13 @@ class Tracker:
         if str(msg.get("result", "success")).lower() != "success":
             return
         mapping = None
-        if msg.get("use_ams") is False:
+        flat, detail = msg.get("ams_mapping") or [], msg.get("ams_mapping2") or []
+        if msg.get("use_ams") is False and not self.dual:
             mapping = "external"
-        elif msg.get("ams_mapping"):
-            mapping = [flat_slot(v) for v in msg["ams_mapping"]]
+        elif flat or detail:
+            size = max(len(flat), len(detail))
+            detail = detail if len(detail) == size else [None] * size      # listes de tailles différentes : on ignore le détail
+            mapping = [flat_slot(v, d, self.dual) for v, d in zip([*flat, *[None] * (size - len(flat))], detail)]
         plate = re.search(r"plate_(\d+)\.gcode", str(msg.get("param", "")))
         self.start_cmd = {"at": time.monotonic(), "name": msg.get("subtask_name") or "",
                           "mapping": mapping, "plate": int(plate[1]) if plate else None}
@@ -134,14 +183,12 @@ class Tracker:
                     self.state[key] = value
             for unit in ams.get("ams") or []:
                 uid = to_int(unit.get("id"))
-                if uid is None or not 0 <= uid < 4:
-                    continue
-                self.has_ams = True
                 for tray in unit.get("tray") or []:
                     tid = to_int(tray.get("id"))
-                    if tid is None or not 0 <= tid < 4:
+                    slot = unit_slot(uid, tid)
+                    if slot is None:
                         continue
-                    slot = uid * 4 + tid
+                    self.has_ams = True
                     # Un emplacement vidé n'a plus que son numéro. S'il y a aussi « state », la bobine
                     # peut être en cours de lecture : seul tray_exist_bits dit alors si elle est là.
                     if set(tray) == {"id"}:
@@ -157,11 +204,19 @@ class Tracker:
                     mask = None
                 if mask is not None:
                     for slot in self.trays:
-                        if slot != EXTERNAL:
+                        if slot < AMS_SLOTS:
                             self.trays[slot]["_exists"] = bool(mask >> slot & 1)
                             touched.add(slot)
-        if isinstance(msg.get("vt_tray"), dict):
-            self.trays.setdefault(EXTERNAL, {}).update(msg["vt_tray"])
+        extruders = ((msg.get("device") or {}).get("extruder") or {}).get("info") if isinstance(msg.get("device"), dict) else None
+        outside = [v for v in msg.get("vir_slot") or [] if isinstance(v, dict) and to_int(v.get("id")) in (254, 255)]
+        self.dual = self.dual or len(extruders or []) > 1 or len(outside) > 1
+        if outside:                 # modèles récents ; ils envoient aussi « vt_tray », moins précis
+            self.outside = True
+        elif isinstance(msg.get("vt_tray"), dict) and not self.outside:
+            outside = [{"id": EXTERNAL, **msg["vt_tray"]}]
+        for tray in outside:
+            slot = external(to_int(tray.get("id"), EXTERNAL), self.dual)
+            self.trays.setdefault(slot, {}).update(tray)
         for slot in touched:
             self._sync_slot(slot)
 
@@ -332,15 +387,17 @@ class Tracker:
         if mapping and index < len(mapping) and mapping[index] is not None:
             return mapping[index]
         if self.trays and not self.has_ams:
-            return EXTERNAL
+            return None if self.dual else EXTERNAL
         if not live:
             return None
         packed = self.state.get("mapping")
-        if isinstance(packed, list) and index < len(packed) and packed_slot(packed[index]) is not None:
-            return packed_slot(packed[index])
-        if total == 1 and self.state.get("gcode_state") == "RUNNING":
+        if isinstance(packed, list) and index < len(packed) and packed_slot(packed[index], self.dual) is not None:
+            return packed_slot(packed[index], self.dual)
+        # Avec deux buses, « tray_now » ne dit pas de quelle unité il s'agit.
+        if total == 1 and not self.dual and self.state.get("gcode_state") == "RUNNING":
             now_slot = to_int(self.state.get("tray_now"))
-            if now_slot is not None and (0 <= now_slot < 16 or now_slot == EXTERNAL):
+            now_slot = None if now_slot == 255 else flat_slot(now_slot)
+            if now_slot is not None and (now_slot == EXTERNAL or now_slot in self.trays):
                 return now_slot
         same = [s for s, t in self.trays.items() if self.tray_present(s) and t.get("tray_type") == usage["material"]
                 and str(t.get("tray_color", ""))[:6].upper() == usage["color_hex"]]
@@ -350,14 +407,14 @@ class Tracker:
 
     def view(self) -> dict:
         with self.lock:
-            slots = [EXTERNAL] if not self.has_ams else sorted(s for s in self.trays if s != EXTERNAL) + [EXTERNAL]
+            slots = sorted(s for s in self.trays if s < AMS_SLOTS) + ([254, 255] if self.dual else [EXTERNAL])
             assigned = self.db.slots()
             slots += [s for s in assigned if s not in slots]
             return {
                 "gcode_state": self.state.get("gcode_state"),
                 "remaining_min": to_int(self.state.get("mc_remaining_time")),
                 "active_slot": to_int(self.state.get("tray_now")),
-                "has_ams": self.has_ams,
+                "has_ams": self.has_ams, "dual": self.dual,
                 "slots": [{
                     "slot": s, "spool_id": assigned.get(s),
                     "present": self.tray_present(s),

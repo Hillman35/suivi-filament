@@ -80,6 +80,10 @@ input, select { width: 100%; background: var(--panel); border: 1px solid var(--l
 .files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
 .files > span { flex: 1 1 100%; overflow-wrap: anywhere; }
 .files .link { font-size: inherit; }
+.printers { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
+.printers li { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.printers li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.printers li > :last-child { flex: none; }
 .folders { display: grid; gap: 6px; margin-bottom: 18px; max-height: 40dvh; overflow: auto; }
 .folders button { text-align: left; justify-content: flex-start; overflow-wrap: anywhere; }
 .help { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }

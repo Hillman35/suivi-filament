@@ -11,7 +11,7 @@ import sqlite3
 
 from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory
 
-from . import backup, folders
+from . import backup, discovery, folders
 from .archive import CHOICES
 from .barcodes import Barcodes
 from .catalog import Catalog
@@ -20,6 +20,7 @@ from .dsm import Sessions
 from .handoff import PORT, Handoff, lan_address
 from .printer import explain
 from .shop import FRESH, Shop, image_type
+from .tracker import AMS_SLOTS
 from .update import Updates
 
 PRINT_FIELDS = "id, name, started_at, ended_at, status, progress, has_data, note, has_cover, file_key != '' AS has_file, file_size, file_model, project_id, project_set"
@@ -153,7 +154,7 @@ def create_app(db, tracker, printer) -> Flask:
               OR EXISTS (SELECT 1 FROM usages u WHERE u.print_id = p.id AND u.spool_id IS NULL AND u.used_g > 0))""")["n"]
         active = with_usages(db.all(f"SELECT {PRINT_FIELDS} FROM prints WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1"))
         return jsonify(
-            printer={"status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, **tracker.view()},
+            printer={"model": printer.model(), "rack": printer.model() in discovery.RACK, "status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, **tracker.view()},
             spools=[{**s, "color_code": catalog.code(s)} for s in db.spools()], active=active[0] if active else None, month=month, todo=todo,
             low_g=float(s["low_g"]), actions=actions, keep_files=s["files_gb"] != "0", scanner=s["scanner"] == "1")
 
@@ -208,7 +209,7 @@ def create_app(db, tracker, printer) -> Flask:
         return jsonify(db.spool(spool_id))
 
     def slot_no(value) -> int:
-        if value not in range(16) and value != 254:
+        if value not in range(AMS_SLOTS) and value not in (254, 255):
             bad("Emplacement invalide.")
         return value
 
@@ -431,7 +432,7 @@ def create_app(db, tracker, printer) -> Flask:
         s = db.settings()
         code = s.pop("access_code")
         s.pop("sd_keep"), s.pop("files_dir")
-        return jsonify({**s, "has_code": bool(code), "files": tracker.archive.usage(), "files_choices": CHOICES})
+        return jsonify({**s, "model": printer.model(), "has_code": bool(code), "files": tracker.archive.usage(), "files_choices": CHOICES})
 
     @app.put("/api/settings")
     def settings_set():
@@ -454,6 +455,11 @@ def create_app(db, tracker, printer) -> Flask:
             new["scanner"] = "1" if data["scanner"] else "0"
         if "low_g" in data:
             new["low_g"] = number(data["low_g"], "Seuil d'alerte")
+        # Une autre imprimante remplace celle qui a déjà servi, à ne pas confondre avec un numéro mal saisi au départ.
+        replaced = (old["serial"] and new.get("serial", old["serial"]) != old["serial"]
+                    and (old["seen"] or db.one("SELECT 1 FROM prints WHERE status != 'manual'")))
+        if replaced and new["serial"] and "access_code" not in new:
+            bad("Saisissez aussi le code d'accès de la nouvelle imprimante.")
         if "sd_auto" in data:
             with_card(lambda: printer.sd.set_auto(bool(data["sd_auto"])))
         if "files_gb" in data:
@@ -465,8 +471,9 @@ def create_app(db, tracker, printer) -> Flask:
             tracker.archive.tidy()
         if any(str(new.get(k, old[k])) != old[k] for k in ("host", "serial", "access_code", "verify_tls")):
             if new.get("serial", old["serial"]) != old["serial"]:
-                tracker.reset()
-                db.set_settings({"sd_auto": "0"})      # une autre imprimante, donc une autre carte
+                printer.disconnect()
+                tracker.replaced() if replaced else tracker.reset()
+                db.set_settings({"sd_auto": "0", "sd_keep": "[]", "model": ""})      # une autre imprimante, donc une autre carte
             db.set_settings({"seen": ""})
             printer.configure()
         return jsonify(ok=True)
@@ -490,6 +497,10 @@ def create_app(db, tracker, printer) -> Flask:
         if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
             bad("Choisissez au moins un fichier.")
         return jsonify(with_card(lambda: printer.sd.delete(paths)))
+
+    @app.post("/api/discover")
+    def discover():
+        return jsonify(printers=discovery.search())
 
     @app.post("/api/test-files")
     def test_files():

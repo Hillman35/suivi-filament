@@ -1,7 +1,7 @@
 {
-  "version": "1.15.0-0025",
-  "file": "SuiviFilament-1.15.0-0025.spk",
-  "md5": "e17be7893c6eeac3e5d97d8cd997e1c8",
-  "size": 952320,
-  "changelog": "Réglages : choisissez le dossier du NAS où sont gardés les fichiers 3MF. Les copies existantes y sont déplacées, avec des noms lisibles."
+  "version": "1.16.0-0026",
+  "file": "SuiviFilament-1.16.0-0026.spk",
+  "md5": "55ea24e61bc5221d44e25f52d37c6730",
+  "size": 962560,
+  "changelog": "Réglages : l'application cherche l'imprimante sur le réseau, reconnaît son modèle et la retrouve si son adresse change. Vous pouvez changer d'imprimante sans perdre vos bobines ni l'historique."
 }

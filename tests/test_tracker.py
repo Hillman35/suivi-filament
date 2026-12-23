@@ -217,6 +217,12 @@ class FakePrinter:
     status, detail, files_ok = "online", "", None
     calls = 0
 
+    def model(self):
+        return "A1"
+
+    def disconnect(self):
+        pass
+
     def action(self):
         return ""
 

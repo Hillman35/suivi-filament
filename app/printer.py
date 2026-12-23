@@ -3,6 +3,7 @@ d'impression, dans sdcard.py."""
 from __future__ import annotations
 
 import ftplib
+import ipaddress
 import json
 import logging
 import os
@@ -13,12 +14,13 @@ import time
 
 import paho.mqtt.client as mqtt
 
-from . import threemf
+from . import discovery, threemf
 from .sdcard import SdCard
 
 log = logging.getLogger("printer")
 
 PUSH_ALL = json.dumps({"pushing": {"sequence_id": "0", "command": "pushall"}})
+GET_VERSION = json.dumps({"info": {"sequence_id": "0", "command": "get_version"}})
 RETRIES = (5, 30, 120, 300)
 MQTT_PORT = int(os.environ.get("PRINTER_MQTT_PORT", 8883))
 FTPS_PORT = int(os.environ.get("PRINTER_FTPS_PORT", 990))
@@ -55,12 +57,15 @@ class Printer:
         threading.Thread(target=self._file_worker, daemon=True).start()
         threading.Thread(target=self._watch, daemon=True).start()
 
-    def configure(self):
-        """(Re)démarre la connexion avec les réglages enregistrés."""
+    def disconnect(self):
         old, self.client = self.client, None
         if old:
             old.disconnect()
             old.loop_stop()
+
+    def configure(self):
+        """(Re)démarre la connexion avec les réglages enregistrés."""
+        self.disconnect()
         self.tracker.disconnected()
         self.last_message, self.files_ok, self.private = None, None, True
         s = self.db.settings()
@@ -79,6 +84,10 @@ class Printer:
         client.user_data_set(s["serial"])
         self.client = client
         threading.Thread(target=self._run, args=(client, s["host"]), daemon=True).start()
+
+    def model(self) -> str:
+        s = self.db.settings()
+        return s["model"] or discovery.PREFIXES.get(s["serial"][:3], "")
 
     def action(self) -> str:
         """Ce que la personne doit faire pour l'imprimante, ou rien. Une imprimante connue et éteinte ne demande rien."""
@@ -114,6 +123,7 @@ class Printer:
         self.status, self.detail = "waiting", "Connecté, en attente des données. Vérifiez le numéro de série si cela dure."
         client.subscribe(f"device/{serial}/report")
         client.publish(f"device/{serial}/request", PUSH_ALL)
+        client.publish(f"device/{serial}/request", GET_VERSION)
 
     def _on_disconnect(self, client, serial, flags, reason, props):
         if client is self.client:
@@ -131,6 +141,11 @@ class Printer:
             if not self.seen:
                 self.seen = True
                 self.db.set_settings({"seen": "1"})
+            info = data.get("info")
+            if isinstance(info, dict) and info.get("command") == "get_version":
+                model = discovery.model(info.get("module"))
+                if model:
+                    self.db.set_settings({"model": model})
             if isinstance(data.get("print"), dict):
                 self.tracker.handle(data["print"])
         except Exception:
@@ -144,9 +159,28 @@ class Printer:
             if client and client.is_connected() and self.tracker.need_sync:
                 client.publish(f"device/{self.db.settings()['serial']}/request", PUSH_ALL)
             try:
+                self.follow()
+            except Exception:
+                log.exception("Recherche de l'imprimante impossible")
+            try:
                 self.sd.clean()
             except Exception as error:      # nouvel essai au tour suivant
                 log.warning("Nettoyage de la carte SD impossible : %s", error)
+
+    def follow(self):
+        """La box a pu donner une autre adresse à l'imprimante : on la retrouve par son numéro de série."""
+        s = self.db.settings()
+        if self.status != "offline" or not self.seen or s["verify_tls"] != "1":
+            return
+        try:
+            ipaddress.IPv4Address(s["host"])
+        except ValueError:
+            return              # un nom d'hôte suit l'adresse tout seul
+        found = discovery.relocate(s["serial"], s["host"])
+        if found and self.status == "offline" and self.db.settings()["host"] == s["host"]:
+            log.info("L'imprimante a changé d'adresse : %s", found)
+            self.db.set_settings({"host": found})
+            self.configure()
 
     # ---------------------------------------------------------------- fichiers
 

@@ -11,7 +11,8 @@ const percent = s => {
 const level = s => { const p = Math.round(s.remaining_g / s.initial_g * 100); return p > 50 ? 'high' : p >= 25 ? 'half' : p >= 10 ? 'low' : 'end'; };
 const euros = v => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 const color = v => /^[0-9A-Fa-f]{6}$/.test(v || '') ? `#${v}` : '#888888';
-const slotName = s => s === 254 ? 'Bobine externe' : s < 4 ? `Emplacement ${s + 1}` : `AMS ${(s >> 2) + 1}, emplacement ${s % 4 + 1}`;
+const slotName = s => s >= 254 ? S.printer.dual ? `Bobine externe ${s === 254 ? 'gauche' : 'droite'}` : 'Bobine externe'
+  : s < 4 || s >= 24 ? `Emplacement ${s % 4 + 1}` : s < 16 ? `AMS ${(s >> 2) + 1}, emplacement ${s % 4 + 1}` : `AMS HT ${s - 15}`;
 const spoolKind = s => [s.material, s.variant].filter(Boolean).join(' ');
 const spoolColor = s => [s.color_name, s.color_code && `(${s.color_code})`].filter(Boolean).join(' ');
 const spoolName = s => [spoolKind(s), spoolColor(s)].filter(Boolean).join(' ');
@@ -135,7 +136,7 @@ function renderPrinter() {
     } else if (sl.present) {
       art = disc(sl.color, 1); title = sl.variant || sl.material || 'Bobine inconnue';
       sub = `<span class="warn small">${sl.tag ? 'Nouvelle bobine Bambu' : 'Quelle bobine ?'}</span>`;
-    } else { art = disc('', null); title = sl.slot === 254 ? 'Aucune' : 'Vide'; }
+    } else { art = disc('', null); title = sl.slot >= 254 ? 'Aucune' : 'Vide'; }
     return `<button class="slot" data-act="slot" data-slot="${sl.slot}">${art}<span class="small soft">${slotName(sl.slot)}</span><strong>${esc(title)}</strong>${sub}</button>`;
   }).join('')}</div>`;
 
@@ -151,7 +152,7 @@ function renderPrinter() {
       html += `<p class="notice">Il reste ${grams(s.remaining_g)} de ${esc(spoolName(s))} et l'impression en demande ${grams(s.reserved_g)}.</p>`;
   }
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
-  if ($('#printer-state')) $('#printer-state').innerHTML = p.status === 'unconfigured' ? '' : `${state}${p.detail && !S.actions.includes(p.detail) ? `<p class="small soft">${esc(p.detail)}</p>` : ''}`;
+  if ($('#printer-state')) $('#printer-state').innerHTML = p.status === 'unconfigured' ? '' : `${state}${p.model ? `<p class="small soft">Modèle : ${esc(p.model)}.${p.rack ? ' L\'application suit le poids de ses impressions, mais pas les bobines rangées dans l\'imprimante : vous les choisissez dans l\'historique.' : ''}</p>` : ''}${p.detail && !S.actions.includes(p.detail) ? `<p class="small soft">${esc(p.detail)}</p>` : ''}`;
   if ($('#actions')) $('#actions').innerHTML = S.actions.map(a => `<p class="notice"><b class="bang">!</b><span>${esc(a)}</span></p>`).join('');
 }
 
@@ -221,6 +222,8 @@ async function renderSettings() {
   if (tab !== 'settings') return;
   setHtml(`<p><button data-act="back">← Retour aux bobines</button></p><div id="actions"></div>
     <div class="settings"><div><h2>Imprimante</h2><div id="printer-state"></div>
+    <p><button data-act="find-printer">Chercher l'imprimante sur le réseau</button></p><div id="found" role="status"></div>
+    <p class="soft small">Ou remplissez les champs à la main.</p>
     <form data-form="settings">
       <label>Adresse IP<input name="host" value="${esc(s.host)}" placeholder="192.168.1.50" autocomplete="off"></label>
       <label>Numéro de série<input name="serial" value="${esc(s.serial)}" autocomplete="off"></label>
@@ -230,7 +233,7 @@ async function renderSettings() {
       <div class="actions"><button class="main">Enregistrer</button><button type="button" data-act="test-files">Tester l'accès aux fichiers</button></div>
       <p id="test" class="wide" role="status"></p>
     </form>
-    <p class="soft small">L'adresse IP et le code d'accès sont dans les réglages réseau de l'écran de l'A1. Pour connaître le poids des impressions, il faut une carte SD et l'option « Store sent files on external storage » activée. L'application ne lance et n'arrête aucune impression.</p>
+    <p class="soft small">L'adresse IP et le code d'accès sont dans les réglages réseau de l'écran de l'imprimante. Pour connaître le poids des impressions, il faut une carte SD, ou une clé USB selon le modèle, et l'option « Store sent files on external storage » activée. L'application ne lance et n'arrête aucune impression.</p>
     <h3 style="margin:22px 0 10px">Carte SD</h3>
     <p><button data-act="sd" ${s.host && s.has_code ? '' : 'disabled'}>Voir et libérer la carte SD</button></p>
     <label class="check"><input type="checkbox" id="sd-auto" ${s.sd_auto === '1' ? 'checked' : ''} ${s.host && s.has_code ? '' : 'disabled'}><span>Supprimer le fichier de la carte après chaque impression réussie<small>Seulement une fois son poids enregistré, dans les minutes qui suivent. Les fichiers présents au moment où vous cochez sont conservés. Un modèle copié ensuite à la main puis imprimé sera supprimé aussi. Pour relancer une impression supprimée, il faut la renvoyer depuis Bambu Studio.</small></span></label></div>
@@ -309,6 +312,30 @@ async function folderDialog(path = '') {
   document.querySelectorAll('#dialog [data-path]').forEach(b => { b.onclick = guard(() => folderDialog(b.dataset.path)); });
   if ($('#folder-use')) $('#folder-use').onclick = guard(e => r.denied ? folderDialog(r.path) : use(r.path, e.target));
   if ($('#folder-inner')) $('#folder-inner').onclick = guard(e => use('', e.target));
+}
+
+/* Recherche sur le réseau : remplit l'adresse et le numéro de série. Le code d'accès n'est jamais annoncé. */
+async function findPrinter(button) {
+  const box = $('#found'), form = $('[data-form=settings]');
+  button.disabled = true; box.innerHTML = '<p class="soft">Recherche en cours, une quinzaine de secondes…</p>';
+  try {
+    const { printers } = await api('POST', '/api/discover');
+    if (!box.isConnected) return;
+    const known = form.elements.serial.defaultValue, host = form.elements.host.defaultValue;
+    box.innerHTML = printers.length ? `<ul class="printers">${printers.map((p, i) => `<li><span><strong>${esc(p.name || p.model || 'Imprimante Bambu Lab')}</strong><br><span class="small soft">${esc([p.name && p.model, p.ip, `n° ${p.serial}`].filter(Boolean).join(', '))}</span></span>
+        ${p.serial === known && p.ip === host ? '<span class="small ok">Déjà enregistrée</span>' : `<button type="button" data-found="${i}">${p.serial === known ? 'Mettre à jour l\'adresse' : 'Choisir'}</button>`}</li>`).join('')}</ul>`
+      : `<div class="help"><p><strong>Aucune imprimante trouvée.</strong> Vérifiez que :</p><ol><li>l'imprimante est allumée et connectée au Wi-Fi ;</li><li>elle est sur le même réseau que le NAS, pas sur un réseau invité ;</li>
+        <li>le pare-feu de DSM, s'il est activé, laisse entrer le port UDP 2021.</li></ol><p>Vous pouvez aussi remplir les champs à la main.</p></div>`;
+    box.querySelectorAll('[data-found]').forEach(b => { b.onclick = () => {
+      const p = printers[+b.dataset.found], code = form.elements.access_code;
+      form.elements.host.value = p.ip; form.elements.serial.value = p.serial;
+      const same = p.serial === known;
+      if (!same) { code.required = true; code.placeholder = 'À lire sur l\'écran de l\'imprimante'; }
+      box.innerHTML = `<p class="ok">${same ? 'Nouvelle adresse remplie. Il reste à enregistrer.' : 'Adresse et numéro de série remplis. Saisissez le code d\'accès affiché dans les réglages réseau de l\'imprimante, puis enregistrez.'}</p>`;
+      (same ? $('button.main', form) : code).focus();
+    }; });
+  } catch (e) { box.innerHTML = ''; throw e; }
+  finally { button.disabled = false; }
 }
 
 async function showUpdate(force) {
@@ -980,6 +1007,7 @@ const ACTIONS = {
   'check-update': () => showUpdate(true),
   sd: () => sdDialog(),
   folder: () => folderDialog(),
+  'find-printer': b => findPrinter(b),
   'save-file': b => saveFile(history.prints.find(p => p.id === +b.dataset.print), b.dataset.kind),
   project: b => projectDialog(history.prints.find(p => p.id === +b.dataset.print)),
   scan: () => { scanDialog(); if (Scan.phone) scanPhoto(); },
@@ -1027,8 +1055,10 @@ document.addEventListener('submit', guard(async e => {
   const f = Object.fromEntries(new FormData(e.target));
   if (e.target.dataset.form === 'settings') {
     f.verify_tls = 'verify_tls' in f;
-    await api('PUT', '/api/settings', f);
-    toast('Réglages enregistrés'); await renderSettings(); await refresh();
+    const before = e.target.elements.serial.defaultValue.trim().toUpperCase();
+    const save = async () => { await api('PUT', '/api/settings', f); if ($('#dialog').open) $('#dialog').close(); toast('Réglages enregistrés'); await renderSettings(); await refresh(); };
+    if (!before || before === f.serial.trim().toUpperCase()) return save();
+    confirmBox('Remplacer l\'imprimante ?', 'Vos bobines, l\'historique et les fichiers 3MF sont conservés. Les emplacements repartent de zéro : vous indiquerez quelle bobine est où. La suppression automatique sur la carte SD est désactivée.', 'Remplacer', save);
   } else if (onSubmit) await onSubmit(f, e.submitter);
 }));
 document.addEventListener('input', e => { if (e.target.id === 'filter') { filter = e.target.value; renderSpools(); } });
