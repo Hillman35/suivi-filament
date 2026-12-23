@@ -399,7 +399,7 @@ const openSettings = name => { pane = name || (S.actions[0] || { pane }).pane; r
 async function renderSettings() {
   const s = await api('GET', '/api/settings');
   if (tab !== 'settings') return;
-  setHtml(`<p><button data-act="back">← Retour aux bobines</button></p>
+  setHtml(`<p><button data-act="back">← Accueil</button></p>
     <nav class="panes" role="tablist" aria-label="Réglages">${Object.entries(PANES).filter(([k]) => k !== 'machine' || s.backups).map(([k, name]) => `<button role="tab" data-act="pane" data-pane="${k}">${name}<b class="bang" hidden aria-label="action requise">!</b></button>`).join('')}</nav>
     <div id="actions"></div>
     <div class="settings"><div data-panel="printer"><h2>Imprimante</h2><div id="printer-state"></div>

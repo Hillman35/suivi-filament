@@ -1,7 +1,7 @@
 {
-  "version": "1.20.0-0030",
-  "file": "SuiviFilament-1.20.0-0030.spk",
-  "md5": "4324de40529add4a8eca106e669b9446",
+  "version": "1.20.1-0031",
+  "file": "SuiviFilament-1.20.1-0031.spk",
+  "md5": "2e05eb1c18848a0f902c78c482561968",
   "size": 993280,
-  "changelog": "Les réglages sont rangés en onglets, avec le ! sur celui qui demande une action. Nouvel onglet Base de données : sauvegarder, importer une sauvegarde, et purger l'historique, les bobines ou tout, avec une sauvegarde automatique juste avant."
+  "changelog": "Dans les réglages, le bouton de retour s'appelle maintenant Accueil."
 }
