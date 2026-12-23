@@ -1,7 +1,7 @@
 {
-  "version": "1.29.0-0040",
-  "file": "SuiviFilament-1.29.0-0040.spk",
-  "md5": "3da0c1ea637bab3981c563f09434b35c",
-  "size": 1013760,
-  "changelog": "Dans l'onglet Fichiers, chaque fichier a un bouton Imprimer, qui l'ouvre dans Bambu Studio, et une corbeille pour le supprimer."
+  "version": "1.30.0-0041",
+  "file": "SuiviFilament-1.30.0-0041.spk",
+  "md5": "9fca50fce958aa61ad2127bde68e7071",
+  "size": 1024000,
+  "changelog": "Dans l'onglet Fichiers, une pastille verte signale les fichiers dont vous avez tous les filaments, poids compris. Un anneau vert signale un poids inconnu ou une couleur seulement proche."
 }

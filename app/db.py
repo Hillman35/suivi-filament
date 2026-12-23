@@ -67,6 +67,11 @@ CREATE TABLE IF NOT EXISTS files (   -- copies créées par l'application : elle
 CREATE TABLE IF NOT EXISTS made_folders (   -- dossiers créés par l'application : la désinstallation ne retire que ceux-là, une fois vides
   path TEXT PRIMARY KEY
 );
+CREATE TABLE IF NOT EXISTS file_needs (   -- filaments demandés par chaque fichier de l'onglet Fichiers (needs.py) ; se refait tout seul
+  path TEXT PRIMARY KEY,
+  stamp TEXT NOT NULL,
+  plates TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS projects (   -- projets d'origine gardés sur le NAS (archive.py)
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,

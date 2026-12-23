@@ -20,6 +20,7 @@ from .control import LOCKED, Control, Locked
 from .db import now
 from .dsm import Sessions
 from .handoff import PORT, Handoff, lan_address
+from .needs import Needs
 from .printer import explain
 from .safety import Safety
 from .shop import FRESH, Shop, image_type
@@ -414,7 +415,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
 
     # ---------------------------------------------------------------- rangement par dossier (library.py)
 
-    library = tracker.archive.library
+    library, needs = tracker.archive.library, Needs(db)
 
     def in_library(work):
         try:
@@ -444,6 +445,15 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
     @app.delete("/api/library/folder")
     def library_remove():
         return jsonify(moved=in_library(lambda: library.remove(body().get("name"))))
+
+    @app.post("/api/library/needs")
+    def library_needs():
+        """Filaments demandés par un fichier, ou par tous ceux d'un dossier."""
+        folder, name = str(body().get("folder") or ""), body().get("name")
+        if name:
+            in_library(lambda: library.path(folder, name))
+        names = [str(name)] if name else [f["name"] for f in library.view()["files"] if f["folder"] == folder]
+        return jsonify(needs.many(tracker.archive.place(folder), names) if names else {"files": {}, "more": False})
 
     @app.post("/api/library/open")
     def library_open():
