@@ -647,7 +647,7 @@ const checkFile = file => guard(async () => {
     const data = await ThreeMF.read(file);
     await refresh();
     if (!S) return $('#dialog').close();
-    fileDialog(file.name, data);
+    fileDialog(file, data);
   } catch (e) { $('#dialog').close(); throw e; }
 })();
 
@@ -681,9 +681,58 @@ async function showShopping(needs, res) {
   if (turn === showShopping.turn) draw();      // la liste a pu changer pendant l'attente
 }
 
-function fileDialog(name, data) {
-  let plate = 'all', picks = {}, needs = [];
+/* ------------------------------------------------------------ envoi vers Bambu Studio */
+const CHUNK = 4 * 1024 * 1024;
+const base64 = blob => new Promise((done, fail) => {
+  const r = new FileReader();
+  r.onload = () => done(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => fail(new Error('Le fichier ne peut plus être lu. Choisissez-le à nouveau.'));
+  r.readAsDataURL(blob);
+});
+/* Le logiciel lit le fichier directement sur le NAS : par QuickConnect, il faut donc l'adresse locale du NAS. */
+function studioLink(file) {
+  const here = location.hostname, local = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$|^[^.:]+$/.test(here);
+  const base = !DSM ? location.origin : local ? `http://${here}:${file.port}` : file.host && `http://${file.host}:${file.port}`;
+  if (!base) throw new Error('L\'adresse du NAS sur votre réseau est introuvable. Ouvrez le fichier directement dans Bambu Studio.');
+  const url = encodeURIComponent(base + file.path);
+  return /mac/i.test(navigator.userAgentData?.platform || navigator.platform) ? `bambustudioopen://${url}` : `bambustudio://open?file=${url}`;
+}
+async function sendToStudio(file, button) {
+  const box = $('#studio'), say = (text, tone = 'soft') => { box.innerHTML = `<p class="small ${tone}">${esc(text)}</p>`; };
+  button.disabled = true;
+  try {
+    say('Préparation du fichier…');
+    const { id } = await api('POST', '/api/envoi', { name: file.name, size: file.size });
+    let r;
+    for (let at = 0; at < file.size; at += CHUNK) {
+      r = await api('POST', `/api/envoi/${id}`, { at, data: await base64(file.slice(at, at + CHUNK)) });
+      if (!box.isConnected) return;
+      say(`Préparation du fichier… ${Math.min(100, Math.round((at + CHUNK) / file.size * 100))} %`);
+    }
+    box.innerHTML = `<p><a class="button main" id="studio-open" href="${esc(studioLink(r))}" target="_blank" rel="noopener">Ouvrir Bambu Studio</a></p>
+      <p class="small soft">Acceptez l'ouverture dans le navigateur. Bambu Studio demande ensuite si vous voulez ouvrir un fichier d'un site non reconnu : c'est votre NAS, répondez Oui. L'ordinateur doit être sur le même réseau que le NAS. Sinon, ouvrez le fichier d'origine par un double-clic.</p>`;
+    // Un appui récent suffit au navigateur pour ouvrir le logiciel tout de suite ; sinon la personne clique.
+    if (navigator.userActivation?.isActive) $('#studio-open').click();
+  } catch (e) { if (box.isConnected) say(e.message, 'warn'); }
+  finally { button.disabled = false; }
+}
+
+/* Fenêtre par-dessus la vérification, pour ne pas perdre les choix déjà faits. */
+function warnMissing(lines, go) {
+  const d = $('#warning');
+  d.innerHTML = `<h2>Il vous manque du filament</h2><p>Vous n'avez pas tout ce que ce fichier demande :</p>
+    <ul>${lines.map(l => `<li><i class="dot" style="background:${color(l.color)}"></i><span><strong>${esc(l.name)}</strong><br><span class="small warn">${esc(l.text)}</span></span></li>`).join('')}</ul>
+    <div class="actions"><button type="button" class="main" id="send-anyway">Envoyer quand même</button><button type="button" id="send-not">Annuler</button></div>`;
+  $('#send-anyway').onclick = () => { d.close(); go(); };
+  $('#send-not').onclick = () => d.close();
+  d.showModal(); $('#send-not').focus();
+}
+
+function fileDialog(file, data) {
+  const pictures = data.covers.map(c => ({ no: c.no, url: URL.createObjectURL(c.blob) }));
+  let plate = 'all', picks = {}, needs = [], missing = [];
   const typed = {};
+  // Deux filaments de la même gamme ne se distinguent que par leur couleur : on donne son nom Bambu quand il est sûr.
+  const colorName = m => { const p = catalog && ThreeMF.product(m.need, catalog.items); return p && p.exact ? `${m.name} ${p.item.name} (${p.item.code})` : m.name; };
   const stock = S.spools.filter(s => !s.archived);
   const load = () => { picks = {}; needs = ThreeMF.merge(plate === 'all' ? data.plates : data.plates.filter(p => p.no === plate)); };
   const line = (n, r) => {
@@ -700,6 +749,8 @@ function fileDialog(name, data) {
     const full = needs.map((n, i) => data.sliced ? n : { ...n, grams: typed[i] ?? null });
     const res = ThreeMF.compare(full, stock, picks);
     const sure = res.filter((r, i) => !full[i].maybe);
+    missing = full.flatMap((n, i) => n.maybe || !['none', 'short'].includes(res[i].status) ? [] : [{ need: n, color: n.color, name: n.label || n.material,
+      text: res[i].status === 'none' ? `Aucune bobine de cette couleur${n.grams ? `, il en faut ${grams1(n.grams)}` : ''}.` : `Il manque ${grams1(Math.ceil(res[i].missing))} sur ${grams1(n.grams)}.` }]);
     const bad = sure.some(r => r.status === 'none' || r.status === 'short'), soft = sure.some(r => r.close || r.status === 'several');
     const unknown = full.some(n => n.grams === null && !n.maybe);
     $('#verdict').className = `verdict ${bad || soft ? 'warn' : 'ok'}`;
@@ -712,6 +763,10 @@ function fileDialog(name, data) {
     showShopping(full, res);
   };
   const build = () => {
+    const shown = pictures.filter(p => !p.no || (plate === 'all' ? !data.sliced || data.plates.some(x => x.no === p.no) : p.no === plate));
+    $('#pictures').innerHTML = shown.map(p => `<figure><img src="${p.url}" alt="${p.no ? `Aperçu du plateau ${esc(p.no)}` : 'Aperçu du projet'}">${shown.length > 1 ? `<figcaption class="small soft">Plateau ${esc(p.no)}</figcaption>` : ''}</figure>`).join('')
+      || '<p class="small soft">Ce fichier ne contient pas d\'image de l\'objet.</p>';
+    $('#pictures').className = shown.length > 1 ? 'many' : '';
     $('#needs').innerHTML = needs.map((n, i) => `<div class="need"><i class="dot" style="background:${color(n.color)}"></i><div>
       <div class="needhead"><strong>${esc(n.label || n.material)}</strong>${data.sliced ? `<span class="num">${grams1(n.grams)}</span>` : ''}</div>
       ${n.maybe ? '<span class="small soft">Prévu dans le projet, peut-être inutilisé.</span>' : ''}
@@ -722,11 +777,15 @@ function fileDialog(name, data) {
     render();
   };
   load();
-  open(`<h2>${esc(name)}</h2>${data.plates.length > 1 ? `<label style="margin-bottom:14px">Plateau<select id="plate"><option value="all">Tous les plateaux</option>${data.plates.map(p => `<option value="${esc(p.no)}">Plateau ${esc(p.no)}${p.name ? `, ${esc(p.name)}` : ''}</option>`).join('')}</select></label>` : ''}
+  open(`<h2>${esc(file.name)}</h2><div id="pictures"></div>${data.plates.length > 1 ? `<label style="margin-bottom:14px">Plateau<select id="plate"><option value="all">Tous les plateaux</option>${data.plates.map(p => `<option value="${esc(p.no)}">Plateau ${esc(p.no)}${p.name ? `, ${esc(p.name)}` : ''}</option>`).join('')}</select></label>` : ''}
     <p id="verdict" role="status"></p>
     ${data.sliced ? '' : '<p class="small soft">Ce fichier n\'est pas découpé, il n\'indique donc aucun poids. Découpez-le dans Bambu Studio et exportez le plateau découpé pour l\'avoir, ou saisissez le poids ci-dessous.</p>'}
     ${data.sliced && data.total > data.plates.length ? `<p class="small warn">Seulement ${data.plates.length} plateau(x) sur ${data.total} sont découpés dans ce fichier. Les autres ne sont pas comptés.</p>` : ''}
-    <div id="needs"></div><div id="buy"></div><div class="actions"><button type="button" data-act="check-file">Autre fichier</button><button type="button" class="push" data-act="close">Fermer</button></div>`);
+    <div id="needs"></div><div id="buy"></div><div id="studio" role="status"></div>
+    ${Scan.phone ? '<p class="small soft">Pour envoyer ce fichier vers Bambu Studio, ouvrez l\'application sur l\'ordinateur où il est installé.</p>' : ''}
+    <div class="actions">${Scan.phone ? '' : '<button type="button" class="main" id="send">Envoyer vers Bambu Studio</button>'}<button type="button" data-act="check-file">Autre fichier</button><button type="button" class="push" data-act="close">Fermer</button></div>`);
+  $('#dialog').addEventListener('close', () => pictures.forEach(p => URL.revokeObjectURL(p.url)), { once: true });
+  if ($('#send')) $('#send').onclick = e => missing.length ? warnMissing(missing.map(m => ({ ...m, name: colorName(m) })), () => sendToStudio(file, e.target)) : sendToStudio(file, e.target);
   if ($('#plate')) $('#plate').onchange = e => { plate = e.target.value; load(); build(); };
   $('#needs').oninput = e => {
     const { need, grams: g } = e.target.dataset;

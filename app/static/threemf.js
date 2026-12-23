@@ -34,14 +34,27 @@ const ThreeMF = (() => {
     return entries;
   }
 
-  async function readText(file, entries, name) {
+  async function open(file, entries, name) {
     const e = entries.get(name.toLowerCase());
     if (!e) return null;
     if (e.size > MAX || (e.method !== 0 && e.method !== 8)) throw new Error('Ce fichier 3MF est dans un format inattendu.');
     const head = await view(file, e.at, e.at + 30), from = e.at + 30 + u16(head, 26) + u16(head, 28);
     const raw = file.slice(from, from + e.packed);
     const stream = e.method === 8 ? raw.stream().pipeThrough(new DecompressionStream('deflate-raw')) : raw.stream();
-    return new Response(stream).text();
+    return new Response(stream);
+  }
+  const readText = async (...a) => { const r = await open(...a); return r && r.text(); };
+
+  /* Images que Bambu Studio range dans le fichier : une par plateau, sinon celle du projet. [{ no, blob }] */
+  async function covers(file, entries) {
+    const plates = [...entries.keys()].map(n => /^metadata\/plate_(\d+)\.png$/.exec(n)).filter(Boolean).sort((a, b) => a[1] - b[1]);
+    const names = plates.length ? plates.map(m => [m[1], m[0]])
+      : ['auxiliaries/.thumbnails/thumbnail_3mf.png', 'auxiliaries/.thumbnails/thumbnail_middle.png', 'metadata/thumbnail.png'].filter(n => entries.has(n)).slice(0, 1).map(n => ['', n]);
+    const found = await Promise.all(names.map(async ([no, name]) => {
+      try { return { no, blob: new Blob([await (await open(file, entries, name)).arrayBuffer()], { type: 'image/png' }) }; }
+      catch { return null; }          // une image abîmée n'empêche pas la vérification
+    }));
+    return found.filter(c => c && c.blob.size > 100);
   }
 
   const hex = v => {
@@ -56,11 +69,12 @@ const ThreeMF = (() => {
   };
   const meta = (node, key) => [...node.children].find(c => c.tagName === 'metadata' && c.getAttribute('key') === key)?.getAttribute('value');
 
-  /* { sliced, plates: [{ no, name, needs: [{ material, color, label, grams|null, maybe }] }] } */
+  /* { sliced, plates: [{ no, name, needs: [{ material, color, label, grams|null, maybe }] }], covers: [{ no, blob }] } */
   async function read(file) {
     const entries = await zipIndex(file);
     const [slice, project, model] = await Promise.all(['slice_info', 'project_settings', 'model_settings']
       .map(n => readText(file, entries, `Metadata/${n}.config`)));
+    const pictures = await covers(file, entries);
     let settings = {};
     try { settings = JSON.parse(project || '{}'); } catch { /* les poids suffisent */ }
     const types = list(settings.filament_type), colors = list(settings.filament_colour), names = list(settings.filament_settings_id);
@@ -79,13 +93,13 @@ const ThreeMF = (() => {
       const no = meta(p, 'index') || String(plates.length + 1);
       if (needs.length) plates.push({ no, name: plateNames[no] || '', needs });
     }
-    if (plates.length) return { sliced: true, plates, total: Math.max(plates.length, Object.keys(plateNames).length) };
+    if (plates.length) return { sliced: true, plates, total: Math.max(plates.length, Object.keys(plateNames).length), covers: pictures };
 
     if (!types.length) throw new Error('Ce 3MF n\'indique aucun filament. Ouvrez-le dans Bambu Studio, découpez-le, puis exportez le plateau découpé.');
     const used = new Set();
     for (const m of modelDoc ? modelDoc.querySelectorAll('object metadata[key="extruder"]') : []) used.add(Number(m.getAttribute('value')) || 1);
     const needs = types.map((t, i) => ({ material: t, color: hex(colors[i]), label: label(i), grams: null, maybe: used.size > 0 && !used.has(i + 1) }));
-    return { sliced: false, plates: [{ no: '1', name: '', needs }], total: 1 };
+    return { sliced: false, plates: [{ no: '1', name: '', needs }], total: 1, covers: pictures };
   }
 
   /* Réunit les plateaux choisis : le même filament sur deux plateaux ne compte qu'une fois, avec son poids total. */
@@ -165,6 +179,6 @@ const ThreeMF = (() => {
     });
     return { list: [...all.values()].map(p => ({ ...p, count: Math.max(1, Math.ceil(p.grams / 1000)) })), unknown };
   }
-  return { read, merge, compare, shopping };
+  return { read, merge, compare, shopping, product };
 })();
 if (typeof module !== 'undefined') module.exports = ThreeMF;

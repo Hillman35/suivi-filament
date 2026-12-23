@@ -1,7 +1,7 @@
 {
-  "version": "1.11.0-0018",
-  "file": "SuiviFilament-1.11.0-0018.spk",
-  "md5": "c1c1910123f25d4429f284a3250548ca",
-  "size": 921600,
-  "changelog": "Carte SD : voir les fichiers d'impression et supprimer ceux que vous choisissez. Option, désactivée au départ, pour supprimer le fichier après chaque impression réussie."
+  "version": "1.12.0-0019",
+  "file": "SuiviFilament-1.12.0-0019.spk",
+  "md5": "2db58f2bdfb04ba9b34ce98d2488e71a",
+  "size": 931840,
+  "changelog": "Fichier 3MF : image de l'objet, bouton pour l'ouvrir dans Bambu Studio, et avertissement s'il vous manque du filament."
 }

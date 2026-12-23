@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import binascii
 import csv
 import hmac
 import io
@@ -8,13 +9,14 @@ import os
 import re
 import sqlite3
 
-from flask import Flask, Response, abort, jsonify, request, send_from_directory
+from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory
 
 from . import backup
 from .barcodes import Barcodes
 from .catalog import Catalog
 from .db import now
 from .dsm import Sessions
+from .handoff import PORT, Handoff, lan_address
 from .printer import explain
 from .shop import FRESH, Shop, image_type
 from .update import Updates
@@ -70,7 +72,7 @@ def create_app(db, tracker, printer) -> Flask:
 
     @app.before_request
     def guard():
-        if request.path in ("/healthz", "/paquets"):
+        if request.path in ("/healthz", "/paquets") or (request.method == "GET" and request.path.startswith("/envoi/")):
             return None
         if password:
             given = (request.authorization.password if request.authorization else "") or ""
@@ -304,6 +306,36 @@ def create_app(db, tracker, printer) -> Flask:
         wanted = set(request.args.get("codes", "").split(",")[:60])
         return jsonify(shop.offers([i for i in catalog.current["items"] if i["code"] in wanted],
                                     request.args.get("max_age", FRESH, type=int)))
+
+    # ---------------------------------------------------------------- envoi vers Bambu Studio
+
+    handoff = Handoff(os.path.dirname(tracker.covers))
+
+    @app.post("/api/envoi")
+    def handoff_create():
+        data = body()
+        try:
+            return jsonify(id=handoff.create(str(data.get("name") or ""), int(number(data.get("size"), "Taille", high=1e12))))
+        except ValueError as error:
+            return bad(str(error))
+
+    @app.post("/api/envoi/<token>")
+    def handoff_add(token):
+        data = body()
+        try:
+            chunk = base64.b64decode(str(data.get("data") or ""), validate=True)
+            done = handoff.add(token, int(number(data.get("at"), "Position", high=1e12)), chunk)
+        except binascii.Error:
+            bad("L'envoi du fichier a été interrompu. Recommencez.")
+        except ValueError as error:
+            bad(str(error))
+        return jsonify({**done, "host": lan_address(db.settings()["host"]), "port": PORT})
+
+    @app.get("/envoi/<token>/<name>")
+    def handoff_file(token, name):
+        path = handoff.file(token, name) or abort(404)
+        return send_file(path, mimetype="application/vnd.ms-package.3dmanufacturing-3dmodel+xml", as_attachment=True,
+                         download_name=name, max_age=0)
 
     # ---------------------------------------------------------------- mises à jour et sauvegarde
 

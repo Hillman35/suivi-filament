@@ -126,6 +126,16 @@ a { color: var(--accent); text-underline-offset: 3px; }
 details { border: 1px solid var(--line); border-radius: 10px; padding: 0 14px; }
 details[open] { padding-bottom: 4px; }
 summary { cursor: pointer; padding: 11px 0; font-weight: 600; }
+#pictures { margin-bottom: 14px; }
+#pictures figure { margin: 0; text-align: center; }
+#pictures img { display: block; width: 100%; height: 240px; object-fit: contain; border-radius: 10px; background: #dfe4e1; }
+#pictures.many { display: flex; gap: 10px; overflow-x: auto; }
+#pictures.many figure { flex: 0 0 180px; }
+#pictures.many img { height: 150px; }
+#studio:not(:empty) { margin-top: 16px; }
+#warning ul { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 12px; max-height: 46dvh; overflow: auto; }
+#warning li { display: flex; gap: 12px; align-items: flex-start; }
+#warning .dot { width: 24px; height: 24px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 6px; max-height: 210px; overflow: auto; margin: 12px 0; padding: 3px; }
 .colors button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 6px 8px; font-size: .875rem; line-height: 1.2; min-width: 0; }
