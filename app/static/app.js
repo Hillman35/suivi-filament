@@ -1079,10 +1079,19 @@ async function loadNeeds() {
 function stockFor(plates) {
   if (!plates) return { state: '', missing: [] };
   const needs = ThreeMF.merge(plates), res = ThreeMF.compare(needs, S.spools.filter(s => !s.archived)), missing = lacking(needs, res);
-  if (missing.length) return { state: 'lack', missing, text: missing.length > 1 ? `Il manque ${missing.length} filaments` : 'Il manque 1 filament' };
+  if (missing.length) return { state: 'lack', needs, res, missing, text: missing.length > 1 ? `Il manque ${missing.length} filaments` : 'Il manque 1 filament' };
   const close = needs.some((n, i) => !n.maybe && res[i].close);
   if (needs.some(n => n.grams === null)) return { state: 'unsure', missing, text: `${close ? 'Une couleur seulement proche' : 'Couleurs en stock'}, poids inconnu` };
   return close ? { state: 'unsure', missing, text: 'Une couleur seulement proche en stock' } : { state: 'ok', missing, text: 'Tous les filaments en stock' };
+}
+async function lackFile(f) {
+  await loadCatalog().catch(() => {});          // pour nommer les couleurs
+  const { state, needs, res, missing, text } = stockFor(fileNeeds.get(needsKey(f)));
+  if (state !== 'lack') return renderFiles();      // le stock vient de changer
+  open(`<h2>${text}</h2><p>${esc(f.name)}</p>${lackList(missing)}
+    ${needs.some(n => n.grams === null) ? '<p class="small soft">Ce fichier n\'est pas découpé : il ne donne pas le poids nécessaire.</p>' : ''}
+    <div id="buy"></div><div class="actions"><button type="button" class="main" id="lack-buy">Voir où les acheter</button><button type="button" data-act="close">Fermer</button></div>`);
+  $('#lack-buy').onclick = guard(async e => { e.target.remove(); await showShopping(needs, res); });
 }
 const folderFiles = name => library.files.filter(f => f.folder === name);
 function renderFiles() {
@@ -1099,7 +1108,7 @@ function renderFiles() {
   setHtml(`<div class="bar"><button data-act="open-folder">← Dossiers</button><span class="grow"></span>${library.folders.includes(inFolder) ? '<button data-act="rename-folder">Renommer</button><button class="danger" data-act="remove-folder">Supprimer</button>' : ''}</div>
     <h2>${inFolder ? esc(inFolder.replaceAll('/', ' / ')) : 'Sans dossier'}</h2>
     ${inFolder ? '' : '<p class="small soft">Les copies faites par l\'application arrivent ici. Les plus anciennes sont effacées quand la place prévue est atteinte. Un fichier que vous importez ou rangez est gardé.</p>'}
-    <div class="shelf list">${files.map(f => { const at = `data-file="${library.files.indexOf(f)}"`, label = esc(f.name.replace(/\.3mf$/i, '')), stock = stockFor(fileNeeds.get(needsKey(f))); return `<div class="filecard">${['ok', 'unsure'].includes(stock.state) ? `<i class="badge ${stock.state}" title="${stock.text}"></i>` : ''}<button class="about" data-act="open-file" ${at}><strong>${label}</strong><span class="small soft">${megas(f.size)}, ${new Date(f.date * 1000).toLocaleDateString('fr-FR')}</span>${stock.text ? `<span class="small ${{ ok: 'ok', lack: 'warn' }[stock.state] || 'soft'}">${stock.text}</span>` : ''}</button>
+    <div class="shelf list">${files.map(f => { const at = `data-file="${library.files.indexOf(f)}"`, label = esc(f.name.replace(/\.3mf$/i, '')), stock = stockFor(fileNeeds.get(needsKey(f))); return `<div class="filecard">${stock.state ? `<i class="badge ${stock.state}" title="${stock.text}"></i>` : ''}<div class="about"><button class="whole" data-act="open-file" ${at}><strong>${label}</strong></button><span class="small soft">${megas(f.size)}, ${new Date(f.date * 1000).toLocaleDateString('fr-FR')}</span>${stock.state === 'lack' ? `<button class="link small" data-act="lack-file" ${at} title="Voir les filaments manquants">${stock.text}</button>` : stock.text ? `<span class="small ${stock.state === 'ok' ? 'ok' : 'soft'}">${stock.text}</span>` : ''}</div>
       ${Scan.phone ? '' : `<button data-act="print-file" ${at} aria-label="Imprimer ${label}">Imprimer</button>`}
       <button class="danger icon" data-act="drop-file" ${at} aria-label="Supprimer ${label}" title="Supprimer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>
       <img class="thumb" src="${esc(link(`/api/library/picture?folder=${encodeURIComponent(f.folder)}&name=${encodeURIComponent(f.name)}&v=${f.date}-${f.size}`))}" alt="" loading="lazy"></div>`; }).join('')}</div>
@@ -1281,7 +1290,8 @@ async function deliver(file, to, openStudio) {
 }
 
 // Deux filaments de la même gamme ne se distinguent que par leur couleur : on donne son nom Bambu quand il est sûr.
-const needName = n => { const p = catalog && /^(bambu|$)/i.test(n.label || '') && ThreeMF.product(n, catalog.items); return (n.label || n.material) + (p && p.exact ? ` ${p.item.name} (${p.item.code})` : ''); };
+// Les réglages de certains auteurs ont un nom en partie chinois, « 运动 - R3D - PETG » : on n'en garde que la partie lisible.
+const needName = n => { const p = catalog && /^(bambu|$)/i.test(n.label || '') && ThreeMF.product(n, catalog.items); return (String(n.label || '').replace(/[^\x00-\u024f]+/g, ' ').replace(/^[\s-]+|[\s-]+$/g, '') || n.material) + (p && p.exact ? ` ${p.item.name} (${p.item.code})` : ''); };
 const lacking = (needs, res) => needs.flatMap((n, i) => n.maybe || !['none', 'short'].includes(res[i].status) ? [] : [{ need: n, text: res[i].status === 'none'
   ? `Aucune bobine de cette couleur${n.grams ? `, il en faut ${grams1(n.grams)}` : ''}.` : `Il manque ${grams1(Math.ceil(res[i].missing))} sur ${grams1(n.grams)}.` }]);
 const lackList = lines => `<ul class="lack">${lines.map(l => `<li><i class="dot" style="background:${color(l.need.color)}"></i><span><strong>${esc(needName(l.need))}</strong><br><span class="small warn">${esc(l.text)}</span></span></li>`).join('')}</ul>`;
@@ -1407,6 +1417,7 @@ const ACTIONS = {
   restore: () => restoreBackup(),
   'open-folder': b => { inFolder = b.dataset.name ?? null; return loadLibrary(); },
   'open-file': b => fileSheet(library.files[+b.dataset.file]),
+  'lack-file': b => lackFile(library.files[+b.dataset.file]),
   'print-file': b => printFile(library.files[+b.dataset.file]),
   'drop-file': b => dropFile(library.files[+b.dataset.file]),
   'scan-files': b => scanFiles(b),
