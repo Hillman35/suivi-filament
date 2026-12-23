@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import binascii
 import csv
+import datetime
 import hmac
 import io
 import os
@@ -15,13 +16,14 @@ from . import backup, discovery, models
 from .archive import CHOICES, folders
 from .barcodes import Barcodes
 from .catalog import Catalog
+from .control import LOCKED, Control, Locked
 from .db import now
 from .dsm import Sessions
 from .handoff import PORT, Handoff, lan_address
 from .printer import explain
+from .safety import Safety
 from .shop import FRESH, Shop, image_type
 from .system import MACHINE, PERSONAL, WINDOWS
-from .control import LOCKED, Control, Locked
 from .tracker import AMS_SLOTS, EXTERNALS
 from .update import Updates, installed
 from .update_windows import WindowsUpdates
@@ -152,14 +154,16 @@ def create_app(db, tracker, printer) -> Flask:
     def state():
         s = db.settings()
         version = updates.waiting()
-        actions = [a for a in (printer.action(), version and f"La version {version} de l'application est disponible.") if a]
+        actions = [{"pane": pane, "text": text} for pane, text in (
+            ("printer", printer.action()), ("update", version and f"La version {version} de l'application est disponible.")) if text]
         month = db.one("""SELECT COALESCE(SUM(u.used_g), 0) grams,
               COALESCE(SUM(u.used_g * sp.price / sp.initial_g), 0) cost
             FROM usages u JOIN prints p ON p.id = u.print_id LEFT JOIN spools sp ON sp.id = u.spool_id
             WHERE p.ended_at >= CAST(strftime('%s', 'now', 'localtime', 'start of month', 'utc') AS INTEGER)""")
         todo = db.one("""SELECT COUNT(*) n FROM prints p WHERE p.ended_at IS NOT NULL AND (
               (p.has_data = 0 AND p.progress > 0 AND NOT EXISTS (SELECT 1 FROM usages u WHERE u.print_id = p.id))
-              OR EXISTS (SELECT 1 FROM usages u WHERE u.print_id = p.id AND u.spool_id IS NULL AND u.used_g > 0))""")["n"]
+              OR EXISTS (SELECT 1 FROM usages u WHERE u.print_id = p.id AND u.spool_id IS NULL AND u.used_g > 0))
+              AND p.ended_at > ?""", (int(s["todo_from"]),))["n"]
         active = with_usages(db.all(f"SELECT {PRINT_FIELDS} FROM prints WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1"))
         return jsonify(
             machine=MACHINE, printer={"model": printer.model(), **models.profile(printer.model()), "status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, "read_at": printer.last_message, **tracker.view()},
@@ -447,17 +451,50 @@ def create_app(db, tracker, printer) -> Flask:
             bad(str(error))
         return jsonify(ok=True)
 
+    safety = Safety(db, os.path.dirname(tracker.covers))
+
+    def keep_safe(reason):
+        try:
+            return safety.write(reason)
+        except OSError as error:
+            app.logger.warning("Sauvegarde de sécurité impossible : %s", error)
+            return bad("La sauvegarde de sécurité n'a pas pu être écrite. Rien n'a été effacé.")
+
+    @app.post("/api/purge")
+    def purge():
+        data = body()
+        if data.get("what") not in backup.PURGES or str(data.get("confirm", "")).strip().upper() != "EFFACER":
+            bad("Choisissez ce qu'il faut effacer et écrivez EFFACER pour confirmer.")
+        with tracker.lock:
+            saved = keep_safe("purge")
+            gone = backup.purge(db, data["what"])
+            tracker.archive.tidy()
+        for print_id in gone:
+            try:
+                os.unlink(os.path.join(tracker.covers, f"{print_id}.png"))
+            except OSError:
+                pass
+        return jsonify(saved=saved)
+
     @app.get("/api/backup")
     def backup_get():
-        response = jsonify(backup.dump(db))
-        response.headers["Content-Disposition"] = "attachment; filename=sauvegarde-filaments.json"
+        name = request.args.get("name")
+        try:
+            response = jsonify(safety.read(name) if name else backup.dump(db))
+        except (OSError, ValueError):
+            abort(404)
+        response.headers["Content-Disposition"] = f"attachment; filename={name or f'sauvegarde-filaments-{datetime.date.today()}.json'}"
         return response
 
     @app.post("/api/restore")
     def backup_restore():
         try:
             with tracker.lock:
-                count = backup.restore(db, body())
+                data = body()
+                data = safety.read(data["safety"]) if "safety" in data else data
+                if data.get("application") == "suivi-filament":
+                    keep_safe("import")
+                count = backup.restore(db, data)
                 tracker.archive.tidy()
         except (KeyError, TypeError, AttributeError, sqlite3.Error):
             bad("Cette sauvegarde est abîmée. Rien n'a été modifié.")
@@ -473,7 +510,8 @@ def create_app(db, tracker, printer) -> Flask:
         s = db.settings()
         code = s.pop("access_code")
         s.pop("sd_keep"), s.pop("files_dir"), s.pop("control_key"), s.pop("backup_dir")
-        return jsonify({**s, "model": printer.model(), "has_code": bool(code), "files": tracker.archive.usage(), "files_choices": CHOICES, "backups": auto and auto.view()})
+        return jsonify({**s, "model": printer.model(), "has_code": bool(code), "files": tracker.archive.usage(), "files_choices": CHOICES, "backups": auto and auto.view(), "safeties": safety.view(),
+                        "counts": {t: db.one(f"SELECT COUNT(*) n FROM {t}")["n"] for t in ("spools", "prints")}})
 
     @app.put("/api/settings")
     def settings_set():

@@ -124,6 +124,7 @@ DEFAULTS = {
     "control_key": "", # secret des appareils autorisés à commander
     "backup_dir": "",  # Windows : dossier des sauvegardes automatiques ; vide pour celui de départ
     "awake": "1",      # Windows : pas de mise en veille pendant une impression
+    "todo_from": "0",  # bobines effacées à cette date : les impressions d'avant ne sont plus « à compléter »
     "seen": "",        # l'imprimante a déjà répondu avec ces réglages
 }
 

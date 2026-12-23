@@ -132,7 +132,7 @@ function renderPrinter() {
     online: { RUNNING: 'Impression en cours', PAUSE: 'En pause', PREPARE: 'Préparation', SLICING: 'Préparation' }[p.gcode_state] || 'Imprimante prête' }[p.status];
   const n = S.actions.length;
   $('#alert').hidden = !n;
-  $('#gear').title = n ? `Réglages. À faire : ${S.actions.join(' ')}` : 'Réglages';
+  $('#gear').title = n ? `Réglages. À faire : ${S.actions.map(a => a.text).join(' ')}` : 'Réglages';
   $('#gear').setAttribute('aria-label', n ? 'Réglages, une action est requise' : 'Réglages');
   $('#todo').hidden = !S.todo; $('#todo').textContent = S.todo;
   $('#todo').title = 'Impressions à compléter';
@@ -165,8 +165,8 @@ function renderPrinter() {
   }
   if ($('#need')) $('#need').textContent = p.need;
   showMode();
-  if ($('#printer-state')) $('#printer-state').innerHTML = p.status === 'unconfigured' ? '' : `${state}${p.model ? `<p class="small soft">Modèle : ${esc(p.model)}. Les réglages ci-dessous lui sont adaptés.</p>` : ''}${p.detail && !S.actions.includes(p.detail) ? `<p class="small soft">${esc(p.detail)}</p>` : ''}`;
-  if ($('#actions')) $('#actions').innerHTML = S.actions.map(a => `<p class="notice"><b class="bang">!</b><span>${esc(a)}</span></p>`).join('');
+  if ($('#printer-state')) $('#printer-state').innerHTML = p.status === 'unconfigured' ? '' : `${state}${p.model ? `<p class="small soft">Modèle : ${esc(p.model)}. Les réglages ci-dessous lui sont adaptés.</p>` : ''}${p.detail && !S.actions.some(a => a.text === p.detail) ? `<p class="small soft">${esc(p.detail)}</p>` : ''}`;
+  renderActions();
 }
 
 /* ------------------------------------------------------------ schéma : bobines, tracés et buses */
@@ -380,18 +380,35 @@ function renderHistory() {
     ${history.more ? '<p style="margin-top:16px"><button data-act="more">Afficher plus</button></p>' : ''}`);
 }
 
+/* Les volets sont tous dans la page : changer d'onglet ne perd pas une saisie en cours. */
+const PANES = { printer: 'Imprimante', spools: 'Bobines et lecteur', files: 'Fichiers 3MF', base: 'Base de données', update: 'Mises à jour', machine: 'Ce PC' };
+let pane = 'printer';
+function setPane(name) {
+  pane = name;
+  document.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== name; });
+  document.querySelectorAll('[data-pane]').forEach(b => b.setAttribute('aria-selected', b.dataset.pane === name));
+  renderActions();
+}
+function renderActions() {
+  if (!$('#actions')) return;
+  document.querySelectorAll('[data-pane]').forEach(b => { $('.bang', b).hidden = !S.actions.some(a => a.pane === b.dataset.pane); });
+  $('#actions').innerHTML = S.actions.filter(a => a.pane === pane).map(a => `<p class="notice"><b class="bang">!</b><span>${esc(a.text)}</span></p>`).join('');
+}
+/* La roue dentée ouvre l'onglet qui demande une action, sinon le dernier consulté. */
+const openSettings = name => { pane = name || (S.actions[0] || { pane }).pane; return show('settings'); };
 async function renderSettings() {
   const s = await api('GET', '/api/settings');
   if (tab !== 'settings') return;
-  setHtml(`<p><button data-act="back">← Retour aux bobines</button></p><div id="actions"></div>
-    <div class="settings"><div><h2>Imprimante</h2><div id="printer-state"></div>
+  setHtml(`<p><button data-act="back">← Retour aux bobines</button></p>
+    <nav class="panes" role="tablist" aria-label="Réglages">${Object.entries(PANES).filter(([k]) => k !== 'machine' || s.backups).map(([k, name]) => `<button role="tab" data-act="pane" data-pane="${k}">${name}<b class="bang" hidden aria-label="action requise">!</b></button>`).join('')}</nav>
+    <div id="actions"></div>
+    <div class="settings"><div data-panel="printer"><h2>Imprimante</h2><div id="printer-state"></div>
     <p><button data-act="find-printer">Chercher l'imprimante sur le réseau</button></p><div id="found" role="status"></div>
     <p class="soft small">Ou remplissez les champs à la main.</p>
     <form data-form="settings">
       <label>Adresse IP<input name="host" value="${esc(s.host)}" placeholder="192.168.1.50" autocomplete="off"></label>
       <label>Numéro de série<input name="serial" value="${esc(s.serial)}" autocomplete="off"></label>
       <label>Code d'accès<input name="access_code" type="password" autocomplete="new-password" placeholder="${s.has_code ? 'Enregistré, laisser vide pour le garder' : ''}"></label>
-      <label>Alerte sous (g)<input name="low_g" inputmode="decimal" value="${esc(+s.low_g)}"></label>
       <label class="wide check"><input type="checkbox" name="verify_tls" ${s.verify_tls === '1' ? 'checked' : ''}><span>Vérifier le certificat de l'imprimante<small>À décocher seulement si l'application l'indique.</small></span></label>
       <div class="actions"><button class="main">Enregistrer</button><button type="button" data-act="test-files">Tester l'accès aux fichiers</button></div>
       <p id="test" class="wide" role="status"></p>
@@ -400,24 +417,34 @@ async function renderSettings() {
     <h3 style="margin:22px 0 10px">Mode de connexion</h3><div id="mode"></div>
     <h3 style="margin:22px 0 10px">${cap(S.printer.support)} de l'imprimante</h3>
     <p><button data-act="sd" ${s.host && s.has_code ? '' : 'disabled'}>Voir et libérer la ${esc(S.printer.support)}</button></p>
-    <label class="check"><input type="checkbox" id="sd-auto" ${s.sd_auto === '1' ? 'checked' : ''} ${s.host && s.has_code ? '' : 'disabled'}><span>Supprimer le fichier de l'imprimante après chaque impression réussie<small>Seulement une fois son poids enregistré, dans les minutes qui suivent. Les fichiers présents au moment où vous cochez sont conservés. Un modèle copié ensuite à la main puis imprimé sera supprimé aussi. Pour relancer une impression supprimée, il faut la renvoyer depuis Bambu Studio.</small></span></label></div>
-    <div><h2>Fichiers 3MF</h2><p>Le ${S.machine} garde le fichier découpé de chaque impression et l'original des fichiers que vous importez. Vous les enregistrez depuis l'historique.</p>
-    <p id="files-dir"></p>
-    <label>Place maximale sur le ${S.machine}<select id="files-gb">${s.files_choices.map(g => `<option value="${g}" ${g === +s.files_gb ? 'selected' : ''}>${g ? `${g} Go` : 'Ne rien garder'}</option>`).join('')}</select></label>
-    <p class="small soft" style="margin-top:8px">${s.files.count ? `Utilisé : ${megas(s.files.size)} pour ${s.files.count} fichier${s.files.count > 1 ? 's' : ''}.` : 'Aucune copie pour le moment.'} Seules les copies de l'application comptent, jamais vos autres fichiers. Quand la limite est atteinte, les copies les plus anciennes sont effacées. L'historique et les poids restent.</p></div>
-    <div><h2>Lecteur de code-barres</h2>
+    <label class="check"><input type="checkbox" id="sd-auto" ${s.sd_auto === '1' ? 'checked' : ''} ${s.host && s.has_code ? '' : 'disabled'}><span>Supprimer le fichier de l'imprimante après chaque impression réussie<small>Seulement une fois son poids enregistré, dans les minutes qui suivent. Les fichiers présents au moment où vous cochez sont conservés. Un modèle copié ensuite à la main puis imprimé sera supprimé aussi. Pour relancer une impression supprimée, il faut la renvoyer depuis Bambu Studio.</small></span></label>
+    <h3 style="margin:22px 0 10px">En cas de problème</h3><p><a href="${esc(link('/api/diagnostic'))}">Télécharger le diagnostic</a></p>
+    <p class="soft small">Le diagnostic contient le dernier état reçu de l'imprimante, sans numéro de série, noms de fichiers ni adresses.</p></div>
+    <div data-panel="spools"><h2>Alerte de bobine bientôt vide</h2>
+    <label>Prévenir sous (g)<input id="low-g" inputmode="decimal" value="${esc(+s.low_g)}"></label>
+    <h2 style="margin-top:34px">Lecteur de code-barres</h2>
     <label class="check"><input type="checkbox" id="scanner" ${s.scanner === '1' ? 'checked' : ''}><span>J'utilise un lecteur de code-barres<small>Sur la page Bobines, scannez une étiquette sans rien ouvrir : la fiche s'affiche remplie.</small></span></label>
     <label style="margin-top:14px">Essayer le lecteur<input id="scan-test" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cliquez ici, puis scannez une étiquette"></label>
     <p id="scan-result" class="small" role="status" style="margin-top:8px"></p>
     <p class="soft small">Il faut un modèle USB ou Bluetooth qui écrit comme un clavier et lit les formats EAN-13 et Code 128. S'il n'envoie pas la touche Entrée après chaque code, activez-la avec son manuel.${onPC() ? '' : ' Avec un téléphone, il n\'y a rien à régler : le bouton Scanner ouvre l\'appareil photo.'}</p></div>
-    <div><h2>Mises à jour</h2><div id="update"><p class="soft">Vérification…</p></div></div>
-    <div><h2>Vos données</h2><div class="row" style="margin-bottom:14px"><a class="button" href="${esc(link('/api/backup'))}">Sauvegarder</a><button data-act="restore">Restaurer une sauvegarde</button></div>
-    <p class="soft small">La sauvegarde contient les bobines, l'historique et les réglages, sauf le code d'accès, les images et les fichiers 3MF.</p><div class="row"><a href="${esc(link('/api/export/bobines.csv'))}">Bobines (CSV)</a><a href="${esc(link('/api/export/impressions.csv'))}">Impressions (CSV)</a><a href="${esc(link('/api/diagnostic'))}">Diagnostic</a></div>
-    <p class="soft small" style="margin-top:10px">Le diagnostic contient le dernier état reçu de l'imprimante, sans numéro de série, noms de fichiers ni adresses.</p></div>
-    ${s.backups ? `<div><h2>Sur ce PC</h2><p>Une sauvegarde est écrite chaque jour d'utilisation dans <strong>${esc(s.backups.folder)}</strong>. <button class="link" data-act="backup-folder">Changer</button></p>
-    ${s.backups.error ? `<p class="small warn">${esc(s.backups.error)}</p>` : `<p class="small soft">${s.backups.last ? `Dernière sauvegarde : ${new Date(s.backups.last + 'T12:00').toLocaleDateString('fr-FR')}.` : 'Aucune sauvegarde pour le moment : elle commence avec la première bobine.'} Les ${s.backups.keep} dernières sont gardées.</p>`}
-    <label class="check"><input type="checkbox" id="awake" ${s.awake === '1' ? 'checked' : ''}><span>Garder le PC éveillé pendant une impression<small>L'application ne voit que ce qui se passe quand le PC est allumé. L'écran peut s'éteindre. Fermer le capot d'un portable le met quand même en veille.</small></span></label>
+    <div data-panel="base"><h2>Base de données</h2><p>${count(s.counts.spools, 'bobine')} et ${count(s.counts.prints, 'impression')} enregistrées sur ce ${S.machine}.</p>
+    <div class="row" style="margin-bottom:14px"><a class="button" href="${esc(link('/api/backup'))}">Sauvegarder la base</a><button data-act="restore">Importer une sauvegarde</button><button class="danger" data-act="purge">Purger la base</button></div>
+    <p class="soft small">La sauvegarde contient les bobines, l'historique, les codes-barres et les réglages. Elle s'importe dans Suivi filament sur n'importe quel appareil. Elle ne contient ni le code d'accès de l'imprimante, ni les images, ni les fichiers 3MF.</p>
+    ${s.safeties.length ? `<details><summary>Revenir en arrière</summary><p class="small">Une sauvegarde est gardée avant chaque purge et chaque import. Les 5 dernières restent ici.</p>
+      <ul class="printers wraps">${s.safeties.map(f => `<li><span>${f.reason === 'purge' ? 'Avant une purge' : 'Avant un import'}<br><span class="small soft">${new Date(f.date + 'T12:00').toLocaleDateString('fr-FR')} à ${esc(f.time)}</span></span><span class="row"><a class="button" href="${esc(link(`/api/backup?name=${encodeURIComponent(f.name)}`))}" aria-label="Télécharger cette sauvegarde">Télécharger</a><button data-act="undo" data-name="${esc(f.name)}">Remettre</button></span></li>`).join('')}</ul></details>` : ''}
+    ${s.backups ? `<h3 style="margin:22px 0 10px">Sauvegarde automatique</h3><p>Une sauvegarde est écrite chaque jour d'utilisation dans <strong>${esc(s.backups.folder)}</strong>. <button class="link" data-act="backup-folder">Changer</button></p>
+    ${s.backups.error ? `<p class="small warn">${esc(s.backups.error)}</p>` : `<p class="small soft">${s.backups.last ? `Dernière sauvegarde : ${new Date(s.backups.last + 'T12:00').toLocaleDateString('fr-FR')}.` : 'Aucune sauvegarde pour le moment : elle commence avec la première bobine.'} Les ${s.backups.keep} dernières sont gardées.</p>`}` : ''}
+    <h3 style="margin:22px 0 10px">Exporter pour un tableur</h3>
+    <div class="row"><a href="${esc(link('/api/export/bobines.csv'))}">Bobines (CSV)</a><a href="${esc(link('/api/export/impressions.csv'))}">Impressions (CSV)</a></div></div>
+    <div data-panel="files"><h2>Fichiers 3MF</h2><p>Le ${S.machine} garde le fichier découpé de chaque impression et l'original des fichiers que vous importez. Vous les enregistrez depuis l'historique.</p>
+    <p id="files-dir"></p>
+    <label>Place maximale sur le ${S.machine}<select id="files-gb">${s.files_choices.map(g => `<option value="${g}" ${g === +s.files_gb ? 'selected' : ''}>${g ? `${g} Go` : 'Ne rien garder'}</option>`).join('')}</select></label>
+    <p class="small soft" style="margin-top:8px">${s.files.count ? `Utilisé : ${megas(s.files.size)} pour ${s.files.count} fichier${s.files.count > 1 ? 's' : ''}.` : 'Aucune copie pour le moment.'} Seules les copies de l'application comptent, jamais vos autres fichiers. Quand la limite est atteinte, les copies les plus anciennes sont effacées. L'historique et les poids restent.</p></div>
+    <div data-panel="update"><h2>Mises à jour</h2><div id="update"><p class="soft">Vérification…</p></div></div>
+    ${s.backups ? `<div data-panel="machine"><h2>Sur ce ${S.machine}</h2>    <label class="check"><input type="checkbox" id="awake" ${s.awake === '1' ? 'checked' : ''}><span>Garder le PC éveillé pendant une impression<small>L'application ne voit que ce qui se passe quand le PC est allumé. L'écran peut s'éteindre. Fermer le capot d'un portable le met quand même en veille.</small></span></label>
     <p class="small soft" style="margin-top:12px">Fermer cette fenêtre n'arrête pas le suivi. Pour quitter, ou choisir le démarrage avec Windows, utilisez l'icône près de l'horloge.</p></div>` : ''}</div>`);
+  setPane(pane);
+  $('#low-g').onchange = guard(async e => { await api('PUT', '/api/settings', { low_g: e.target.value }); await refresh(); toast('Seuil enregistré'); });
   if ($('#awake')) $('#awake').onchange = guard(async e => { await api('PUT', '/api/settings', { awake: e.target.checked }); toast('Réglage enregistré'); });
   $('#mode').onchange = guard(e => setMode(e.target.value));
   $('#sd-auto').onchange = async e => {
@@ -606,7 +633,7 @@ async function show(name) {
   tab = name;
   $('nav').hidden = name === 'settings';
   renderPrinter();
-  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
+  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
   if (name === 'history') { await loadHistory(); renderHistory(); }
   else if (name === 'settings') await renderSettings();
   else if (name === 'import') renderImport();
@@ -1188,27 +1215,50 @@ function fileDialog(file, data) {
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); if (S && e.dataTransfer.files[0]) checkFile(e.dataTransfer.files[0]); });
 
+const count = (n, word) => `${n.toLocaleString('fr-FR')} ${word}${n > 1 ? 's' : ''}`;
+function confirmRestore(data, from) {
+  confirmBox('Importer cette sauvegarde ?', `${from} Tout ce qui est enregistré maintenant sera remplacé, sans mélange. Une sauvegarde de l'état actuel est gardée avant. Les fichiers 3MF des impressions absentes de cette sauvegarde seront effacés du ${S.machine}, sans retour possible.`, 'Importer',
+    async () => { const r = await api('POST', '/api/restore', data); await changed(`${count(r.spools, 'bobine')} importée${r.spools > 1 ? 's' : ''}`); await renderSettings(); });
+}
 function restoreBackup() {
   const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.json' });
   input.onchange = guard(async () => {
     if (!input.files[0]) return;
     let data;
     try { data = JSON.parse(await input.files[0].text()); } catch { throw new Error('Ce fichier n\'est pas une sauvegarde.'); }
-    confirmBox('Restaurer cette sauvegarde ?', 'Les bobines et l\'historique actuels seront remplacés par ceux du fichier. Les fichiers découpés des impressions absentes de cette sauvegarde seront effacés du ' + S.machine + '.', 'Restaurer',
-      async () => { const r = await api('POST', '/api/restore', data); await changed(`${r.spools} bobine(s) restaurée(s)`); await renderSettings(); });
+    if (!data || data.application !== 'suivi-filament' || !data.data) throw new Error('Ce fichier n\'est pas une sauvegarde de Suivi filament.');
+    const d = data.data;
+    confirmRestore(data, `Elle date du ${new Date(data.date * 1000).toLocaleDateString('fr-FR')} et contient ${count((d.spools || []).length, 'bobine')} et ${count((d.prints || []).length, 'impression')}.`);
   });
   input.click();
+}
+async function purgeDialog() {
+  const { counts } = await api('GET', '/api/settings');
+  const choice = (value, title, text) => `<label class="wide check"><input type="radio" name="what" value="${value}" required><span>${title}<small>${text}</small></span></label>`;
+  open(`<h2>Purger la base</h2><form>
+    ${choice('history', 'L\'historique seulement', `${cap(count(counts.prints, 'impression'))} et leurs fichiers découpés. Vos bobines gardent leur poids restant.`)}
+    ${choice('spools', 'Les bobines seulement', `${cap(count(counts.spools, 'bobine'))}. L'historique reste, sans dire quelle bobine a servi.`)}
+    ${choice('all', 'Tout', `Bobines, historique, codes-barres associés et fichiers 3MF gardés sur le ${S.machine}.`)}
+    <p class="wide small">Les réglages et la connexion à l'imprimante sont conservés, ainsi que l'impression en cours. Une sauvegarde est gardée juste avant, pour revenir en arrière. <strong>Elle ne contient ni les fichiers 3MF ni les images : ceux des impressions effacées sont perdus.</strong></p>
+    <label class="wide">Écrivez EFFACER pour confirmer<input name="confirm" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
+    <div class="actions"><button class="main">Purger</button>${cancel}</div></form>`, async f => {
+    const { saved } = await api('POST', '/api/purge', f);
+    await changed(saved ? 'Base purgée. La sauvegarde est dans Revenir en arrière.' : 'Base purgée'); await renderSettings();
+  });
 }
 
 const ACTIONS = {
   restore: () => restoreBackup(),
+  purge: () => purgeDialog(),
+  undo: b => confirmRestore({ safety: b.dataset.name }, 'La base redevient comme avant.'),
   'offer-update': b => offerUpdate(b),
   'check-update': () => showUpdate(true),
   sd: () => sdDialog(),
   folder: () => folderDialog(),
   'backup-folder': () => folderDialog('', 'backups'),
   'install-update': b => installUpdate(b),
-  settings: () => show('settings'),
+  settings: () => openSettings('printer'),
+  pane: b => setPane(b.dataset.pane),
   reread: async b => {
     b.disabled = true; b.classList.add('turning');
     try { toast((await api('POST', '/api/refresh')).message); await refresh(); }
@@ -1258,7 +1308,7 @@ document.addEventListener('click', guard(async e => {
   else if (b.dataset.pick) await onPick(+b.dataset.pick);
   else if (b.dataset.act) await ACTIONS[b.dataset.act](b);
 }));
-$('#gear').onclick = guard(() => show(tab === 'settings' ? 'spools' : 'settings'));
+$('#gear').onclick = guard(() => tab === 'settings' ? show('spools') : openSettings());
 document.addEventListener('submit', guard(async e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target));

@@ -1,4 +1,5 @@
-"""Sauvegarde et restauration de toutes les données dans un fichier JSON, sans le code d'accès."""
+"""Sauvegarde, restauration et purge de la base. La sauvegarde est un fichier JSON, sans le code d'accès, le même sur
+toutes les machines : elle passe du NAS à Windows ou au Mac, et inversement."""
 from __future__ import annotations
 
 from .db import now
@@ -36,5 +37,37 @@ def restore(db, backup: dict) -> int:
         keys = {"low_g", "scanner", "files_gb"}
         if not db.settings()["access_code"]:    # sinon un fichier piégé enverrait le code d'accès à une autre adresse
             keys |= {"host", "serial", "verify_tls"}
-        db.set_settings({r["key"]: r["value"] for r in data.get("settings", []) if r["key"] in keys})
+        db.set_settings({"todo_from": "0", **{r["key"]: r["value"] for r in data.get("settings", []) if r["key"] in keys | {"todo_from"}}})
     return len(data["spools"])
+
+
+PURGES = ("history", "spools", "all")
+
+
+def purge(db, what: str) -> list[int]:
+    """Efface l'historique, les bobines ou les deux. Les réglages restent, et l'impression en cours reste suivie.
+    Renvoie les impressions effacées."""
+    if what not in PURGES:
+        raise ValueError("Choisissez ce qu'il faut effacer.")
+    gone = []
+    with db:
+        if what in ("history", "all"):
+            if what == "history":       # le poids restant tient compte des impressions : on garde ce qu'elles ont consommé
+                for s in db.all("""SELECT u.spool_id id, SUM(u.used_g) grams FROM usages u JOIN prints p ON p.id = u.print_id
+                                   WHERE p.ended_at IS NOT NULL AND u.spool_id IS NOT NULL GROUP BY u.spool_id"""):
+                    if s["grams"]:
+                        db.run("INSERT INTO adjustments (spool_id, delta_g, created_at) VALUES (?, ?, ?)", (s["id"], -s["grams"], now()))
+            gone = [p["id"] for p in db.all("SELECT id FROM prints WHERE ended_at IS NOT NULL")]
+            db.run("DELETE FROM usages WHERE print_id IN (SELECT id FROM prints WHERE ended_at IS NOT NULL)")
+            db.run("DELETE FROM prints WHERE ended_at IS NOT NULL")
+        if what in ("spools", "all"):
+            db.run("UPDATE usages SET spool_id = NULL")
+            db.run("UPDATE prints SET slots_snapshot = '{}'")       # un numéro de bobine peut resservir
+            for table in ("slots", "adjustments", "spools"):
+                db.run(f"DELETE FROM {table}")
+            db.set_settings({"todo_from": str(now())})
+        if what == "all":
+            db.run("UPDATE prints SET project_id = NULL, project_set = 0")
+            for table in ("barcodes", "projects"):
+                db.run(f"DELETE FROM {table}")
+    return gone

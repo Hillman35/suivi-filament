@@ -166,15 +166,20 @@ with sync_playwright() as p:
     page.wait_for_selector("article.print")
     page.screenshot(path=os.path.join(PROOF, "page-historique.png"))
     page.click("#gear")
-    page.wait_for_selector("[data-act=install-update]")
-    page.screenshot(path=os.path.join(PROOF, "page-reglages.png"), full_page=True)
-    text = page.inner_text("body")
+    text = ""
+    for pane in ("printer", "spools", "files", "update", "machine", "base"):
+        page.click(f"[data-pane={pane}]")
+        if pane == "update":
+            page.wait_for_selector("[data-act=install-update]")
+        page.screenshot(path=os.path.join(PROOF, f"page-reglages-{pane}.png"), full_page=True)
+        text += page.inner_text("body")
     check("aucune mention du NAS dans les réglages", not any(w in text for w in ("NAS", "DSM", "Centre de paquets")))
     page.click("[data-act=backup-folder]")
     page.wait_for_selector("#dialog [data-path]")
     page.screenshot(path=os.path.join(PROOF, "page-dossier.png"))
     page.keyboard.press("Escape")
     step("mise à jour depuis la page")
+    page.click("[data-pane=update]")
     page.click("[data-act=install-update]")
     wait("nouvelle version démarrée", lambda: saved_port() == NEXT_VERSION, 180)
     page.wait_for_function("v => window.S !== undefined || document.body.innerText.length > 50", arg=0)

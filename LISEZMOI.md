@@ -22,7 +22,7 @@ Pour mettre à jour, installez de la même façon le nouveau `.spk` : les donné
 
 Le Centre de paquets garde en mémoire la réponse de ses sources. Si une version publiée n’apparaît pas, utilisez le bouton **Proposer la mise à jour dans le Centre de paquets** des **Réglages** (version 1.6 et suivantes), ou supprimez puis rajoutez la source.
 
-Avant de désinstaller le paquet, faites une sauvegarde dans **Réglages** : DSM peut effacer les données à la désinstallation. Cette sauvegarde se restaure au même endroit. Le code d'accès de l'imprimante est à ressaisir.
+Avant de désinstaller le paquet, faites une sauvegarde dans **Réglages**, **Base de données** : DSM peut effacer les données à la désinstallation. Cette sauvegarde se restaure au même endroit. Le code d'accès de l'imprimante est à ressaisir.
 
 Pour publier une version : `sh synology/publier.sh 1.4.1-0007 "Ce qui change"`, puis commit et push.
 
@@ -121,6 +121,16 @@ L'image de l'objet est celle que Bambu Studio enregistre dans le fichier. S'il n
 ## Acheter les bobines manquantes
 
 Après la vérification d'un 3MF, l'application liste les couleurs Bambu à acheter, avec un lien vers chaque page de la boutique européenne. Elle n'ajoute rien au panier et ne commande rien : la boutique n'accepte pas de panier préparé par un lien. Pour afficher les prix et la disponibilité, le NAS lit la page publique de la gamme, au plus une fois toutes les 6 heures.
+
+## Base de données : sauvegarder, importer, purger
+
+Dans les **Réglages**, onglet **Base de données** :
+
+- **Sauvegarder la base** télécharge un fichier avec les bobines, l'historique, les codes-barres et les réglages. Il ne contient ni le code d'accès de l'imprimante, ni les images, ni les fichiers 3MF.
+- **Importer une sauvegarde** remplace tout ce qui est enregistré. Le fichier passe d'un NAS à un PC ou à un Mac, et d'une ancienne version à une plus récente.
+- **Purger la base** efface l'historique, les bobines, ou tout. Les réglages et l'impression en cours restent. Il faut écrire EFFACER pour confirmer.
+
+Une sauvegarde est écrite avant chaque purge et chaque import. Les cinq dernières sont dans **Revenir en arrière**. Les fichiers 3MF et les images des impressions effacées sont perdus.
 
 ## Bon à savoir
 

@@ -1,7 +1,7 @@
 {
-  "version": "1.19.0-0029",
-  "file": "SuiviFilament-1.19.0-0029.spk",
-  "md5": "20f971e6142a0e87aee4972405aa22f0",
-  "size": 972800,
-  "changelog": "Choix entre mode Cloud (lecture seule) et mode LAN, avec pause, reprise, arrêt, chargement et déchargement. Bouton Actualiser sur le statut de l'imprimante."
+  "version": "1.20.0-0030",
+  "file": "SuiviFilament-1.20.0-0030.spk",
+  "md5": "4324de40529add4a8eca106e669b9446",
+  "size": 993280,
+  "changelog": "Les réglages sont rangés en onglets, avec le ! sur celui qui demande une action. Nouvel onglet Base de données : sauvegarder, importer une sauvegarde, et purger l'historique, les bobines ou tout, avec une sauvegarde automatique juste avant."
 }

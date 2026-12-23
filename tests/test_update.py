@@ -70,8 +70,8 @@ def test_actions(env, monkeypatch):  # noqa: F811
 
     def actions(status, seen=False, files=None):
         printer.status, printer.detail, printer.seen, printer.files_ok = status, "détail", seen, files
-        return c.get("/api/state").json["actions"][:-1]
+        return [a["text"] for a in c.get("/api/state").json["actions"] if a["pane"] == "printer"]
     assert "Renseignez" in actions("unconfigured")[0]
     assert actions("offline") == ["détail"] and actions("offline", seen=True) == [] and actions("online") == []
     assert actions("refused", seen=True) == ["détail"] and "carte SD" in actions("online", files=False)[0]
-    assert "9.0.0-0099" in c.get("/api/state").json["actions"][-1]
+    assert "9.0.0-0099" in c.get("/api/state").json["actions"][-1]["text"] and c.get("/api/state").json["actions"][-1]["pane"] == "update"

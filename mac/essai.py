@@ -76,9 +76,13 @@ with sync_playwright() as p:
     time.sleep(2)
     page.screenshot(path=os.path.join(PROOF, "mac-page-bobines.png"))
     page.click("#gear")
-    page.wait_for_selector("text=Version d'essai pour Mac")
-    page.screenshot(path=os.path.join(PROOF, "mac-page-reglages.png"), full_page=True)
-    text = page.inner_text("body")
+    text = ""
+    for pane in ("printer", "spools", "files", "base", "update"):
+        page.click(f"[data-pane={pane}]")
+        if pane == "update":
+            page.wait_for_selector("text=Version d'essai pour Mac")
+        page.screenshot(path=os.path.join(PROOF, f"mac-page-reglages-{pane}.png"), full_page=True)
+        text += page.inner_text("body")
     browser.close()
 if problems or any(w in text for w in ("NAS", "DSM", "Windows")):
     raise SystemExit(f"ÉCHEC : page {problems}")
