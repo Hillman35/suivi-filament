@@ -80,6 +80,11 @@ input, select { width: 100%; background: var(--panel); border: 1px solid var(--l
 .files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
 .files > span { flex: 1 1 100%; overflow-wrap: anywhere; }
 .files .link { font-size: inherit; }
+.folders { display: grid; gap: 6px; margin-bottom: 18px; max-height: 40dvh; overflow: auto; }
+.folders button { text-align: left; justify-content: flex-start; overflow-wrap: anywhere; }
+.help { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+.help > :last-child { margin-bottom: 0; }
+.help ol { margin: 0 0 10px; padding-left: 20px; }
 #kept { margin-top: 14px; }
 .print h3 { overflow-wrap: anywhere; }
 .use { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; border: 0; background: none; padding: 4px 0; min-height: 34px; }

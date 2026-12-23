@@ -54,7 +54,7 @@ def test_limit_drops_oldest(box, monkeypatch):
     assert not db.one("SELECT file_key FROM prints WHERE id = ?", (add(9, size=9000),))["file_key"] and count() == len(kept)
     assert c.put("/api/settings", json={"files_gb": 3}).status_code == 400
     c.put("/api/settings", json={"files_gb": 0})
-    assert count() == 0 and c.get("/api/settings").json["files"] == {"count": 0, "size": 0}
+    assert count() == 0 and c.get("/api/settings").json["files"]["size"] == 0
     add(1)
     assert count() == 0
 
@@ -132,3 +132,67 @@ def test_choose_and_download_original(box, tmp_path):
     assert c.get("/api/projects").json == [] and count() == 0
     backup.restore(db, saved)                                  # le projet n'est plus là : pas de lien mort
     assert c.get("/api/prints").json["prints"][0]["project"] is None
+
+
+@pytest.fixture
+def nas(box, tmp_path, monkeypatch):
+    """Volumes simulés, avec un dossier partagé qui contient déjà un fichier de la personne."""
+    from app import folders
+    share = tmp_path / "nas" / "volume1" / "docs" / "3MF"
+    share.mkdir(parents=True)
+    (tmp_path / "nas" / "volume1" / "@appstore").mkdir()
+    (share / "p1.gcode.3mf").write_bytes(b"a moi")
+    monkeypatch.setattr(folders, "ROOT", str(tmp_path / "nas"))
+    db, t, *_ = box
+    return share, create_app(db, t, FakePrinter()).test_client()
+
+
+def wait(t):
+    while (mover := t.archive.mover):
+        mover.join()
+
+
+def test_move_to_shared_folder(box, nas):
+    db, t, add, count = box
+    share, c = nas
+    a, b = add(1), add(2)
+    raw = c.get(f"/api/prints/{a}/file").data
+    assert [f["name"] for f in c.post("/api/folders", json={}).json["folders"]] == ["docs"]
+    sub = c.post("/api/folders", json={"path": str(share.parent)}).json
+    assert sub["label"] == "docs" and sub["parent"] == "" and sub["folders"][0]["name"] == "3MF"
+    assert c.put("/api/files-dir", json={"path": str(share)}).json["ok"]
+    wait(t)
+    assert sorted(os.listdir(share)) == ["p1 (2).gcode.3mf", "p1.gcode.3mf", "p2.gcode.3mf"] and count() == 0
+    assert c.get(f"/api/prints/{a}/file").data == raw and (share / "p1.gcode.3mf").read_bytes() == b"a moi"
+    add(3)
+    assert c.get("/api/files").json["folder"] == "docs/3MF" and c.get("/api/files").json["count"] == 3
+    (share / "p2.gcode.3mf").write_bytes(b"retravaille")                   # modifiée par la personne
+    c.put("/api/settings", json={"files_gb": 0})
+    assert sorted(os.listdir(share)) == ["p1.gcode.3mf", "p2.gcode.3mf"]
+
+
+def test_folder_must_be_a_share(nas, tmp_path):
+    share, c = nas
+    os.symlink("/etc", share / "lien")
+    for path in ("/etc", str(share / ".." / ".." / ".." / ".."), str(tmp_path / "nas" / "volume1"),
+                 str(tmp_path / "nas" / "volume1" / "@appstore"), str(share / "lien")):
+        assert c.put("/api/files-dir", json={"path": path}).status_code == 400
+        assert c.post("/api/folders", json={"path": path}).status_code == 400
+    assert c.put("/api/files-dir", json={"path": str(share / "absent")}).json["ok"] is False
+
+
+def test_unplugged_folder_forgets_nothing(box, nas):
+    db, t, add, _ = box
+    share, c = nas
+    c.put("/api/files-dir", json={"path": str(share)})
+    pid = add(1)
+    os.rename(share, str(share) + "-debranche")
+    t.archive.tidy()
+    add(2)
+    assert not c.get("/api/files").json["ready"] and c.get(f"/api/prints/{pid}/file").status_code == 400
+    os.rename(str(share) + "-debranche", share)
+    t.archive.tidy()
+    assert c.get(f"/api/prints/{pid}/file").status_code == 200
+    os.unlink(share / "p1 (2).gcode.3mf")                                  # enlevée par la personne
+    t.archive.tidy()
+    assert not c.get("/api/prints").json["prints"][-1]["has_file"]

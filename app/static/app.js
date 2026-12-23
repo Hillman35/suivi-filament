@@ -235,8 +235,9 @@ async function renderSettings() {
     <p><button data-act="sd" ${s.host && s.has_code ? '' : 'disabled'}>Voir et libérer la carte SD</button></p>
     <label class="check"><input type="checkbox" id="sd-auto" ${s.sd_auto === '1' ? 'checked' : ''} ${s.host && s.has_code ? '' : 'disabled'}><span>Supprimer le fichier de la carte après chaque impression réussie<small>Seulement une fois son poids enregistré, dans les minutes qui suivent. Les fichiers présents au moment où vous cochez sont conservés. Un modèle copié ensuite à la main puis imprimé sera supprimé aussi. Pour relancer une impression supprimée, il faut la renvoyer depuis Bambu Studio.</small></span></label></div>
     <div><h2>Fichiers 3MF</h2><p>Le NAS garde le fichier découpé de chaque impression et l'original des fichiers que vous importez. Vous les enregistrez depuis l'historique.</p>
+    <p id="files-dir"></p>
     <label>Place maximale sur le NAS<select id="files-gb">${s.files_choices.map(g => `<option value="${g}" ${g === +s.files_gb ? 'selected' : ''}>${g ? `${g} Go` : 'Ne rien garder'}</option>`).join('')}</select></label>
-    <p class="small soft" style="margin-top:8px">${s.files.count ? `Utilisé : ${megas(s.files.size)} pour ${s.files.count} fichier${s.files.count > 1 ? 's' : ''}.` : 'Aucune copie pour le moment.'} Quand la limite est atteinte, les copies les plus anciennes sont effacées. L'historique et les poids restent.</p></div>
+    <p class="small soft" style="margin-top:8px">${s.files.count ? `Utilisé : ${megas(s.files.size)} pour ${s.files.count} fichier${s.files.count > 1 ? 's' : ''}.` : 'Aucune copie pour le moment.'} Seules les copies de l'application comptent, jamais vos autres fichiers. Quand la limite est atteinte, les copies les plus anciennes sont effacées. L'historique et les poids restent.</p></div>
     <div><h2>Lecteur de code-barres</h2>
     <label class="check"><input type="checkbox" id="scanner" ${s.scanner === '1' ? 'checked' : ''}><span>J'utilise un lecteur de code-barres<small>Sur la page Bobines, scannez une étiquette sans rien ouvrir : la fiche s'affiche remplie.</small></span></label>
     <label style="margin-top:14px">Essayer le lecteur<input id="scan-test" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cliquez ici, puis scannez une étiquette"></label>
@@ -253,6 +254,7 @@ async function renderSettings() {
     catch (x) { box.checked = !on; toast(x.message); }
     finally { box.disabled = false; }
   };
+  showFolder(s.files);
   $('#files-gb').onchange = guard(async e => {
     const gb = +e.target.value, set = async () => { await api('PUT', '/api/settings', { files_gb: gb }); await renderSettings(); toast('Limite enregistrée'); };
     if (s.files.size <= gb * 1024 ** 3) return set();
@@ -271,6 +273,42 @@ async function renderSettings() {
   });
   renderPrinter();
   await showUpdate();
+}
+
+/* Dossier des copies 3MF, avec l'avancement tant qu'elles changent de place. */
+function showFolder(f) {
+  const box = $('#files-dir');
+  if (!box) return;
+  box.innerHTML = `Dossier : <strong>${f.folder ? esc(f.folder) : 'dossier interne de l\'application'}</strong> <button class="link" data-act="folder">Changer</button>
+    ${f.moving ? `<br><span class="small soft">Déplacement en cours, encore ${f.moving} fichier${f.moving > 1 ? 's' : ''}.</span>` : f.error ? `<br><span class="small warn">${esc(f.error)}</span>` : ''}
+    ${f.ready ? '' : '<br><span class="small warn">L\'application n\'a plus accès à ce dossier. Aucune nouvelle copie n\'est gardée. Choisissez-le à nouveau pour voir quoi faire.</span>'}`;
+  if (f.moving) setTimeout(guard(async () => { if ($('#files-dir')) showFolder(await api('GET', '/api/files')); }), 2000);
+}
+const rightsHelp = (name, account) => `<div class="help"><p><strong>DSM ne laisse pas encore l'application écrire dans ${esc(name)}.</strong> Pour l'autoriser :</p>
+  <ol><li>Dans DSM, ouvrez <strong>Panneau de configuration</strong>, puis <strong>Dossier partagé</strong>.</li><li>Sélectionnez <strong>${esc(name.split('/')[0])}</strong>, puis <strong>Modifier</strong>, onglet <strong>Permissions</strong>.</li>
+  <li>Dans la liste déroulante en haut, choisissez <strong>Utilisateur du système interne</strong>.</li><li>Sur la ligne <strong>${esc(account)}</strong>, cochez <strong>Lecture/écriture</strong>, puis enregistrez.</li></ol>
+  <p class="small soft">Revenez ensuite ici et réessayez. Si le refus continue, redémarrez l'application dans le Centre de paquets.</p></div>`;
+async function folderDialog(path = '') {
+  const r = await api('POST', '/api/folders', { path });
+  const use = async (to, button) => {
+    button.disabled = true;
+    try {
+      const done = await api('PUT', '/api/files-dir', { path: to });
+      if (!done.ok) { $('#folder-help').innerHTML = rightsHelp(r.label, done.account); $('#folder-help').scrollIntoView({ block: 'nearest' }); return; }
+      $('#dialog').close(); await renderSettings(); toast('Dossier enregistré');
+    } finally { button.disabled = false; }
+  };
+  open(`<h2>${r.path ? esc(r.label) : 'Dossier des fichiers 3MF'}</h2>
+    <p class="soft">${r.path ? 'Les copies iront directement dans ce dossier, avec des noms lisibles. Celles qui existent déjà y seront déplacées.' : 'Choisissez un dossier partagé du NAS. Vous pourrez ensuite ouvrir un de ses sous-dossiers.'}</p>
+    <div id="folder-help" role="status">${r.denied ? rightsHelp(r.label, r.account) : ''}</div>
+    <div class="folders">${r.parent !== null ? `<button type="button" data-path="${esc(r.parent)}">← ${r.parent ? 'Dossier parent' : 'Tous les dossiers partagés'}</button>` : ''}
+      ${r.folders.map(f => `<button type="button" data-path="${esc(f.path)}">${esc(f.name)}</button>`).join('')}
+      ${r.folders.length || r.denied ? '' : `<p class="small soft">${r.path ? 'Aucun sous-dossier. Vous pouvez en créer dans File Station.' : 'Aucun dossier partagé trouvé sur ce NAS.'}</p>`}</div>
+    <div class="actions">${r.path ? '<button type="button" class="main" id="folder-use">' + (r.denied ? 'Réessayer' : 'Utiliser ce dossier') + '</button>' : '<button type="button" id="folder-inner">Garder dans l\'application</button>'}${cancel}</div>`);
+  $('#dialog').scrollTop = 0;
+  document.querySelectorAll('#dialog [data-path]').forEach(b => { b.onclick = guard(() => folderDialog(b.dataset.path)); });
+  if ($('#folder-use')) $('#folder-use').onclick = guard(e => r.denied ? folderDialog(r.path) : use(r.path, e.target));
+  if ($('#folder-inner')) $('#folder-inner').onclick = guard(e => use('', e.target));
 }
 
 async function showUpdate(force) {
@@ -523,7 +561,8 @@ async function saveFile(p, kind) {
         toast('Enregistrement en cours…');
         const res = await fetchFile(url(name));
         await res.body.pipeTo(await target.createWritable());
-        if ((await target.getFile()).size !== size) throw new Error('Le fichier est arrivé incomplet. Recommencez.');
+        const sent = +res.headers.get('Content-Length');
+        if (sent && (await target.getFile()).size !== sent) throw new Error('Le fichier est arrivé incomplet. Recommencez.');
       } catch (e) {
         try { await target.remove(); } catch { /* le navigateur ne sait pas retirer le fichier vide */ }
         throw e instanceof NoSession || !(e instanceof TypeError) ? e : new Error('Le transfert a été interrompu. Recommencez.');
@@ -940,6 +979,7 @@ const ACTIONS = {
   'offer-update': b => offerUpdate(b),
   'check-update': () => showUpdate(true),
   sd: () => sdDialog(),
+  folder: () => folderDialog(),
   'save-file': b => saveFile(history.prints.find(p => p.id === +b.dataset.print), b.dataset.kind),
   project: b => projectDialog(history.prints.find(p => p.id === +b.dataset.print)),
   scan: () => { scanDialog(); if (Scan.phone) scanPhoto(); },

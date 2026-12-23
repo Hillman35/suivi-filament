@@ -55,6 +55,13 @@ CREATE TABLE IF NOT EXISTS prints (
   project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
   project_set INTEGER NOT NULL DEFAULT 0   -- choisi par la personne, même s'il n'y en a aucun
 );
+CREATE TABLE IF NOT EXISTS files (   -- copies créées par l'application : elle n'efface jamais autre chose
+  key TEXT PRIMARY KEY,          -- empreinte du contenu
+  folder TEXT NOT NULL,
+  name TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  mtime INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS projects (   -- projets d'origine gardés sur le NAS (archive.py)
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
@@ -111,6 +118,7 @@ DEFAULTS = {
     "sd_auto": "0",    # supprimer le fichier de la carte SD après une impression réussie
     "sd_keep": "[]",   # fichiers présents à l'activation, à ne jamais supprimer tout seul
     "files_gb": "5",   # place maximale des copies de fichiers 3MF sur le NAS ; 0 pour ne rien garder
+    "files_dir": "",   # dossier choisi pour ces copies ; vide pour celui de l'application
     "seen": "",        # l'imprimante a déjà répondu avec ces réglages
 }
 

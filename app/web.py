@@ -11,7 +11,7 @@ import sqlite3
 
 from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory
 
-from . import backup
+from . import backup, folders
 from .archive import CHOICES
 from .barcodes import Barcodes
 from .catalog import Catalog
@@ -257,7 +257,7 @@ def create_app(db, tracker, printer) -> Flask:
             row = need("projects", project["id"]) if project else {"file_key": ""}
         path = tracker.archive.path(row["file_key"])
         if not path:
-            bad("La copie de ce fichier n'est plus sur le NAS.")
+            bad("La copie de ce fichier n'est pas accessible sur le NAS. Vérifiez son dossier dans les réglages.")
         name = re.sub(r'[\x00-\x1f/\\:*?"<>|]+', " ", request.args.get("name", "")).strip()[:150] or "impression.3mf"
         return send_file(path, mimetype=TYPE_3MF, as_attachment=True, download_name=name, max_age=0)
 
@@ -372,6 +372,29 @@ def create_app(db, tracker, printer) -> Flask:
         return send_file(path, mimetype=TYPE_3MF, as_attachment=True,
                          download_name=name, max_age=0)
 
+    # ---------------------------------------------------------------- dossier des fichiers 3MF
+
+    @app.post("/api/folders")
+    def folders_get():
+        try:
+            return jsonify({**folders.listing(str(body().get("path") or "")), "account": folders.account()})
+        except ValueError as error:
+            return bad(str(error))
+
+    @app.put("/api/files-dir")
+    def files_dir():
+        try:
+            tracker.archive.set_folder(str(body().get("path") or ""))
+        except PermissionError:
+            return jsonify(ok=False, account=folders.account())
+        except ValueError as error:
+            bad(str(error))
+        return jsonify(ok=True)
+
+    @app.get("/api/files")
+    def files_get():
+        return jsonify(tracker.archive.usage())
+
     # ---------------------------------------------------------------- mises à jour et sauvegarde
 
     @app.route("/paquets", methods=["GET", "POST"])
@@ -407,7 +430,7 @@ def create_app(db, tracker, printer) -> Flask:
     def settings_get():
         s = db.settings()
         code = s.pop("access_code")
-        s.pop("sd_keep")
+        s.pop("sd_keep"), s.pop("files_dir")
         return jsonify({**s, "has_code": bool(code), "files": tracker.archive.usage(), "files_choices": CHOICES})
 
     @app.put("/api/settings")

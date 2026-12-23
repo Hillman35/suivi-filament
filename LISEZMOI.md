@@ -54,6 +54,12 @@ Avec Chrome ou Edge et une adresse en https (QuickConnect), la fenêtre « Enreg
 
 Les copies occupent 5 Go au maximum, à changer dans les **Réglages**. Au-delà, les plus anciennes sont effacées. Elles ne sont pas dans la sauvegarde.
 
+### Choisir le dossier
+
+Les copies sont d'abord dans le dossier interne de l'application. Dans les **Réglages**, **Changer** permet de choisir un dossier partagé ou un de ses sous-dossiers. DSM doit y autoriser l'application : **Panneau de configuration**, **Dossier partagé**, sélectionnez le dossier, **Modifier**, onglet **Permissions**, choisissez **Utilisateur du système interne** dans la liste déroulante, puis **Lecture/écriture** pour **SuiviFilament**.
+
+Les copies existantes sont déplacées une par une. L'application n'efface que les copies qu'elle a créées. Si vous modifiez une copie, elle est à vous : l'application ne l'effacera pas. Si le dossier devient inaccessible (disque débranché, dossier chiffré verrouillé), rien n'est oublié.
+
 ## Libérer la carte SD
 
 Dans les **Réglages**, **Voir et libérer la carte SD** liste les fichiers d'impression (`.3mf` et `.gcode`, à la racine et dans `cache`). Vous choisissez ceux à supprimer, un par un ou plusieurs à la fois, puis vous confirmez. C'est définitif, mais l'historique et les poids enregistrés restent dans l'application.
