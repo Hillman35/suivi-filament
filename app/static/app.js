@@ -1035,23 +1035,36 @@ async function askOffers(codes) {
 let library = null, inFolder = null;          // null : la liste des dossiers ; '' : les fichiers sans dossier
 async function loadLibrary() {
   library = await api('GET', '/api/library');
-  if (inFolder && !library.folders.includes(inFolder)) inFolder = null;
+  if (inFolder && ![...library.folders, ...library.deep].includes(inFolder)) inFolder = null;
   if (tab === 'files') renderFiles();
+}
+async function scanFiles(button) {
+  button.disabled = true; button.textContent = 'Recherche…';
+  try {
+    const r = library = await api('POST', '/api/library/scan');
+    if (tab === 'files') renderFiles();
+    const where = r.inner ? 'le dossier de l\'application' : `« ${r.where} »`;
+    open(`<h2>${r.found ? `${count(r.found, 'fichier')} 3MF` : 'Aucun fichier 3MF'} dans ${esc(where)}</h2>
+      ${r.found ? `<p>${r.below ? `Dont ${r.below} dans des sous-dossiers. ` : ''}Vous les retrouvez dans cet onglet, chacun dans son dossier.</p>` : '<p>Déposez vos fichiers dans ce dossier, puis relancez la recherche.</p>'}
+      ${r.complete ? '' : '<p class="warn">Ce dossier est très grand : la recherche s\'est arrêtée avant la fin. Il peut rester des fichiers non trouvés.</p>'}
+      ${r.denied ? `<p class="warn">${count(r.denied, 'dossier')} non lu${r.denied > 1 ? 's' : ''} : l'application n'en a pas le droit.</p>` : ''}
+      <p class="small soft">La recherche ne déplace et ne modifie aucun fichier.</p><div class="actions"><button class="main" data-act="close">Fermer</button></div>`);
+  } finally { button.disabled = false; button.textContent = 'Scanner le dossier'; }
 }
 const folderFiles = name => library.files.filter(f => f.folder === name);
 function renderFiles() {
   if (!library.ready) return setHtml(`<div class="empty"><p>Le dossier des fichiers 3MF n'est pas accessible.</p><p class="soft">Vérifiez-le dans les réglages, onglet Fichiers 3MF.</p></div>`);
   if (inFolder === null) {
     const loose = folderFiles('').length;
-    return setHtml(`<div class="bar"><p class="grow soft" style="margin:0">Rangez vos fichiers 3MF par type d'impression. Le dossier se choisit aussi pendant l'import.</p><button class="main" data-act="new-folder">Nouveau dossier</button></div>
+    return setHtml(`<div class="bar"><p class="grow soft" style="margin:0">Rangez vos fichiers 3MF par type d'impression. Le dossier se choisit aussi pendant l'import.</p><button data-act="scan-files">Scanner le dossier</button><button class="main" data-act="new-folder">Nouveau dossier</button></div>
       ${library.folders.length ? '' : '<div class="empty"><p>Aucun dossier pour le moment.</p><p class="soft">Par exemple Figurines, Bureau ou Garage.</p></div>'}
-      <div class="shelf">${library.folders.map(f => `<button data-act="open-folder" data-name="${esc(f)}"><strong>${esc(f)}</strong><span class="small soft">${count(folderFiles(f).length, 'fichier')}</span></button>`).join('')}
+      <div class="shelf">${[...library.folders, ...library.deep].map(f => `<button data-act="open-folder" data-name="${esc(f)}"><strong>${esc(f.replaceAll('/', ' / '))}</strong><span class="small soft">${count(folderFiles(f).length, 'fichier')}</span></button>`).join('')}
       ${loose ? `<button data-act="open-folder" data-name=""><strong>Sans dossier</strong><span class="small soft">${count(loose, 'fichier')}</span></button>` : ''}</div>
       <p class="small soft" style="margin-top:16px">${library.inner ? `Ces dossiers sont dans le dossier interne de l'application. Pour les voir ${onMac() ? 'dans le Finder' : onPC() ? 'dans l\'Explorateur' : 'dans File Station'}, choisissez un autre dossier dans les réglages, onglet Fichiers 3MF.` : `Ce sont de vrais dossiers : vous les retrouvez ${onMac() ? 'dans le Finder' : onPC() ? 'dans l\'Explorateur' : 'dans File Station'}, et ceux que vous y créez apparaissent ici.`}</p>`);
   }
   const files = folderFiles(inFolder);
-  setHtml(`<div class="bar"><button data-act="open-folder">← Dossiers</button><span class="grow"></span>${inFolder ? '<button data-act="rename-folder">Renommer</button><button class="danger" data-act="remove-folder">Supprimer</button>' : ''}</div>
-    <h2>${inFolder ? esc(inFolder) : 'Sans dossier'}</h2>
+  setHtml(`<div class="bar"><button data-act="open-folder">← Dossiers</button><span class="grow"></span>${library.folders.includes(inFolder) ? '<button data-act="rename-folder">Renommer</button><button class="danger" data-act="remove-folder">Supprimer</button>' : ''}</div>
+    <h2>${inFolder ? esc(inFolder.replaceAll('/', ' / ')) : 'Sans dossier'}</h2>
     ${inFolder ? '' : '<p class="small soft">Les copies faites par l\'application arrivent ici. Les plus anciennes sont effacées quand la place prévue est atteinte. Un fichier que vous importez ou rangez est gardé.</p>'}
     <div class="shelf list">${files.map(f => `<button data-act="open-file" data-file="${library.files.indexOf(f)}"><span class="about"><strong>${esc(f.name.replace(/\.3mf$/i, ''))}</strong><span class="small soft">${megas(f.size)}, ${new Date(f.date * 1000).toLocaleDateString('fr-FR')}</span></span>
       <img class="thumb" src="${esc(link(`/api/library/picture?folder=${encodeURIComponent(f.folder)}&name=${encodeURIComponent(f.name)}&v=${f.date}-${f.size}`))}" alt="" loading="lazy"></button>`).join('')}</div>
@@ -1061,7 +1074,7 @@ const folderForm = (title, value, action, run) => open(`<h2>${title}</h2><form><
 function fileSheet(f) {
   const at = { folder: f.folder, name: f.name }, url = as => `/api/library/file?folder=${encodeURIComponent(f.folder)}&name=${encodeURIComponent(f.name)}&as=${encodeURIComponent(as)}`;
   open(`<h2>${esc(f.name)}</h2><p class="small soft">${megas(f.size)}, ${new Date(f.date * 1000).toLocaleDateString('fr-FR')}</p>
-    <form><label class="wide">Dossier<select name="to"><option value="">Sans dossier</option>${library.folders.map(n => `<option ${n === f.folder ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+    <form><label class="wide">Dossier<select name="to"><option value="">Sans dossier</option>${[...library.folders, ...(library.deep.includes(f.folder) ? [f.folder] : [])].map(n => `<option ${n === f.folder ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
     <label class="wide">Nom du fichier<input name="title" maxlength="120" autocomplete="off" required value="${esc(f.name.replace(/(\.gcode)?\.3mf$/i, ''))}"></label>
     <div class="actions"><button type="button" class="main" id="file-open">Voir l'objet et les filaments</button><button>Enregistrer les changements</button><button type="button" id="file-save">Enregistrer une copie</button><button type="button" class="danger" id="file-delete">Supprimer</button></div></form>`,
   async v => {
@@ -1339,6 +1352,7 @@ const ACTIONS = {
   restore: () => restoreBackup(),
   'open-folder': b => { inFolder = b.dataset.name ?? null; return loadLibrary(); },
   'open-file': b => fileSheet(library.files[+b.dataset.file]),
+  'scan-files': b => scanFiles(b),
   'new-folder': () => folderForm('Nouveau dossier', '', 'Créer', async f => { await api('POST', '/api/library/folder', f); await changed('Dossier créé'); }),
   'rename-folder': () => folderForm('Renommer le dossier', inFolder, 'Renommer', async f => { inFolder = (await api('PATCH', '/api/library/folder', { name: inFolder, to: f.name })).name; await changed('Dossier renommé'); }),
   'remove-folder': () => confirmBox(`Supprimer le dossier « ${inFolder} » ?`, 'Aucun fichier 3MF n\'est effacé : ceux de ce dossier passent dans « Sans dossier ».', 'Supprimer', async () => { await api('DELETE', '/api/library/folder', { name: inFolder }); await changed('Dossier supprimé'); }),

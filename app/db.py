@@ -64,6 +64,9 @@ CREATE TABLE IF NOT EXISTS files (   -- copies créées par l'application : elle
   category TEXT NOT NULL DEFAULT '',   -- sous-dossier choisi par la personne (library.py)
   pinned INTEGER NOT NULL DEFAULT 0    -- rangé par la personne : jamais effacé tout seul
 );
+CREATE TABLE IF NOT EXISTS made_folders (   -- dossiers créés par l'application : la désinstallation ne retire que ceux-là, une fois vides
+  path TEXT PRIMARY KEY
+);
 CREATE TABLE IF NOT EXISTS projects (   -- projets d'origine gardés sur le NAS (archive.py)
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
@@ -121,6 +124,7 @@ DEFAULTS = {
     "sd_keep": "[]",   # fichiers présents à l'activation, à ne jamais supprimer tout seul
     "files_gb": "5",   # place maximale des copies de fichiers 3MF sur le NAS ; 0 pour ne rien garder
     "files_dir": "",   # dossier choisi pour ces copies ; vide pour celui de l'application
+    "scan_found": "[]",    # sous-dossiers où le scan a trouvé des fichiers 3MF (library.py)
     "share_seen": "0", # NAS : dossier partagé du paquet déjà utilisé pour ces copies ; « 1 » pour celui de la 1.21
     "model": "",       # modèle indiqué par l'imprimante
     "mode": "cloud",   # « lan » : la personne autorise les commandes
@@ -142,6 +146,7 @@ class DB:
         self.conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
+        before = {r["name"] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         self.conn.executescript(SCHEMA)
         have = {r["name"] for r in self.conn.execute("PRAGMA table_info(prints)")}
         for name, kind in (("file_path", "TEXT NOT NULL DEFAULT ''"),       # avant la 1.11
@@ -154,6 +159,8 @@ class DB:
         if "pinned" not in {r["name"] for r in self.conn.execute("PRAGMA table_info(files)")}:      # avant la 1.24
             self.conn.execute("ALTER TABLE files ADD COLUMN category TEXT NOT NULL DEFAULT ''")
             self.conn.execute("ALTER TABLE files ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+        if "made_folders" not in before:         # avant la 1.28
+            self.conn.execute("INSERT OR IGNORE INTO made_folders SELECT DISTINCT folder FROM files WHERE category != ''")
 
     def __enter__(self):
         """Transaction ; réentrante dans un même fil."""

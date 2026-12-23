@@ -79,3 +79,20 @@ def test_broken_database(nas):
     (share / "à moi.3mf").write_text("x")
     uninstall.clean(str(var), tmp, [str(share)])
     assert tree(share) == ["à moi.3mf"] and os.listdir(var) == []
+
+
+def test_existing_folder_is_left_as_it_was(nas, tmp_path):
+    """Dossier partagé déjà utilisé par la personne, scanné par l'application, où elle a aussi importé un fichier."""
+    db, archive, var, share, tmp, add = nas
+    (share / "Vide").mkdir(), (share / "Figurines" / "Mario").mkdir(parents=True), (share / "Atelier").mkdir()
+    for path in ("racine.3mf", "Figurines/a.3mf", "Figurines/Mario/b.3mf"):
+        make(share / path, 7)
+    before = tree(share)
+    db.set_settings({"files_dir": str(share)})
+    assert archive.library.scan()["found"] == 3
+    add(1, "Figurines", "importé.3mf"), add(2, "Atelier", "autre.3mf"), archive.library.create("Neuf"), add(3, "Neuf", "x.3mf")
+    archive.library.rename("Neuf", "Encore neuf")
+    archive.library.move("", "racine.3mf", "Atelier"), archive.library.move("Atelier", "racine.3mf", "")
+    db.conn.close()
+    uninstall.clean(str(var), tmp, [str(share)])
+    assert tree(share) == before

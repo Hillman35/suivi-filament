@@ -1,7 +1,7 @@
 {
-  "version": "1.27.0-0038",
-  "file": "SuiviFilament-1.27.0-0038.spk",
-  "md5": "b2e54c045090cf64d31dad4a2b009f15",
+  "version": "1.28.0-0039",
+  "file": "SuiviFilament-1.28.0-0039.spk",
+  "md5": "6f3011835ffd6f6a23eac31db8449aaa",
   "size": 1013760,
-  "changelog": "Dans l'onglet Fichiers, l'image du modèle s'affiche en entier à droite de chaque fichier 3MF."
+  "changelog": "À l'installation et à la mise à jour, choisissez un dossier partagé existant ou tapez un nouveau nom. Dans l'onglet Fichiers, « Scanner le dossier » retrouve aussi les fichiers 3MF rangés dans des sous-dossiers."
 }

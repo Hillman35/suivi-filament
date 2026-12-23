@@ -1,12 +1,16 @@
 """Rangement des fichiers 3MF par dossier (Figurines, Bureau, Garage...), dans le dossier des copies.
 
 Les dossiers réels font foi : ceux créés dans File Station ou l'Explorateur apparaissent aussi, avec leurs fichiers.
+Seul le premier niveau est relu à chaque affichage ; le scan, demandé par la personne, cherche aussi plus profond.
+Un sous-dossier s'écrit alors « Figurines/Mario ». L'application y lit et y range des fichiers, sans le gérer lui-même.
 Un fichier rangé par la personne n'est plus jamais effacé par la limite de place ni par une purge."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import stat
+import time
 import unicodedata
 
 HIDDEN = ("@", "#", "$", ".")
@@ -14,6 +18,7 @@ RESERVED = {"base de données", "sauvegardes"}       # dossiers des sauvegardes 
 LEFTOVERS = {"@eadir", ".ds_store", "thumbs.db", "desktop.ini"}      # écrits par DSM, macOS et Windows
 WINDOWS_NAMES = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", re.I)
 MOST = 3000
+SCAN_SECONDS = 25          # DSM coupe une réponse au bout de 40 secondes
 
 
 def valid(name) -> str:
@@ -43,6 +48,26 @@ class Library:
         except OSError:
             return []
 
+    def _inside(self, folder) -> bool:
+        """Vrai pour un dossier du premier niveau ou un vrai sous-dossier, sans passer par un lien ni un dossier caché."""
+        if folder in self.names():
+            return True
+        parts = str(folder).split("/")
+        if len(parts) < 2 or parts[0] not in self.names() or any(not p or p.startswith(HIDDEN) or re.search(r'[\\:\x00]', p) for p in parts):
+            return False
+        path = self.archive.place(parts[0])
+        for part in parts[1:]:
+            path = os.path.join(path, part)
+            try:
+                if not stat.S_ISDIR(os.lstat(path).st_mode):
+                    return False
+            except OSError:
+                return False
+        return True
+
+    def _deep(self) -> list[str]:
+        return [f for f in json.loads(self.db.settings()["scan_found"]) if self._inside(f)]
+
     def _known(self, name) -> str:
         if name not in self.names():
             raise ValueError("Ce dossier n'existe plus. Actualisez la page.")
@@ -57,23 +82,59 @@ class Library:
         with self.lock:
             self.archive.forget_lost()
             ready = os.path.isdir(self.archive.folder())
-            names, files = self.names(), []
-            for name in ["", *names]:
+            names, deep, files = self.names(), self._deep(), []
+            for name in ["", *names, *deep]:
                 try:
                     with os.scandir(self.archive.place(name)) as entries:
                         files += [{"folder": name, "name": e.name, "size": e.stat().st_size, "date": int(e.stat().st_mtime)} for e in entries if is_3mf(e)]
                 except OSError:
                     continue
             files.sort(key=lambda f: (-f["date"], f["name"].lower()))
-            return {"folders": names, "files": files[:MOST], "ready": ready, "inner": not self.db.settings()["files_dir"]}
+            deep = [n for n in deep if any(f["folder"] == n for f in files)]
+            return {"folders": names, "deep": deep, "files": files[:MOST], "ready": ready, "inner": not self.db.settings()["files_dir"]}
+
+    def scan(self) -> dict:
+        """Cherche les fichiers 3MF dans tout le dossier. Ne modifie rien sur le disque."""
+        root, end = self.archive.folder(), time.monotonic() + SCAN_SECONDS
+        if not os.path.isdir(root):
+            raise ValueError("Le dossier des fichiers 3MF n'est pas accessible. Vérifiez-le dans les réglages.")
+        pile, deep, total, below, denied = [""], [], 0, 0, 0
+        while pile and time.monotonic() < end:
+            name = pile.pop(0)
+            try:
+                with os.scandir(self.archive.place(name)) as entries:
+                    here = 0
+                    for entry in entries:
+                        if entry.name.startswith(HIDDEN):
+                            continue
+                        if is_3mf(entry):
+                            here += 1
+                        elif entry.is_dir(follow_symlinks=False) and (name or unicodedata.normalize("NFC", entry.name).lower() not in RESERVED):
+                            pile.append(f"{name}/{entry.name}" if name else entry.name)
+            except OSError:
+                denied += 1
+                continue
+            total += here
+            if here and "/" in name:
+                deep.append(name)
+                below += here
+        self.db.set_settings({"scan_found": json.dumps(sorted(deep, key=str.lower), ensure_ascii=False)})
+        return {**self.view(), "found": total, "below": below, "denied": denied, "complete": not pile, "where": os.path.basename(root)}
 
     # ---------------------------------------------------------------- dossiers
+
+    def make(self, name: str):
+        """Crée un dossier et le note comme venant de l'application."""
+        path = self.archive.place(name)
+        if not os.path.isdir(path):
+            os.mkdir(path)
+            self.db.run("INSERT OR IGNORE INTO made_folders VALUES (?)", (path,))
 
     def create(self, name) -> str:
         with self.lock:
             name = valid(name)
             self._free(name)
-            os.mkdir(self.archive.place(name))
+            self.make(name)
             return name
 
     def rename(self, old, new) -> str:
@@ -83,6 +144,7 @@ class Library:
             before, after = self.archive.place(old), self.archive.place(new)
             os.rename(before, after)
             self.db.run("UPDATE files SET folder = ? WHERE folder = ?", (after, before))
+            self.db.run("UPDATE OR REPLACE made_folders SET path = ? WHERE path = ?", (after, before))
             self.db.run("UPDATE files SET category = ? WHERE category = ?", (new, old))
             return new
 
@@ -102,6 +164,7 @@ class Library:
             for entry in junk:
                 self._clear(entry.path)
             os.rmdir(folder)
+            self.db.run("DELETE FROM made_folders WHERE path = ?", (folder,))
             return len(files)
 
     def _clear(self, path: str):
@@ -117,8 +180,8 @@ class Library:
     def path(self, folder, name) -> str:
         """Chemin d'un fichier 3MF de la liste ; jamais un lien ni un fichier d'ailleurs."""
         folder, name = folder or "", str(name or "")
-        if folder:
-            self._known(folder)
+        if folder and not self._inside(folder):
+            raise ValueError("Ce dossier n'existe plus. Actualisez la page.")
         path = os.path.join(self.archive.place(folder), name)
         try:
             fine = name.lower().endswith(".3mf") and not re.search(r"[/\\\x00]", name) and not name.startswith(".") and stat.S_ISREG(os.lstat(path).st_mode)
@@ -132,7 +195,7 @@ class Library:
         """Range un fichier dans un autre dossier, sous un autre nom si title est donné. Le nom reçoit un numéro s'il est pris."""
         with self.lock:
             path, folder, to = self.path(folder, name), folder or "", to or ""
-            if to:
+            if to and to != folder:
                 self._known(to)
             new = self.archive.renamed(name, title) if title is not None else name
             if to != folder or new != name:

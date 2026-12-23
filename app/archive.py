@@ -112,7 +112,7 @@ class Archive:
         return self.db.settings()["files_dir"] or self.root
 
     def place(self, category: str) -> str:
-        return os.path.join(self.folder(), category) if category else self.folder()
+        return os.path.join(self.folder(), *category.split("/")) if category else self.folder()
 
     # ---------------------------------------------------------------- copies sur le disque
 
@@ -255,7 +255,7 @@ class Archive:
                 try:
                     if not self._lost(row):
                         if row["category"] and os.path.isdir(self.folder()):
-                            os.makedirs(self.place(row["category"]), exist_ok=True)
+                            self.library.make(row["category"])
                         self._write(old, row["key"], self.place(row["category"]), self._title(row))
                         info = os.stat(old)
                         if untouched(info, row):

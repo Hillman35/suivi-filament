@@ -160,3 +160,37 @@ def test_pictures(lib, tmp_path):
     open(os.path.join(root, "e.3mf"), "w").close()
     assert c.get("/api/library/picture", query_string={"name": "e.3mf"}).status_code == 404
     assert c.get("/api/library/picture", query_string={"name": "../e.3mf"}).status_code == 400
+
+
+def test_scan(lib, tmp_path):
+    db, t, c, send, new, root = lib
+    new("Figurines")
+    for path in ("a.3mf", "Figurines/b.3mf", "Figurines/Mario/Grand/c.3mf", "Perso/d.3mf", "Perso/@eaDir/x.3mf", "Base de données/x.3mf", "Perso/note.txt"):
+        os.makedirs(os.path.dirname(os.path.join(root, path)), exist_ok=True)
+        make(os.path.join(root, path), 1)
+    shown = [("", "a.3mf"), ("Figurines", "b.3mf"), ("Perso", "d.3mf")]
+    assert where(c) == shown                                         # le premier niveau se lit sans scan
+    r = c.post("/api/library/scan", json={}).json
+    assert (r["found"], r["below"], r["denied"], r["complete"], r["deep"]) == (4, 1, 0, True, ["Figurines/Mario/Grand"])
+    deep = {"folder": "Figurines/Mario/Grand", "name": "c.3mf"}
+    assert where(c) == sorted([*shown, tuple(deep.values())])
+    assert db.all("SELECT * FROM files") == []                       # trouvés, mais jamais considérés comme les nôtres
+    got = c.get("/api/library/file", query_string=deep)
+    assert got.status_code == 200
+    got.close()
+    for folder in ("Figurines/../Perso", "Figurines//Mario", "../3mf/Perso", "Perso/@eaDir", "Base de données/x", "Figurines/Mario/Grand/.."):
+        assert c.get("/api/library/file", query_string={"folder": folder, "name": "c.3mf"}).status_code == 400
+    assert c.patch("/api/library/file", json={**deep, "to": deep["folder"], "as": "Nouveau"}).json == {"folder": deep["folder"], "name": "Nouveau.3mf"}
+    assert c.patch("/api/library/file", json={"folder": "", "name": "a.3mf", "to": deep["folder"]}).status_code == 400
+    assert c.patch("/api/library/file", json={"folder": deep["folder"], "name": "Nouveau.3mf", "to": "Perso"}).json["folder"] == "Perso"
+    assert c.get("/api/library").json["deep"] == [] and "scan_found" not in c.get("/api/settings").json
+
+
+@pytest.mark.skipif(os.name == "nt", reason="liens symboliques")
+def test_scan_ignores_links(lib, tmp_path):
+    db, t, c, send, new, root = lib
+    out = tmp_path / "ailleurs" / "x"
+    out.mkdir(parents=True), make(out / "secret.3mf", 1), new("Bureau")
+    os.symlink(out.parent, os.path.join(root, "Bureau", "lien")), os.symlink(out.parent, os.path.join(root, "lien"))
+    assert c.post("/api/library/scan", json={}).json["found"] == 0
+    assert c.get("/api/library/file", query_string={"folder": "Bureau/lien/x", "name": "secret.3mf"}).status_code == 400
