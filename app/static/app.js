@@ -400,7 +400,7 @@ async function renderSettings() {
   const s = await api('GET', '/api/settings');
   if (tab !== 'settings') return;
   setHtml(`<p><button data-act="back">← Accueil</button></p>
-    <nav class="panes" role="tablist" aria-label="Réglages">${Object.entries(PANES).filter(([k]) => k !== 'machine' || s.backups).map(([k, name]) => `<button role="tab" data-act="pane" data-pane="${k}">${name}<b class="bang" hidden aria-label="action requise">!</b></button>`).join('')}</nav>
+    <nav class="panes" role="tablist" aria-label="Réglages">${Object.entries(PANES).filter(([k]) => k !== 'machine' || S.machine === 'PC').map(([k, name]) => `<button role="tab" data-act="pane" data-pane="${k}">${name}<b class="bang" hidden aria-label="action requise">!</b></button>`).join('')}</nav>
     <div id="actions"></div>
     <div class="settings"><div data-panel="printer"><h2>Imprimante</h2><div id="printer-state"></div>
     <p><button data-act="find-printer">Chercher l'imprimante sur le réseau</button></p><div id="found" role="status"></div>
@@ -432,8 +432,10 @@ async function renderSettings() {
     <p class="soft small">La sauvegarde contient les bobines, l'historique, les codes-barres et les réglages. Elle s'importe dans Suivi filament sur n'importe quel appareil. Elle ne contient ni le code d'accès de l'imprimante, ni les images, ni les fichiers 3MF.</p>
     ${s.safeties.length ? `<details><summary>Revenir en arrière</summary><p class="small">Une sauvegarde est gardée avant chaque purge et chaque import. Les 5 dernières restent ici.</p>
       <ul class="printers wraps">${s.safeties.map(f => `<li><span>${f.reason === 'purge' ? 'Avant une purge' : 'Avant un import'}<br><span class="small soft">${new Date(f.date + 'T12:00').toLocaleDateString('fr-FR')} à ${esc(f.time)}</span></span><span class="row"><a class="button" href="${esc(link(`/api/backup?name=${encodeURIComponent(f.name)}`))}" aria-label="Télécharger cette sauvegarde">Télécharger</a><button data-act="undo" data-name="${esc(f.name)}">Remettre</button></span></li>`).join('')}</ul></details>` : ''}
-    ${s.backups ? `<h3 style="margin:22px 0 10px">Sauvegarde automatique</h3><p>Une sauvegarde est écrite chaque jour d'utilisation dans <strong>${esc(s.backups.folder)}</strong>. <button class="link" data-act="backup-folder">Changer</button></p>
-    ${s.backups.error ? `<p class="small warn">${esc(s.backups.error)}</p>` : `<p class="small soft">${s.backups.last ? `Dernière sauvegarde : ${new Date(s.backups.last + 'T12:00').toLocaleDateString('fr-FR')}.` : 'Aucune sauvegarde pour le moment : elle commence avec la première bobine.'} Les ${s.backups.keep} dernières sont gardées.</p>`}` : ''}
+    ${s.backups ? `<h3 style="margin:22px 0 10px">Sauvegarde automatique</h3><p>Une sauvegarde est écrite chaque jour où la base change, dans <strong>${esc(s.backups.folder)}</strong>. ${s.backups.fixed ? 'Vous la trouvez dans File Station.' : '<button class="link" data-act="backup-folder">Changer</button>'}</p>
+    ${s.backups.error ? `<p class="small warn">${esc(s.backups.error)}</p>` : `<p class="small soft">${s.backups.last ? `Dernière sauvegarde : ${new Date(s.backups.last + 'T12:00').toLocaleDateString('fr-FR')}.` : 'Aucune sauvegarde pour le moment : elle commence avec la première bobine.'} Les ${s.backups.keep} dernières sont gardées.</p>`}
+    ${s.backups.files.length ? `<details><summary>Importer depuis ce dossier</summary><p class="small">Une sauvegarde que vous déposez dans ce dossier apparaît aussi ici.</p>
+      <ul class="printers wraps">${s.backups.files.map(f => `<li><span>${esc(f.name)}<br><span class="small soft">${new Date(f.date * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span></span><button data-act="copy" data-name="${esc(f.name)}">Importer</button></li>`).join('')}</ul></details>` : ''}` : ''}
     <h3 style="margin:22px 0 10px">Exporter pour un tableur</h3>
     <div class="row"><a href="${esc(link('/api/export/bobines.csv'))}">Bobines (CSV)</a><a href="${esc(link('/api/export/impressions.csv'))}">Impressions (CSV)</a></div></div>
     <div data-panel="files"><h2>Fichiers 3MF</h2><p>Le ${S.machine} garde le fichier découpé de chaque impression et l'original des fichiers que vous importez. Vous les enregistrez depuis l'historique.</p>
@@ -441,7 +443,7 @@ async function renderSettings() {
     <label>Place maximale sur le ${S.machine}<select id="files-gb">${s.files_choices.map(g => `<option value="${g}" ${g === +s.files_gb ? 'selected' : ''}>${g ? `${g} Go` : 'Ne rien garder'}</option>`).join('')}</select></label>
     <p class="small soft" style="margin-top:8px">${s.files.count ? `Utilisé : ${megas(s.files.size)} pour ${s.files.count} fichier${s.files.count > 1 ? 's' : ''}.` : 'Aucune copie pour le moment.'} Seules les copies de l'application comptent, jamais vos autres fichiers. Quand la limite est atteinte, les copies les plus anciennes sont effacées. L'historique et les poids restent.</p></div>
     <div data-panel="update"><h2>Mises à jour</h2><div id="update"><p class="soft">Vérification…</p></div></div>
-    ${s.backups ? `<div data-panel="machine"><h2>Sur ce ${S.machine}</h2>    <label class="check"><input type="checkbox" id="awake" ${s.awake === '1' ? 'checked' : ''}><span>Garder le PC éveillé pendant une impression<small>L'application ne voit que ce qui se passe quand le PC est allumé. L'écran peut s'éteindre. Fermer le capot d'un portable le met quand même en veille.</small></span></label>
+    ${S.machine === 'PC' ? `<div data-panel="machine"><h2>Sur ce ${S.machine}</h2>    <label class="check"><input type="checkbox" id="awake" ${s.awake === '1' ? 'checked' : ''}><span>Garder le PC éveillé pendant une impression<small>L'application ne voit que ce qui se passe quand le PC est allumé. L'écran peut s'éteindre. Fermer le capot d'un portable le met quand même en veille.</small></span></label>
     <p class="small soft" style="margin-top:12px">Fermer cette fenêtre n'arrête pas le suivi. Pour quitter, ou choisir le démarrage avec Windows, utilisez l'icône près de l'horloge.</p></div>` : ''}</div>`);
   setPane(pane);
   $('#low-g').onchange = guard(async e => { await api('PUT', '/api/settings', { low_g: e.target.value }); await refresh(); toast('Seuil enregistré'); });
@@ -1250,6 +1252,7 @@ async function purgeDialog() {
 const ACTIONS = {
   restore: () => restoreBackup(),
   purge: () => purgeDialog(),
+  copy: b => confirmRestore({ copy: b.dataset.name }, `Fichier : ${b.dataset.name}.`),
   undo: b => confirmRestore({ safety: b.dataset.name }, 'La base redevient comme avant.'),
   'offer-update': b => offerUpdate(b),
   'check-update': () => showUpdate(true),

@@ -74,7 +74,7 @@ def spool_fields(body, partial=False) -> dict:
     return out
 
 
-def create_app(db, tracker, printer) -> Flask:
+def create_app(db, tracker, printer, share: str = "") -> Flask:
     app = Flask(__name__, static_folder="static", static_url_path="/static")
     app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
     password = os.environ.get("APP_PASSWORD", "")
@@ -435,13 +435,13 @@ def create_app(db, tracker, printer) -> Flask:
             return bad(str(error))
 
     auto = None
-    if WINDOWS:
+    if WINDOWS or share:
         from .autobackup import AutoBackup
-        auto = app.extensions["sauvegarde"] = AutoBackup(db)       # lancée par windows/lanceur.py
+        auto = app.extensions["sauvegarde"] = AutoBackup(db, share)       # lancée par windows/lanceur.py, ou main.py sur le NAS
 
     @app.put("/api/backup-dir")
     def backup_dir():
-        if not auto:
+        if not auto or share:
             abort(404)
         try:
             auto.set_folder(str(body().get("path") or ""))
@@ -491,7 +491,10 @@ def create_app(db, tracker, printer) -> Flask:
         try:
             with tracker.lock:
                 data = body()
-                data = safety.read(data["safety"]) if "safety" in data else data
+                if "safety" in data:
+                    data = safety.read(data["safety"])
+                elif "copy" in data and auto:
+                    data = auto.read(data["copy"])
                 if data.get("application") == "suivi-filament":
                     keep_safe("import")
                 count = backup.restore(db, data)

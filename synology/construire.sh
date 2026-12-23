@@ -25,7 +25,7 @@ page = open(f"{source}/page.json", encoding="utf-8").read().strip()
 json.loads(page)
 new = page.replace("@NOM@", "SuiviFilament").replace("@NOTE@", "S'il n'existe pas, DSM le crée. S'il existe déjà, l'application reçoit le droit d'y écrire, sans toucher à vos fichiers.")
 open(f"{out}/install_uifile", "w", encoding="utf-8").write(new + "\n")
-page = page.replace("@NOTE@", "Gardez ce nom pour ne rien changer. Avec un autre nom, les copies sont déplacées dans le nouveau dossier, et l'ancien dossier reste en place.")
+page = page.replace("@NOTE@", "Gardez ce nom pour ne rien changer. Avec un autre nom, les fichiers 3MF sont déplacés dans le nouveau dossier. L'ancien dossier reste en place, avec ses sauvegardes de la base.")
 script = open(f"{source}/upgrade_uifile.sh", encoding="utf-8").read().replace("@PAGE@", page)
 open(f"{out}/upgrade_uifile.sh", "w", encoding="utf-8").write(script)
 P

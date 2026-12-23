@@ -24,7 +24,10 @@ def parts(data_dir: str):
 
 
 def build():
-    return create_app(*parts(os.environ.get("DATA_DIR", "./data")))
+    app = create_app(*parts(os.environ.get("DATA_DIR", "./data")), share=os.environ.get("SHARE_DIR", ""))
+    if os.environ.get("SHARE_DIR"):
+        app.extensions["sauvegarde"].start()
+    return app
 
 
 if __name__ == "__main__":

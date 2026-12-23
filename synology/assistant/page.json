@@ -3,7 +3,7 @@
   "invalid_next_disabled_v2": true,
   "items": [{
     "type": "textfield",
-    "desc": "Suivi filament range les copies de vos fichiers 3MF dans un dossier partagé, visible dans File Station.",
+    "desc": "Suivi filament range dans un dossier partagé, visible dans File Station, les copies de vos fichiers 3MF et une sauvegarde de la base de données, écrite chaque jour où elle change.",
     "subitems": [{
       "key": "wizard_share",
       "desc": "Nom du dossier partagé",

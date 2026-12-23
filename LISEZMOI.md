@@ -132,7 +132,9 @@ Dans les **Réglages**, onglet **Base de données** :
 - **Importer une sauvegarde** remplace tout ce qui est enregistré. Le fichier passe d'un NAS à un PC ou à un Mac, et d'une ancienne version à une plus récente.
 - **Purger la base** efface l'historique, les bobines, ou tout. Les réglages et l'impression en cours restent. Il faut écrire EFFACER pour confirmer.
 
-Une sauvegarde est écrite avant chaque purge et chaque import. Les cinq dernières sont dans **Revenir en arrière**. Les fichiers 3MF et les images des impressions effacées sont perdus.
+Une sauvegarde est écrite avant chaque purge et chaque import. Les cinq dernières sont dans **Revenir en arrière**.
+
+Sur le NAS, une sauvegarde est aussi écrite chaque jour où la base change dans le sous-dossier **Base de données** du dossier partagé de l'application. Les 30 dernières sont gardées. **Importer depuis ce dossier** les relit, ainsi que celles que vous y déposez. La base en service reste dans le dossier interne du paquet. Les fichiers 3MF et les images des impressions effacées sont perdus.
 
 ## Bon à savoir
 
