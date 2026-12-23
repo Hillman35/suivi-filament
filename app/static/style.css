@@ -129,3 +129,12 @@ code { background: var(--bg); padding: 4px 8px; border-radius: 6px; user-select:
 a.button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 #buy h3 { margin: 22px 0 10px; }
 #buy .row { gap: 8px; margin-top: 8px; }
+.range { margin-bottom: 26px; }
+.bar select { width: auto; }
+.color { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.color.have { border-color: var(--ok); }
+.color .dot { width: 34px; height: 34px; }
+.color > div { min-width: 0; }
+.color .shop { margin-left: auto; text-align: right; flex: none; }
+.color .shop span { display: block; margin-bottom: 4px; }
+.color .shop .button { display: inline-block; padding: 5px 11px; }

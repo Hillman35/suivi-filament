@@ -243,6 +243,7 @@ async function refresh() {
   $('#gear').hidden = false; $('nav').hidden = tab === 'settings';
   renderPrinter();
   if (tab === 'spools') renderSpools();
+  if (tab === 'catalog') renderCatalog();
   if (tab === 'history') renderHistory();
 }
 async function loadHistory(more) {
@@ -256,6 +257,7 @@ async function show(name) {
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
   if (name === 'history') { await loadHistory(); renderHistory(); }
   else if (name === 'settings') await renderSettings();
+  else if (name === 'catalog') { await loadCatalog(); if (tab === 'catalog') renderCatalog(); }
   else renderSpools();
 }
 async function changed(text) {
@@ -401,6 +403,67 @@ function usageForm(title, usage, extra, submit) {
 
 function confirmBox(title, text, action, run) {
   open(`<h2>${esc(title)}</h2><form><p class="wide">${esc(text)}</p><div class="actions"><button class="main">${esc(action)}</button>${cancel}</div></form>`, run);
+}
+
+/* ------------------------------------------------------------ catalogue Bambu et stock */
+const browse = { range: 'PLA Basic', words: '', stock: '' };
+
+/* Une ligne d'achat par couleur : l'offre disponible, sinon la première. */
+function storeLink(code) {
+  const shop = shopOffers[code];
+  if (!shop) return '<span class="small soft">Boutique…</span>';
+  const o = shop.offers.find(x => x.stock) || shop.offers[0];
+  const text = !o ? (shop.read ? 'Plus en vente' : '') : o.stock ? (o.price && o.currency === 'EUR' ? euros(o.price) : '') : 'En rupture';
+  return `<span class="small ${o && o.stock ? '' : 'soft'}">${text}</span>
+    <a class="button" href="${esc((o || shop).url)}" target="_blank" rel="noopener noreferrer">${!o && shop.read ? 'Voir la gamme' : 'Boutique'}</a>`;
+}
+
+function renderCatalog() {
+  if (!catalog) return;
+  const stock = new Map();
+  for (const s of S.spools.filter(s => !s.archived && s.color_code)) {
+    const x = stock.get(s.color_code) || { n: 0, g: 0 };
+    x.n++; x.g += Math.max(s.remaining_g, 0); stock.set(s.color_code, x);
+  }
+  if (!$('#cat-list')) {
+    const ranges = [...new Set(catalog.items.map(i => i.range))].sort((a, b) => a.localeCompare(b, 'fr'));
+    setHtml(`<div class="bar"><input id="browse-words" class="grow" type="search" placeholder="Chercher une couleur ou un code dans tout le catalogue" aria-label="Chercher dans le catalogue" value="${esc(browse.words)}">
+      <select id="browse-range" aria-label="Gamme"><option value="">Toutes les gammes</option>${ranges.map(r => `<option ${r === browse.range ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
+      <select id="browse-stock" aria-label="Stock"><option value="">Tout afficher</option><option value="yes" ${browse.stock === 'yes' ? 'selected' : ''}>En stock chez moi</option><option value="no" ${browse.stock === 'no' ? 'selected' : ''}>Pas en stock</option></select></div>
+      <p id="browse-sum" class="soft num"></p><div id="cat-list"></div>`);
+    $('#browse-words').oninput = e => { browse.words = e.target.value; renderCatalog(); };
+    $('#browse-range').onchange = e => { browse.range = e.target.value; browse.words = $('#browse-words').value = ''; renderCatalog(); };
+    $('#browse-stock').onchange = e => { browse.stock = e.target.value; renderCatalog(); };
+  }
+  const want = plain(browse.words).split(/\s+/).filter(Boolean);
+  const base = catalog.items.filter(i => want.length ? want.every(w => plain(`${i.range} ${i.name} ${i.code}`).includes(w)) : !browse.range || i.range === browse.range);
+  const found = base.filter(i => !browse.stock || stock.has(i.code) === (browse.stock === 'yes'));
+  $('#browse-sum').textContent = `${base.filter(i => stock.has(i.code)).length} couleur(s) en stock sur ${base.length}.`;
+  const groups = new Map();
+  for (const i of found) groups.set(i.range, [...(groups.get(i.range) || []), i]);
+  const html = [...groups].map(([range, items]) => `<section class="range" data-codes="${items.map(i => esc(i.code)).join(',')}"><h2>${esc(range)}</h2><div class="spools">${items.map(i => {
+    const have = stock.get(i.code);
+    return `<div class="color ${have ? 'have' : ''}"><i class="dot" style="background:${swatch(i.colors)}"></i><div><strong>${esc(i.name || i.code)}</strong> <span class="small soft">(${esc(i.code)})</span>
+      <div class="small ${have ? 'ok' : 'soft'}">${have ? `En stock : ${have.n} bobine${have.n > 1 ? 's' : ''}, ${grams(have.g)}` : 'Pas en stock'}</div></div><div class="shop" data-shop="${esc(i.code)}">${storeLink(i.code)}</div></div>`;
+  }).join('')}</div></section>`).join('') || '<div class="empty"><p>Aucune couleur ne correspond.</p></div>';
+  const list = $('#cat-list');
+  if (list.dataset.html === html) return;
+  list.innerHTML = html; list.dataset.html = html;
+  // Les prix d'une gamme ne sont demandés que lorsqu'elle apparaît à l'écran.
+  if (rangeWatch) rangeWatch.disconnect();
+  rangeWatch = new IntersectionObserver(seen => seen.filter(x => x.isIntersecting).forEach(x => { rangeWatch.unobserve(x.target); askOffers(x.target.dataset.codes.split(',')); }), { rootMargin: '200px' });
+  list.querySelectorAll('.range').forEach(x => rangeWatch.observe(x));
+}
+let rangeWatch = null;
+const asked = new Set();
+async function askOffers(codes) {
+  codes = codes.filter(c => !shopOffers[c] && !asked.has(c));
+  if (!codes.length) return;
+  codes.forEach(c => asked.add(c));
+  try { Object.assign(shopOffers, await api('GET', `/api/shop?codes=${codes.join(',')}`)); }
+  catch { document.querySelectorAll('[data-shop]').forEach(x => { if (codes.includes(x.dataset.shop)) x.innerHTML = '<span class="small soft">Boutique injoignable</span>'; }); return; }
+  finally { codes.forEach(c => asked.delete(c)); }
+  document.querySelectorAll('[data-shop]').forEach(x => { if (codes.includes(x.dataset.shop)) x.innerHTML = storeLink(x.dataset.shop); });
 }
 
 /* ------------------------------------------------------------ fichier 3MF */

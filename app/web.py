@@ -282,7 +282,7 @@ def create_app(db, tracker, printer) -> Flask:
 
     @app.get("/api/shop")
     def shop_get():
-        wanted = set(request.args.get("codes", "").split(",")[:20])
+        wanted = set(request.args.get("codes", "").split(",")[:60])
         return jsonify(shop.offers([i for i in catalog.current["items"] if i["code"] in wanted]))
 
     # ---------------------------------------------------------------- mises à jour et sauvegarde

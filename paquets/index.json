@@ -1,7 +1,7 @@
 {
-  "version": "1.8.0-0011",
-  "file": "SuiviFilament-1.8.0-0011.spk",
-  "md5": "a6175e88ae4d537bdee8d41d654253a0",
-  "size": 808960,
-  "changelog": "Les réglages et l'imprimante sont regroupés derrière une roue dentée, avec un « ! » quand une action est requise."
+  "version": "1.9.0-0012",
+  "file": "SuiviFilament-1.9.0-0012.spk",
+  "md5": "1227bbcff8fae739d3603d46d7da223c",
+  "size": 819200,
+  "changelog": "Un onglet Catalogue Bambu montre toutes les couleurs, celles en stock chez vous et un lien vers la boutique."
 }

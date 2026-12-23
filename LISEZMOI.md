@@ -47,6 +47,8 @@ Si le port 8484 est déjà pris, changez le nombre de gauche dans `docker-compos
 
 La fiche d'une bobine propose les gammes et couleurs publiées par Bambu Lab avec Bambu Studio, sur GitHub. Le NAS cherche une nouvelle version au plus une fois par semaine, ou avec **Actualiser**. Sans accès à Internet, la copie livrée avec l'application est utilisée.
 
+L'onglet **Catalogue Bambu** montre toutes les couleurs, celles que vous avez en stock, et un lien vers leur page dans la boutique européenne.
+
 ## Vérifier un fichier 3MF
 
 Dans **Bobines**, choisissez **Vérifier un fichier 3MF** (ou déposez le fichier sur la page). L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur, il n'est pas envoyé au NAS. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées.
