@@ -112,7 +112,7 @@ L'image de l'objet est celle que Bambu Studio enregistre dans le fichier. S'il n
 
 **Envoyer vers Bambu Studio** ouvre le fichier dans le logiciel, sans lancer d'impression. S'il manque du filament, l'application le signale et laisse le choix. Le navigateur dépose le fichier sur le NAS, qui le propose pendant 15 minutes à une adresse impossible à deviner, puis l'efface. L'ordinateur doit donc être sur le même réseau que le NAS, avec le port 8484 accessible. Bambu Studio ne connaît pas votre NAS et demande de confirmer : répondez Oui.
 
-- En mode Cloud, l'application ne commande jamais l'imprimante et le mode développeur n'est pas nécessaire. Il ne l'est que pour les commandes du mode LAN.
+## Acheter les bobines manquantes
 
 Après la vérification d'un 3MF, l'application liste les couleurs Bambu à acheter, avec un lien vers chaque page de la boutique européenne. Elle n'ajoute rien au panier et ne commande rien : la boutique n'accepte pas de panier préparé par un lien. Pour afficher les prix et la disponibilité, le NAS lit la page publique de la gamme, au plus une fois toutes les 6 heures.
 
@@ -120,7 +120,7 @@ Après la vérification d'un 3MF, l'application liste les couleurs Bambu à ache
 
 - Le poids est celui calculé à la découpe, ce n'est pas une mesure. Pour une impression arrêtée, il est estimé selon l'avancement. Tout se corrige dans **Historique**, ou en pesant la bobine.
 - Une impression commencée et finie pendant que le NAS est éteint n'est pas vue. Ajoutez-la avec **Ajouter une consommation**.
-- L'application ne commande jamais l'imprimante. Le mode développeur n'est pas nécessaire.
+- En mode Cloud, l'application ne commande jamais l'imprimante et le mode développeur n'est pas nécessaire. Il ne l'est que pour les commandes du mode LAN.
 - N'ouvrez pas ce port sur Internet. Pour protéger la page chez vous, remplissez `APP_PASSWORD` dans `docker-compose.yml`.
 - Le code d'accès est enregistré en clair dans `data/filaments.db`.
 
