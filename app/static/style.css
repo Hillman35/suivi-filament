@@ -272,6 +272,7 @@ a.button.main { background: var(--accent); border-color: var(--accent); color: v
 #mode details p, #mode ol { margin: 0 0 10px; }
 #mode ol { padding-left: 20px; }
 #studio-open { display: inline-block; }
-/* Filaments du fichier : pastille pleine si tout est là, anneau si la quantité ou la couleur n'est pas certaine. */
+/* Filaments du fichier : pastille pleine si tout est là, anneau si la quantité ou la couleur n'est pas certaine, rouge s'il en manque. */
 .badge { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--bg); z-index: 1; background: #35c46a; }
 .badge.unsure { background: var(--bg); box-shadow: inset 0 0 0 3px #35c46a; }
+.badge.lack { background: #e5484d; }

@@ -1,7 +1,7 @@
 {
-  "version": "1.31.0-0042",
-  "file": "SuiviFilament-1.31.0-0042.spk",
-  "md5": "dc56cba3cbecef28214ceb0ba3867b05",
+  "version": "1.32.0-0043",
+  "file": "SuiviFilament-1.32.0-0043.spk",
+  "md5": "f550911dd966b84e36d918e56bebc5f1",
   "size": 1024000,
-  "changelog": "Dans l'onglet Fichiers, un appui sur « Il manque … filaments » affiche la liste des filaments manquants, avec les liens pour les acheter."
+  "changelog": "Dans l'onglet Fichiers, une pastille rouge signale les fichiers pour lesquels il manque des filaments. Un appui sur « Il manque … filaments » affiche la liste, avec les liens pour les acheter."
 }
