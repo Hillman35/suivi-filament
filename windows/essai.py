@@ -190,6 +190,6 @@ wait("reconnexion à l'imprimante", lambda: api("GET", "/api/state")["printer"][
 step("désinstallation")
 subprocess.run([os.path.join(HOME, "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], check=True, timeout=120)
 wait("programme arrêté et retiré", lambda: count() == 0 and not os.path.exists(EXE))
-check("démarrage automatique retiré", not autostart())
+wait("démarrage automatique retiré", lambda: not autostart(), 20)
 check("données gardées après la désinstallation", os.path.isfile(os.path.join(DATA, "filaments.db")))
 step("TOUT EST BON")

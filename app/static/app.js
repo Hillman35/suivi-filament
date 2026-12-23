@@ -417,7 +417,7 @@ async function renderSettings() {
     ${s.backups ? `<div><h2>Sur ce PC</h2><p>Une sauvegarde est écrite chaque jour d'utilisation dans <strong>${esc(s.backups.folder)}</strong>. <button class="link" data-act="backup-folder">Changer</button></p>
     ${s.backups.error ? `<p class="small warn">${esc(s.backups.error)}</p>` : `<p class="small soft">${s.backups.last ? `Dernière sauvegarde : ${new Date(s.backups.last + 'T12:00').toLocaleDateString('fr-FR')}.` : 'Aucune sauvegarde pour le moment : elle commence avec la première bobine.'} Les ${s.backups.keep} dernières sont gardées.</p>`}
     <label class="check"><input type="checkbox" id="awake" ${s.awake === '1' ? 'checked' : ''}><span>Garder le PC éveillé pendant une impression<small>L'application ne voit que ce qui se passe quand le PC est allumé. L'écran peut s'éteindre. Fermer le capot d'un portable le met quand même en veille.</small></span></label>
-    <p class="small soft">Fermer cette fenêtre n'arrête pas le suivi. Pour quitter, ou choisir le démarrage avec Windows, utilisez l'icône près de l'horloge.</p></div>` : ''}</div>`);
+    <p class="small soft" style="margin-top:12px">Fermer cette fenêtre n'arrête pas le suivi. Pour quitter, ou choisir le démarrage avec Windows, utilisez l'icône près de l'horloge.</p></div>` : ''}</div>`);
   if ($('#awake')) $('#awake').onchange = guard(async e => { await api('PUT', '/api/settings', { awake: e.target.checked }); toast('Réglage enregistré'); });
   $('#mode').onchange = guard(e => setMode(e.target.value));
   $('#sd-auto').onchange = async e => {

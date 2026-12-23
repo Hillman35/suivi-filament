@@ -2,6 +2,12 @@
 
 Application web à héberger sur un NAS Synology. Elle lit l'imprimante par le réseau local et déduit le filament utilisé de chaque bobine.
 
+## Versions Windows et Mac
+
+La même application s'installe sur un PC (Windows 10 ou 11, 64 bits), sans NAS. L'installateur se trouve dans les [Releases](https://github.com/Hillman35/suivi-filament/releases). Le suivi tourne en arrière-plan, avec une icône près de l'horloge, tant que le PC est allumé. L'application n'est accessible que depuis ce PC. Les données sont dans `%LOCALAPPDATA%\SuiviFilament` et une sauvegarde est écrite chaque jour dans `Documents\Suivi filament\Sauvegardes`.
+
+Le code de `app/` est commun ; `windows/` et `mac/` ne contiennent que l'emballage. À chaque envoi, GitHub construit l'installateur et l'essaie sur un vrai Windows avec une imprimante simulée. Pour publier une version Windows : changer `windows/VERSION` et `windows/NOUVEAUTES.txt`, puis fusionner dans `main`. Les PC installés la proposent alors dans leurs réglages. La version Mac (puce Apple) est un essai, construite de la même façon mais jamais publiée.
+
 ## Installation par le Centre de paquets (la plus simple)
 
 1. Dans DSM, ouvrez **Centre de paquets**, puis **Installation manuelle**.

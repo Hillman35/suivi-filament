@@ -35,3 +35,7 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Versions Windows et Mac seulement
+
+Elles contiennent aussi Python (licence PSF), Flask, Werkzeug, Jinja2, Click, ItsDangerous et MarkupSafe (BSD-3-Clause), Blinker (MIT), Waitress (ZPL 2.1), Paho MQTT (EPL 2.0 ou EDL 1.0), Pillow (MIT-CMU), PyInstaller (GPL 2.0 avec exception pour les programmes assemblés) et pystray (LGPL 3.0, https://github.com/moses-palmer/pystray), non modifiés. La version Mac ajoute PyObjC (MIT) et certifi (MPL 2.0).
