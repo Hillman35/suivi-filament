@@ -15,6 +15,7 @@ from .barcodes import Barcodes
 from .catalog import Catalog
 from .db import now
 from .dsm import Sessions
+from .printer import explain
 from .shop import FRESH, Shop, image_type
 from .update import Updates
 
@@ -338,6 +339,7 @@ def create_app(db, tracker, printer) -> Flask:
     def settings_get():
         s = db.settings()
         code = s.pop("access_code")
+        s.pop("sd_keep")
         return jsonify({**s, "has_code": bool(code)})
 
     @app.put("/api/settings")
@@ -361,13 +363,36 @@ def create_app(db, tracker, printer) -> Flask:
             new["scanner"] = "1" if data["scanner"] else "0"
         if "low_g" in data:
             new["low_g"] = number(data["low_g"], "Seuil d'alerte")
+        if "sd_auto" in data:
+            with_card(lambda: printer.sd.set_auto(bool(data["sd_auto"])))
         db.set_settings(new)
         if any(str(new.get(k, old[k])) != old[k] for k in ("host", "serial", "access_code", "verify_tls")):
             if new.get("serial", old["serial"]) != old["serial"]:
                 tracker.reset()
+                db.set_settings({"sd_auto": "0"})      # une autre imprimante, donc une autre carte
             db.set_settings({"seen": ""})
             printer.configure()
         return jsonify(ok=True)
+
+    def with_card(work):
+        try:
+            return work()
+        except ValueError as error:
+            return bad(str(error))
+        except Exception as error:
+            app.logger.warning("Carte SD : %s", error)
+            return bad(explain(error))
+
+    @app.get("/api/sd")
+    def sd_get():
+        return jsonify(with_card(printer.sd.files))
+
+    @app.post("/api/sd/delete")
+    def sd_delete():
+        paths = body().get("paths")
+        if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
+            bad("Choisissez au moins un fichier.")
+        return jsonify(with_card(lambda: printer.sd.delete(paths)))
 
     @app.post("/api/test-files")
     def test_files():

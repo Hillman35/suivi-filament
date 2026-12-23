@@ -43,6 +43,14 @@ Si le port 8484 est déjà pris, changez le nombre de gauche dans `docker-compos
 2. Appuyez sur **Tester l'accès aux fichiers**.
 3. En haut de la page, touchez chaque emplacement pour indiquer la bobine qui s'y trouve. Les bobines Bambu avec puce sont ensuite reconnues automatiquement.
 
+## Libérer la carte SD
+
+Dans les **Réglages**, **Voir et libérer la carte SD** liste les fichiers d'impression (`.3mf` et `.gcode`, à la racine et dans `cache`). Vous choisissez ceux à supprimer, un par un ou plusieurs à la fois, puis vous confirmez. C'est définitif, mais l'historique et les poids enregistrés restent dans l'application.
+
+Une option, désactivée au départ, supprime le fichier après chaque impression réussie, une fois son poids enregistré. Les fichiers présents à l'activation sont conservés, ainsi que ceux des impressions ratées ou sans poids. Un modèle copié ensuite à la main puis imprimé sera supprimé lui aussi.
+
+L'application ne supprime rien pendant une impression, ne formate pas la carte et ne touche pas aux vidéos. En dehors de ces suppressions, elle lit seulement l'imprimante.
+
 ## Catalogue Bambu Lab
 
 La fiche d'une bobine propose les gammes et couleurs publiées par Bambu Lab avec Bambu Studio, sur GitHub. Le NAS cherche une nouvelle version au plus une fois par semaine, ou avec **Actualiser**. Sans accès à Internet, la copie livrée avec l'application est utilisée.

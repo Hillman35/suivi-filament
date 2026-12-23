@@ -50,18 +50,23 @@ class ImplicitFTPS(ftplib.FTP_TLS):
 
     def ntransfercmd(self, cmd, rest=None):
         conn, size = ftplib.FTP.ntransfercmd(self, cmd, rest)
+        # Certaines A1 ne savent pas chiffrer le canal des données : voir Printer.files.
         if self._prot_p:
             conn = self.context.wrap_socket(conn, server_hostname=self.host, session=self.sock.session)
         return conn, size
 
 
-def connect(host: str, code: str, verify: bool, port: int = 990) -> ImplicitFTPS:
+def connect(host: str, code: str, verify: bool, port: int = 990, private: bool = True) -> ImplicitFTPS:
     ftp = ImplicitFTPS(context=tls_context(verify), timeout=20)
     # Les noms de fichiers hors UTF-8 ne doivent pas interrompre la lecture d'un dossier.
     ftp.encoding = "utf-8"
     ftp.connect(host, port)
     ftp.login("bblp", code)
-    ftp.prot_p()
+    if private:
+        ftp.prot_p()
+    else:
+        ftp.voidcmd("PBSZ 0")       # attendu avant tout PROT ; prot_p l'envoie déjà
+        ftp.prot_c()
     return ftp
 
 
@@ -91,22 +96,27 @@ def _listing(ftp, folder) -> list[str]:
         return []
 
 
-def fetch(ftp, subtask: str, gcode_file: str) -> str | None:
-    """Télécharge le .3mf de l'impression dans un fichier temporaire, à supprimer par l'appelant."""
-    listings = {folder: _listing(ftp, folder) for folder in DIRS}
+def find(listings: dict, subtask: str, gcode_file: str) -> str | None:
+    """Chemin du .3mf d'une impression parmi les noms de chaque dossier."""
     path = next((folder + name for name in candidates(subtask, gcode_file)
                  for folder in DIRS if name in listings[folder]), None)
     if path is None:
         wanted = _keys(subtask or "") or _keys(os.path.basename(gcode_file or ""))
         path = next((folder + name for folder in DIRS for name in listings[folder]
                      if name.lower().endswith(".3mf") and _keys(name) & wanted), None)
+    return path
+
+
+def fetch(ftp, subtask: str, gcode_file: str) -> tuple[str, str] | None:
+    """Télécharge le .3mf de l'impression. Renvoie la copie temporaire, à supprimer par l'appelant, et son chemin d'origine."""
+    path = find({folder: _listing(ftp, folder) for folder in DIRS}, subtask, gcode_file)
     if path is None:
         return None
     fd, tmp = tempfile.mkstemp(suffix=".3mf")
     try:
         with os.fdopen(fd, "wb") as out:
             ftp.retrbinary(f"RETR {path}", out.write, blocksize=65536)
-        return tmp
+        return tmp, path
     except BaseException:
         os.unlink(tmp)
         raise

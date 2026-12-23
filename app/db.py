@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS prints (
   slots_snapshot TEXT,           -- JSON : bobine par emplacement au départ
   has_data INTEGER NOT NULL DEFAULT 0,
   note TEXT NOT NULL DEFAULT '',
-  has_cover INTEGER NOT NULL DEFAULT 0
+  has_cover INTEGER NOT NULL DEFAULT 0,
+  file_path TEXT NOT NULL DEFAULT ''   -- fichier lu sur la carte SD, vide s'il n'y est plus
 );
 CREATE TABLE IF NOT EXISTS usages (
   id INTEGER PRIMARY KEY,
@@ -93,6 +94,8 @@ DEFAULTS = {
     "host": "", "serial": "", "access_code": "", "verify_tls": "1",
     "low_g": "150",
     "scanner": "0",    # un lecteur de code-barres est branché
+    "sd_auto": "0",    # supprimer le fichier de la carte SD après une impression réussie
+    "sd_keep": "[]",   # fichiers présents à l'activation, à ne jamais supprimer tout seul
     "seen": "",        # l'imprimante a déjà répondu avec ces réglages
 }
 
@@ -108,6 +111,8 @@ class DB:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.executescript(SCHEMA)
+        if "file_path" not in {r["name"] for r in self.conn.execute("PRAGMA table_info(prints)")}:   # avant la 1.11
+            self.conn.execute("ALTER TABLE prints ADD COLUMN file_path TEXT NOT NULL DEFAULT ''")
 
     def __enter__(self):
         """Transaction ; réentrante dans un même fil."""

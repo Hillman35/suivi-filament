@@ -1,7 +1,7 @@
 {
-  "version": "1.10.2-0017",
-  "file": "SuiviFilament-1.10.2-0017.spk",
-  "md5": "35c01c99830f78e47eb96d1bc0d4dbd1",
+  "version": "1.11.0-0018",
+  "file": "SuiviFilament-1.11.0-0018.spk",
+  "md5": "c1c1910123f25d4429f284a3250548ca",
   "size": 921600,
-  "changelog": "Pastille de couleur sur chaque bobine selon le filament restant : vert, jaune, orange ou rouge."
+  "changelog": "Carte SD : voir les fichiers d'impression et supprimer ceux que vous choisissez. Option, désactivée au départ, pour supprimer le fichier après chaque impression réussie."
 }

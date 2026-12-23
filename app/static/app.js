@@ -210,7 +210,10 @@ async function renderSettings() {
       <div class="actions"><button class="main">Enregistrer</button><button type="button" data-act="test-files">Tester l'accès aux fichiers</button></div>
       <p id="test" class="wide" role="status"></p>
     </form>
-    <p class="soft small">L'adresse IP et le code d'accès sont dans les réglages réseau de l'écran de l'A1. Pour connaître le poids des impressions, il faut une carte SD et l'option « Store sent files on external storage » activée. L'application lit seulement l'imprimante, elle ne la commande pas.</p></div>
+    <p class="soft small">L'adresse IP et le code d'accès sont dans les réglages réseau de l'écran de l'A1. Pour connaître le poids des impressions, il faut une carte SD et l'option « Store sent files on external storage » activée. L'application ne lance et n'arrête aucune impression.</p>
+    <h3 style="margin:22px 0 10px">Carte SD</h3>
+    <p><button data-act="sd" ${s.host && s.has_code ? '' : 'disabled'}>Voir et libérer la carte SD</button></p>
+    <label class="check"><input type="checkbox" id="sd-auto" ${s.sd_auto === '1' ? 'checked' : ''} ${s.host && s.has_code ? '' : 'disabled'}><span>Supprimer le fichier après chaque impression réussie<small>Seulement une fois son poids enregistré, dans les minutes qui suivent. Les fichiers présents au moment où vous cochez sont conservés. Un modèle copié ensuite à la main puis imprimé sera supprimé aussi. Pour relancer une impression supprimée, il faut la renvoyer depuis Bambu Studio.</small></span></label></div>
     <div><h2>Lecteur de code-barres</h2>
     <label class="check"><input type="checkbox" id="scanner" ${s.scanner === '1' ? 'checked' : ''}><span>J'utilise un lecteur de code-barres<small>Sur la page Bobines, scannez une étiquette sans rien ouvrir : la fiche s'affiche remplie.</small></span></label>
     <label style="margin-top:14px">Essayer le lecteur<input id="scan-test" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cliquez ici, puis scannez une étiquette"></label>
@@ -220,6 +223,13 @@ async function renderSettings() {
     <div><h2>Vos données</h2><div class="row" style="margin-bottom:14px"><a class="button" href="${esc(link('/api/backup'))}">Sauvegarder</a><button data-act="restore">Restaurer une sauvegarde</button></div>
     <p class="soft small">La sauvegarde contient les bobines, l'historique et les réglages, sauf le code d'accès et les images.</p><div class="row"><a href="${esc(link('/api/export/bobines.csv'))}">Bobines (CSV)</a><a href="${esc(link('/api/export/impressions.csv'))}">Impressions (CSV)</a><a href="${esc(link('/api/diagnostic'))}">Diagnostic</a></div>
     <p class="soft small" style="margin-top:10px">Le diagnostic contient le dernier état reçu de l'imprimante, sans numéro de série, noms de fichiers ni adresses.</p></div></div>`);
+  $('#sd-auto').onchange = async e => {
+    const box = e.target, on = box.checked;
+    box.disabled = true;
+    try { await api('PUT', '/api/settings', { sd_auto: on }); toast(on ? 'Suppression automatique activée' : 'Suppression automatique désactivée'); }
+    catch (x) { box.checked = !on; toast(x.message); }
+    finally { box.disabled = false; }
+  };
   $('#scanner').onchange = guard(async e => { await api('PUT', '/api/settings', { scanner: e.target.checked }); S.scanner = e.target.checked; toast(S.scanner ? 'Lecteur activé' : 'Lecteur désactivé'); });
   $('#scan-test').onkeydown = guard(async e => {
     if (e.key !== 'Enter') return;
@@ -456,6 +466,42 @@ function usageForm(title, usage, extra, submit) {
 
 function confirmBox(title, text, action, run) {
   open(`<h2>${esc(title)}</h2><form><p class="wide">${esc(text)}</p><div class="actions"><button class="main">${esc(action)}</button>${cancel}</div></form>`, run);
+}
+
+/* ------------------------------------------------------------ carte SD */
+const megas = n => `${(n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: n < 1e7 ? 1 : 0 })} Mo`;
+async function sdDialog() {
+  open('<h2>Carte SD de l\'imprimante</h2><p>Lecture de la carte…</p>');
+  let card;
+  try { card = await api('GET', '/api/sd'); } catch (e) { $('#dialog').close(); throw e; }
+  const why = { saved: 'Poids enregistré', waiting: 'Imprimé, poids pas encore enregistré', unknown: 'Jamais imprimé avec l\'application, peut-être un modèle à vous' };
+  const files = card.files;
+  if (!files.length) return open('<h2>Carte SD de l\'imprimante</h2><p>Aucun fichier d\'impression sur la carte.</p><div class="actions"><button type="button" data-act="close">Fermer</button></div>');
+  open(`<h2>Carte SD de l'imprimante</h2><p class="soft">${files.length} fichier${files.length > 1 ? 's' : ''} d'impression, ${megas(files.reduce((t, f) => t + f.size, 0))}. Les vidéos et les autres dossiers ne sont pas concernés.</p>
+    ${card.busy ? '<p class="notice">Une impression est en cours, ou l\'imprimante n\'a pas encore donné son état. La suppression est bloquée pour le moment.</p>' : ''}
+    <form>${card.busy ? '' : `<div class="wide row"><button type="button" class="link small" data-pick-files="all">Tout sélectionner</button>${files.some(f => f.state !== 'saved') && files.some(f => f.state === 'saved') ? '<button type="button" class="link small" data-pick-files="saved">Seulement ceux dont le poids est enregistré</button>' : ''}<button type="button" class="link small" data-pick-files="none">Tout désélectionner</button></div>`}
+    <div class="wide choices">${files.map((f, i) => `<label class="check file"><input type="checkbox" data-file="${i}" ${card.busy ? 'disabled' : ''}><span>${esc(f.name)}<small class="${f.state === 'saved' ? '' : 'warn'}">${why[f.state]}, ${megas(f.size)}</small></span></label>`).join('')}</div>
+    <div class="actions"><button class="main" id="sd-go"></button><button type="button" class="push" data-act="close">Fermer</button></div></form>`,
+  async () => {
+    const list = picked();
+    confirmBox(`Supprimer ${list.length} fichier${list.length > 1 ? 's' : ''} ?`, `${list.slice(0, 8).map(f => f.name).join(', ')}${list.length > 8 ? ` et ${list.length - 8} autre(s)` : ''}. C'est définitif : l'imprimante ne pourra plus les relancer. L'historique et les poids enregistrés sont conservés.`, 'Supprimer définitivement',
+      async (_, button) => {
+        if (button) { button.disabled = true; button.textContent = 'Suppression…'; }
+        try {
+          const r = await api('POST', '/api/sd/delete', { paths: list.map(f => f.path) });
+          $('#dialog').close();
+          toast(`${r.deleted} fichier(s) supprimé(s), ${megas(r.size)} libérés${r.failed ? `. ${r.failed} non supprimé(s)` : ''}`);
+        } catch (e) { $('#dialog').close(); throw e; }
+      });
+  });
+  const picked = () => [...document.querySelectorAll('[data-file]:checked')].map(x => files[x.dataset.file]);
+  const count = () => { const list = picked(); $('#sd-go').disabled = !list.length; $('#sd-go').textContent = list.length ? `Supprimer ${list.length} fichier${list.length > 1 ? 's' : ''} (${megas(list.reduce((t, f) => t + f.size, 0))})` : 'Supprimer'; };
+  $('#dialog form').onchange = count; count();
+  document.querySelectorAll('[data-pick-files]').forEach(b => { b.onclick = () => {
+    const what = b.dataset.pickFiles;
+    document.querySelectorAll('[data-file]').forEach(x => { x.checked = what === 'all' || (what === 'saved' && files[x.dataset.file].state === 'saved'); });
+    count();
+  }; });
 }
 
 /* ------------------------------------------------------------ codes-barres */
@@ -709,6 +755,7 @@ const ACTIONS = {
   restore: () => restoreBackup(),
   'offer-update': b => offerUpdate(b),
   'check-update': () => showUpdate(true),
+  sd: () => sdDialog(),
   scan: () => { scanDialog(); if (Scan.phone) scanPhoto(); },
   'check-file': () => pickFile(),
   close: () => $('#dialog').close(),

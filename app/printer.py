@@ -1,6 +1,8 @@
-"""Connexion locale à l'imprimante : état par MQTT (8883), fichiers par FTPS (990). Lecture seule."""
+"""Connexion locale à l'imprimante : état par MQTT (8883), fichiers par FTPS (990). La seule écriture est la suppression de fichiers
+d'impression, dans sdcard.py."""
 from __future__ import annotations
 
+import ftplib
 import json
 import logging
 import os
@@ -12,6 +14,7 @@ import time
 import paho.mqtt.client as mqtt
 
 from . import threemf
+from .sdcard import SdCard
 
 log = logging.getLogger("printer")
 
@@ -45,6 +48,9 @@ class Printer:
         self.seen = False
         self.jobs: queue.Queue = queue.Queue()
         self.queued: set[int] = set()
+        self.ftp_lock = threading.Lock()
+        self.private = True        # canal des données chiffré, tant que l'imprimante le supporte
+        self.sd = SdCard(db, tracker, self)
         tracker.on_need_file = self.need_file
         threading.Thread(target=self._file_worker, daemon=True).start()
         threading.Thread(target=self._watch, daemon=True).start()
@@ -56,7 +62,7 @@ class Printer:
             old.disconnect()
             old.loop_stop()
         self.tracker.disconnected()
-        self.last_message, self.files_ok = None, None
+        self.last_message, self.files_ok, self.private = None, None, True
         s = self.db.settings()
         self.seen = bool(s["seen"])
         if not (s["host"] and s["serial"] and s["access_code"]):
@@ -137,6 +143,10 @@ class Printer:
             client = self.client
             if client and client.is_connected() and self.tracker.need_sync:
                 client.publish(f"device/{self.db.settings()['serial']}/request", PUSH_ALL)
+            try:
+                self.sd.clean()
+            except Exception as error:      # nouvel essai au tour suivant
+                log.warning("Nettoyage de la carte SD impossible : %s", error)
 
     # ---------------------------------------------------------------- fichiers
 
@@ -166,33 +176,43 @@ class Printer:
         row = self.db.one("SELECT * FROM prints WHERE id = ?", (print_id,))
         if row is None or row["has_data"]:
             return True
-        ftp = self._ftp()
-        try:
-            path = threemf.fetch(ftp, row["name"], row["gcode_file"])
-        finally:
-            ftp.close()
+        found = self.files(lambda ftp: threemf.fetch(ftp, row["name"], row["gcode_file"]))
         self.files_ok = True
-        if path is None:
+        if found is None:
             self.tracker.set_file_error(print_id, NO_FILE)
             return False
+        path, origin = found
         try:
             data = threemf.parse(path, row["plate"])
         finally:
             os.unlink(path)
-        self.tracker.set_file_data(print_id, data)
+        self.tracker.set_file_data(print_id, data, origin)
         return True
 
-    def _ftp(self):
+    def files(self, work):
+        """Ouvre l'accès aux fichiers et y exécute work(ftp), une demande à la fois.
+
+        Selon leur micrologiciel, des A1 bloquent quand le contenu est chiffré : on recommence alors sans
+        chiffrer le contenu. Le code d'accès, lui, passe toujours par la connexion chiffrée."""
         s = self.db.settings()
-        return threemf.connect(s["host"], s["access_code"], s["verify_tls"] == "1", FTPS_PORT)
+        if not (s["host"] and s["access_code"]):
+            raise ValueError("Renseignez d'abord l'imprimante dans les réglages.")
+        with self.ftp_lock:
+            for private in dict.fromkeys((self.private, False)):
+                ftp = threemf.connect(s["host"], s["access_code"], s["verify_tls"] == "1", FTPS_PORT, private)
+                try:
+                    result = work(ftp)
+                    self.private = private
+                    return result
+                except (OSError, EOFError, ftplib.error_temp):
+                    if not private:
+                        raise
+                finally:
+                    ftp.close()
 
     def test_files(self) -> dict:
         try:
-            ftp = self._ftp()
-            try:
-                names = {n for folder in threemf.DIRS for n in threemf._listing(ftp, folder)}
-            finally:
-                ftp.close()
+            names = self.files(lambda ftp: {n for folder in threemf.DIRS for n in threemf._listing(ftp, folder)})
             count = sum(n.lower().endswith(".3mf") for n in names)
             self.files_ok = True
             return {"ok": True, "message": f"Accès aux fichiers réussi : {count} fichier(s) .3mf sur la carte SD."

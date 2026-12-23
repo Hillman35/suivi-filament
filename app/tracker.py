@@ -277,7 +277,7 @@ class Tracker:
 
     # ---------------------------------------------------------------- poids et emplacements
 
-    def set_file_data(self, print_id, data: dict):
+    def set_file_data(self, print_id, data: dict, path: str = ""):
         """Poids lus dans le fichier découpé ; peut arriver après la fin de l'impression."""
         with self.lock, self.db:
             row = self.db.one("SELECT * FROM prints WHERE id = ?", (print_id,))
@@ -289,8 +289,8 @@ class Tracker:
                 with open(os.path.join(self.covers, f"{print_id}.png"), "wb") as out:
                     out.write(data["cover"])
                 has_cover = 1
-            self.db.run("UPDATE prints SET has_data = 1, note = ?, has_cover = ?, plate = COALESCE(plate, ?) WHERE id = ?",
-                        (note, has_cover, data["plate"], print_id))
+            self.db.run("UPDATE prints SET has_data = 1, note = ?, has_cover = ?, plate = COALESCE(plate, ?), file_path = ? WHERE id = ?",
+                        (note, has_cover, data["plate"], path, print_id))
             for f in data["filaments"]:
                 if f["grams"] > 0:
                     self.db.run("INSERT INTO usages (print_id, filament_no, material, color_hex, planned_g) "

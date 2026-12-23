@@ -91,6 +91,9 @@ label input, label select { margin-top: 5px; font-weight: 400; }
 label small { display: block; font-weight: 400; color: var(--soft); margin-top: 4px; }
 label.check { display: flex; gap: 10px; align-items: flex-start; }
 label.check input { width: 20px; min-height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
+label.file { padding: 7px 4px; overflow-wrap: anywhere; }
+label.file small.warn { color: var(--warn); }
+button:disabled { opacity: .55; cursor: default; }
 input[type=color] { padding: 4px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; }
 .actions .push { margin-left: auto; }
