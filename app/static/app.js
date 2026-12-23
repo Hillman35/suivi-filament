@@ -1066,13 +1066,34 @@ function renderFiles() {
   setHtml(`<div class="bar"><button data-act="open-folder">← Dossiers</button><span class="grow"></span>${library.folders.includes(inFolder) ? '<button data-act="rename-folder">Renommer</button><button class="danger" data-act="remove-folder">Supprimer</button>' : ''}</div>
     <h2>${inFolder ? esc(inFolder.replaceAll('/', ' / ')) : 'Sans dossier'}</h2>
     ${inFolder ? '' : '<p class="small soft">Les copies faites par l\'application arrivent ici. Les plus anciennes sont effacées quand la place prévue est atteinte. Un fichier que vous importez ou rangez est gardé.</p>'}
-    <div class="shelf list">${files.map(f => `<button data-act="open-file" data-file="${library.files.indexOf(f)}"><span class="about"><strong>${esc(f.name.replace(/\.3mf$/i, ''))}</strong><span class="small soft">${megas(f.size)}, ${new Date(f.date * 1000).toLocaleDateString('fr-FR')}</span></span>
-      <img class="thumb" src="${esc(link(`/api/library/picture?folder=${encodeURIComponent(f.folder)}&name=${encodeURIComponent(f.name)}&v=${f.date}-${f.size}`))}" alt="" loading="lazy"></button>`).join('')}</div>
+    <div class="shelf list">${files.map(f => { const at = `data-file="${library.files.indexOf(f)}"`, label = esc(f.name.replace(/\.3mf$/i, '')); return `<div class="filecard"><button class="about" data-act="open-file" ${at}><strong>${label}</strong><span class="small soft">${megas(f.size)}, ${new Date(f.date * 1000).toLocaleDateString('fr-FR')}</span></button>
+      ${Scan.phone ? '' : `<button data-act="print-file" ${at} aria-label="Imprimer ${label}">Imprimer</button>`}
+      <button class="danger icon" data-act="drop-file" ${at} aria-label="Supprimer ${label}" title="Supprimer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>
+      <img class="thumb" src="${esc(link(`/api/library/picture?folder=${encodeURIComponent(f.folder)}&name=${encodeURIComponent(f.name)}&v=${f.date}-${f.size}`))}" alt="" loading="lazy"></div>`; }).join('')}</div>
     ${files.length ? '' : '<div class="empty"><p>Ce dossier est vide.</p><p class="soft">Choisissez-le pendant l\'import d\'un fichier, ou déplacez-y un fichier existant.</p></div>'}`);
 }
 const folderForm = (title, value, action, run) => open(`<h2>${title}</h2><form><label class="wide">Nom du dossier<input name="name" maxlength="50" autocomplete="off" required placeholder="Figurines, Bureau, Garage" value="${esc(value)}"></label><div class="actions"><button class="main">${action}</button>${cancel}</div></form>`, run);
+const fileUrl = (f, as) => `/api/library/file?folder=${encodeURIComponent(f.folder)}&name=${encodeURIComponent(f.name)}&as=${encodeURIComponent(as)}`;
+const dropFile = f => confirmBox('Supprimer ce fichier ?', `« ${f.name} » sera effacé du ${S.machine}, sans retour possible.`, 'Supprimer', async () => { await api('DELETE', '/api/library/file', { folder: f.folder, name: f.name }); await changed('Fichier supprimé'); });
+/* Ouvre un fichier rangé dans Bambu Studio, d'où l'impression se lance, en prévenant s'il manque du filament. */
+async function printFile(f) {
+  open(`<h2>Imprimer</h2><p>${esc(f.name)}</p><div id="lack" role="status"><p class="small soft">Vérification des filaments…</p></div><div id="studio" role="status"></div><div class="actions"><button type="button" data-act="close">Fermer</button></div>`);
+  const lack = $('#lack'), studio = $('#studio');
+  const check = async () => {
+    await loadCatalog().catch(() => {});          // pour nommer les couleurs
+    const data = await ThreeMF.read(new File([await (await fetchFile(fileUrl(f, f.name))).blob()], f.name)), needs = ThreeMF.merge(data.plates);
+    return lacking(needs, ThreeMF.compare(needs, S.spools.filter(s => !s.archived), {}));
+  };
+  let file, missing;
+  try { [file, missing] = await Promise.all([api('POST', '/api/library/open', { folder: f.folder, name: f.name }), check().catch(() => null)]); }
+  catch (e) { if (lack.isConnected) lack.innerHTML = `<p class="warn">${esc(e.message)}</p>`; return; }
+  if (!lack.isConnected) return;
+  lack.innerHTML = !missing ? '<p class="small warn">Les filaments de ce fichier n\'ont pas pu être vérifiés.</p>' : missing.length ? `<p class="warn"><strong>Il vous manque du filament pour ce fichier :</strong></p>${lackList(missing)}` : '<p class="ok">Vous avez les filaments demandés.</p>';
+  studio.innerHTML = studioButton(file, missing && missing.length ? 'Ouvrir quand même Bambu Studio' : 'Ouvrir Bambu Studio');
+  if (missing && !missing.length && navigator.userActivation?.isActive) $('#studio-open').click();
+}
 function fileSheet(f) {
-  const at = { folder: f.folder, name: f.name }, url = as => `/api/library/file?folder=${encodeURIComponent(f.folder)}&name=${encodeURIComponent(f.name)}&as=${encodeURIComponent(as)}`;
+  const at = { folder: f.folder, name: f.name }, url = as => fileUrl(f, as);
   open(`<h2>${esc(f.name)}</h2><p class="small soft">${megas(f.size)}, ${new Date(f.date * 1000).toLocaleDateString('fr-FR')}</p>
     <form><label class="wide">Dossier<select name="to"><option value="">Sans dossier</option>${[...library.folders, ...(library.deep.includes(f.folder) ? [f.folder] : [])].map(n => `<option ${n === f.folder ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
     <label class="wide">Nom du fichier<input name="title" maxlength="120" autocomplete="off" required value="${esc(f.name.replace(/(\.gcode)?\.3mf$/i, ''))}"></label>
@@ -1089,7 +1110,7 @@ function fileSheet(f) {
     catch (x) { e.target.disabled = false; e.target.textContent = 'Voir l\'objet et les filaments'; throw x; }
   });
   $('#file-save').onclick = guard(() => saveAs(url, f.name, f.size, 'Enregistrer une copie'));
-  $('#file-delete').onclick = () => confirmBox('Supprimer ce fichier ?', `« ${f.name} » sera effacé du ${S.machine}, sans retour possible.`, 'Supprimer', async () => { await api('DELETE', '/api/library/file', at); await changed('Fichier supprimé'); });
+  $('#file-delete').onclick = () => dropFile(f);
 }
 
 /* ------------------------------------------------------------ fichier 3MF */
@@ -1206,6 +1227,8 @@ async function destination(file, sending, go) {
   };
   d.showModal(); addCross(d); f.folder.focus();
 }
+const studioButton = (file, label) => `<p><a class="button main" id="studio-open" href="${esc(studioLink(file))}" target="_blank" rel="noopener">${label}</a></p>
+      <p class="small soft">Acceptez l'ouverture dans le navigateur. Bambu Studio demande ensuite si vous voulez ouvrir un fichier d'un site non reconnu : ${onPC() ? 'c\'est cette application' : 'c\'est votre NAS'}, répondez Oui. ${onPC() ? '' : 'L\'ordinateur doit être sur le même réseau que le NAS. '}Sinon, ouvrez le fichier d'origine par un double-clic.</p>`;
 const placeText = at => `Importé dans ${at.folder ? `le dossier ${at.folder}` : '« Sans dossier »'} sous le nom ${at.name}.`;
 /* Dépose le fichier, le range si un dossier est donné, et prépare l'ouverture dans Bambu Studio si open est vrai. Renvoie sa place. */
 async function deliver(file, to, openStudio) {
@@ -1218,8 +1241,7 @@ async function deliver(file, to, openStudio) {
     if (!box.isConnected) return r.file;
     const kept = !keep ? '' : r.file ? `<p class="ok">${esc(placeText(r.file))}</p>` : `<p class="small warn">Copie non gardée. ${esc(r.refused)}</p>`;
     if (!openStudio) { box.innerHTML = kept; return r.file; }
-    box.innerHTML = `${kept}<p><a class="button main" id="studio-open" href="${esc(studioLink(r))}" target="_blank" rel="noopener">Ouvrir Bambu Studio</a></p>
-      <p class="small soft">Acceptez l'ouverture dans le navigateur. Bambu Studio demande ensuite si vous voulez ouvrir un fichier d'un site non reconnu : ${onPC() ? 'c\'est cette application' : 'c\'est votre NAS'}, répondez Oui. ${onPC() ? '' : 'L\'ordinateur doit être sur le même réseau que le NAS. '}Sinon, ouvrez le fichier d'origine par un double-clic.</p>`;
+    box.innerHTML = kept + studioButton(r, 'Ouvrir Bambu Studio');
     // Un appui récent suffit au navigateur pour ouvrir le logiciel tout de suite ; sinon la personne clique.
     if (navigator.userActivation?.isActive) $('#studio-open').click();
     return r.file;
@@ -1227,11 +1249,16 @@ async function deliver(file, to, openStudio) {
   finally { buttons.forEach(b => { b.disabled = false; }); }
 }
 
+// Deux filaments de la même gamme ne se distinguent que par leur couleur : on donne son nom Bambu quand il est sûr.
+const needName = n => { const p = catalog && /^(bambu|$)/i.test(n.label || '') && ThreeMF.product(n, catalog.items); return (n.label || n.material) + (p && p.exact ? ` ${p.item.name} (${p.item.code})` : ''); };
+const lacking = (needs, res) => needs.flatMap((n, i) => n.maybe || !['none', 'short'].includes(res[i].status) ? [] : [{ need: n, text: res[i].status === 'none'
+  ? `Aucune bobine de cette couleur${n.grams ? `, il en faut ${grams1(n.grams)}` : ''}.` : `Il manque ${grams1(Math.ceil(res[i].missing))} sur ${grams1(n.grams)}.` }]);
+const lackList = lines => `<ul class="lack">${lines.map(l => `<li><i class="dot" style="background:${color(l.need.color)}"></i><span><strong>${esc(needName(l.need))}</strong><br><span class="small warn">${esc(l.text)}</span></span></li>`).join('')}</ul>`;
 /* Fenêtre par-dessus la vérification, pour ne pas perdre les choix déjà faits. */
 function warnMissing(lines, go) {
   const d = $('#warning');
   d.innerHTML = `<h2>Il vous manque du filament</h2><p>Vous n'avez pas tout ce que ce fichier demande :</p>
-    <ul>${lines.map(l => `<li><i class="dot" style="background:${color(l.color)}"></i><span><strong>${esc(l.name)}</strong><br><span class="small warn">${esc(l.text)}</span></span></li>`).join('')}</ul>
+    ${lackList(lines)}
     <div class="actions"><button type="button" class="main" id="send-anyway">Envoyer quand même</button><button type="button" id="send-not">Annuler</button></div>`;
   $('#send-anyway').onclick = () => { d.close(); go(); };
   $('#send-not').onclick = () => d.close();
@@ -1241,8 +1268,6 @@ function warnMissing(lines, go) {
 function fileDialog(file, data, placed) {
   const pictures = data.covers.map(c => ({ no: c.no, url: URL.createObjectURL(c.blob) }));
   let plate = 'all', picks = {}, needs = [], missing = [], typed = {};
-  // Deux filaments de la même gamme ne se distinguent que par leur couleur : on donne son nom Bambu quand il est sûr.
-  const colorName = m => { const p = catalog && /^(bambu|$)/i.test(m.need.label || '') && ThreeMF.product(m.need, catalog.items); return p && p.exact ? `${m.name} ${p.item.name} (${p.item.code})` : m.name; };
   const stock = S.spools.filter(s => !s.archived);
   const load = () => { picks = {}; typed = {}; needs = ThreeMF.merge(plate === 'all' ? data.plates : data.plates.filter(p => p.no === plate)); };
   const line = (n, r) => {
@@ -1259,8 +1284,7 @@ function fileDialog(file, data, placed) {
     const full = needs.map((n, i) => data.sliced ? n : { ...n, grams: typed[i] ?? null });
     const res = ThreeMF.compare(full, stock, picks);
     const sure = res.filter((r, i) => !full[i].maybe);
-    missing = full.flatMap((n, i) => n.maybe || !['none', 'short'].includes(res[i].status) ? [] : [{ need: n, color: n.color, name: n.label || n.material,
-      text: res[i].status === 'none' ? `Aucune bobine de cette couleur${n.grams ? `, il en faut ${grams1(n.grams)}` : ''}.` : `Il manque ${grams1(Math.ceil(res[i].missing))} sur ${grams1(n.grams)}.` }]);
+    missing = lacking(full, res);
     const bad = sure.some(r => r.status === 'none' || r.status === 'short'), soft = sure.some(r => r.close || r.status === 'several');
     const unknown = full.some(n => n.grams === null && !n.maybe);
     $('#verdict').className = `verdict ${bad || soft ? 'warn' : 'ok'}`;
@@ -1300,7 +1324,7 @@ function fileDialog(file, data, placed) {
   // Un fichier déjà rangé garde sa place : l'envoi ne redemande rien.
   const done = at => { if (at) { placed = at; if ($('#import')) $('#import').remove(); if (tab === 'files') guard(loadLibrary)(); } };
   const send = async () => placed ? deliver(file, { folder: null, name: placed.name }, true) : destination(file, true, async to => done(await deliver(file, to, true)));
-  if ($('#send')) $('#send').onclick = () => missing.length ? warnMissing(missing.map(m => ({ ...m, name: colorName(m) })), send) : send();
+  if ($('#send')) $('#send').onclick = () => missing.length ? warnMissing(missing, send) : send();
   if ($('#import')) $('#import').onclick = () => destination(file, false, async to => done(await deliver(file, to, false)));
   if ($('#plate')) $('#plate').onchange = e => { plate = e.target.value; load(); build(); };
   $('#needs').oninput = e => {
@@ -1352,6 +1376,8 @@ const ACTIONS = {
   restore: () => restoreBackup(),
   'open-folder': b => { inFolder = b.dataset.name ?? null; return loadLibrary(); },
   'open-file': b => fileSheet(library.files[+b.dataset.file]),
+  'print-file': b => printFile(library.files[+b.dataset.file]),
+  'drop-file': b => dropFile(library.files[+b.dataset.file]),
   'scan-files': b => scanFiles(b),
   'new-folder': () => folderForm('Nouveau dossier', '', 'Créer', async f => { await api('POST', '/api/library/folder', f); await changed('Dossier créé'); }),
   'rename-folder': () => folderForm('Renommer le dossier', inFolder, 'Renommer', async f => { inFolder = (await api('PATCH', '/api/library/folder', { name: inFolder, to: f.name })).name; await changed('Dossier renommé'); }),

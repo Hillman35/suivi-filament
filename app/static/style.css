@@ -131,8 +131,13 @@ input, select { width: 100%; background: var(--panel); border: 1px solid var(--l
 .shelf.list { grid-template-columns: 1fr; gap: 8px; }
 .shelf button { display: grid; gap: 4px; text-align: left; padding: 14px 16px; min-width: 0; }
 .shelf strong { overflow-wrap: anywhere; }
-.shelf.list button { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; }
-.about { display: grid; gap: 4px; min-width: 0; }
+.filecard { position: relative; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.filecard:hover { border-color: var(--soft); }
+.filecard button { padding: 8px 14px; flex: none; position: relative; z-index: 1; }
+.filecard .about { flex: 1; position: static; border: 0; padding: 0; background: none; border-radius: 0; }
+.filecard .about::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }      /* toute la fiche ouvre le fichier */
+.filecard .icon { width: 44px; min-height: 44px; padding: 0; justify-items: center; align-items: center; }
+.filecard .icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .thumb { width: 128px; height: 96px; object-fit: contain; object-position: right center; flex: none; border-radius: 6px; }
 @media (max-width: 520px) { .thumb { width: 96px; height: 72px; } }
 label[hidden] { display: none; }
@@ -219,9 +224,9 @@ summary { cursor: pointer; padding: 11px 0; font-weight: 600; }
 #pictures.many figure { flex: 0 0 180px; }
 #pictures.many img { height: 150px; }
 #studio:not(:empty) { margin-top: 16px; }
-#warning ul { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 12px; max-height: 46dvh; overflow: auto; }
-#warning li { display: flex; gap: 12px; align-items: flex-start; }
-#warning .dot { width: 24px; height: 24px; }
+.lack { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 12px; max-height: 46dvh; overflow: auto; }
+.lack li { display: flex; gap: 12px; align-items: flex-start; }
+.lack .dot { width: 24px; height: 24px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 6px; max-height: 210px; overflow: auto; margin: 12px 0; padding: 3px; }
 .colors button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 6px 8px; font-size: .875rem; line-height: 1.2; min-width: 0; }
@@ -263,3 +268,4 @@ a.button.main { background: var(--accent); border-color: var(--accent); color: v
 #mode p { margin: 0; }
 #mode details p, #mode ol { margin: 0 0 10px; }
 #mode ol { padding-left: 20px; }
+#studio-open { display: inline-block; }
