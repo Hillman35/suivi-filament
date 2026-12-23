@@ -16,12 +16,12 @@ def lib(box, tmp_path):  # noqa: F811
     db, t, add, _ = box
     c = create_app(db, t, FakePrinter()).test_client()
 
-    def send(seed, folder="", model=True, name=None):
+    def send(seed, folder=None, model=True, name=None):
         with open(make(tmp_path / "envoi.3mf", seed, model=model), "rb") as file:
             raw = file.read()
         name = name or f"Objet {seed}.3mf"
         token = c.post("/api/envoi", json={"name": name, "size": len(raw)}).json["id"]
-        return c.post(f"/api/envoi/{token}", json={"at": 0, "data": base64.b64encode(raw).decode(), "keep": True, "name": name, "folder": folder}).json
+        return c.post(f"/api/envoi/{token}", json={"at": 0, "data": base64.b64encode(raw).decode(), "keep": True, "name": name, **({} if folder is None else {"folder": folder})}).json
 
     def new(name):
         return c.post("/api/library/folder", json={"name": name})
@@ -63,6 +63,24 @@ def test_filed_files_are_never_dropped(lib, monkeypatch):
     assert len(where(c)) == 12 and len(c.get("/api/projects").json) == 12
     assert c.delete("/api/library/file", json={"folder": "Garage", "name": "Objet 3.3mf"}).status_code == 200
     assert len(where(c)) == len(c.get("/api/projects").json) == 11
+
+
+def test_names_chosen_at_import(lib):
+    db, t, c, send, new, root = lib
+    new("Bureau")
+    c.put("/api/settings", json={"files_gb": 0})                     # demandé par la personne : gardé quand même, avec ou sans dossier
+    assert send(1, "", name="Mon vase.3mf")["file"] == {"folder": "", "name": "Mon vase.3mf"}
+    assert send(1, "Bureau", name="Vase bleu.3mf")["file"] == {"folder": "Bureau", "name": "Vase bleu.3mf"}      # réimporté sous un autre nom
+    assert send(2, "Bureau", name="Vase bleu.3mf")["file"]["name"] == "Vase bleu (2).3mf"
+    assert send(2, "", model=False, name="Pot.gcode.3mf")["file"] == {"folder": "", "name": "Pot.gcode.3mf"}
+
+    def rename(name, title, to="Bureau", folder="Bureau"):
+        return c.patch("/api/library/file", json={"folder": folder, "name": name, "to": to, "as": title})
+    assert rename("Vase bleu.3mf", "VASE BLEU").json["name"] == "VASE BLEU.3mf"
+    assert rename("VASE BLEU.3mf", "a/b:c").json["name"] == "a b c.3mf"
+    assert rename("Pot.gcode.3mf", "Pot rouge", folder="").json == {"folder": "Bureau", "name": "Pot rouge.gcode.3mf"}
+    assert rename("a b c.3mf", " .3mf").status_code == 400
+    assert len(where(c)) == 3 and len(c.get("/api/projects").json) == 3
 
 
 def test_manage_folders(lib):

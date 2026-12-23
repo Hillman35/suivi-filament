@@ -1,7 +1,7 @@
 {
-  "version": "1.24.0-0035",
-  "file": "SuiviFilament-1.24.0-0035.spk",
-  "md5": "1a6634d326605426cdb1b2bb66fb19b7",
+  "version": "1.25.0-0036",
+  "file": "SuiviFilament-1.25.0-0036.spk",
+  "md5": "f667065efed9a2489280e8b1059228ed",
   "size": 1003520,
-  "changelog": "Nouvel onglet Fichiers : rangez vos fichiers 3MF dans des dossiers (Figurines, Bureau, Garage...), à choisir pendant l'import. Un fichier rangé n'est jamais effacé tout seul."
+  "changelog": "Importer et Envoyer vers Bambu Studio demandent maintenant le dossier de destination et le nom du fichier. L'onglet Fichiers permet aussi de renommer un fichier."
 }

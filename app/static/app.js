@@ -354,7 +354,7 @@ function renderImport() {
   setHtml(`<div class="empty drop"><p><strong>Importez un fichier 3MF${Scan.phone ? '' : ' ou déposez-le ici'}</strong></p>
     <p><button class="main" data-act="check-file">Choisir un fichier</button></p>
     <p class="soft">Vous voyez l'objet, les filaments nécessaires et ce qu'il vous manque.${Scan.phone ? '' : ' Vous pouvez ensuite l\'ouvrir dans Bambu Studio.'}</p>
-    ${S.keep_files ? '<p class="soft">L\'original est gardé sur le ' + S.machine + ' et relié à son impression dans l\'historique.</p>' : ''}</div>`);
+    <p class="soft">Vous choisissez ensuite son dossier et son nom. L'original est relié à son impression dans l'historique.</p></div>`);
 }
 
 function renderHistory() {
@@ -847,7 +847,7 @@ async function projectDialog(p) {
   const set = async id => { await api('PUT', `/api/prints/${p.id}/project`, { project_id: id }); await changed(id === null ? 'Original détaché' : 'Original joint'); };
   open(`<h2>Original de « ${esc(p.name)} »</h2><form>
     ${list.length ? `<label class="wide">Originaux déjà sur le ${S.machine}<select name="id"><option value="">Aucun</option>${list.map(x => `<option value="${x.id}" ${p.project && p.project.id === x.id ? 'selected' : ''}>${esc(x.name)}, ${new Date(x.created_at * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</option>`).join('')}</select></label>` : '<p class="wide">Aucun original sur le ' + S.machine + ' pour le moment.</p>'}
-    <p class="wide small soft">L'original est le projet .3mf que vous enregistrez dans Bambu Studio. Les fichiers passés par « Importer un fichier » sont gardés tout seuls.</p>
+    <p class="wide small soft">L'original est le projet .3mf que vous enregistrez dans Bambu Studio. Ceux que vous importez sont reliés tout seuls à l\'impression du même nom.</p>
     <p id="project-state" class="wide small" role="status"></p>
     <div class="actions">${list.length ? '<button class="main">Enregistrer</button>' : ''}<button type="button" id="project-file" class="${list.length ? '' : 'main'}">Choisir un fichier</button>${cancel}</div></form>`,
   f => set(f.id ? +f.id : null));
@@ -1052,7 +1052,7 @@ function renderFiles() {
   const files = folderFiles(inFolder);
   setHtml(`<div class="bar"><button data-act="open-folder">← Dossiers</button><span class="grow"></span>${inFolder ? '<button data-act="rename-folder">Renommer</button><button class="danger" data-act="remove-folder">Supprimer</button>' : ''}</div>
     <h2>${inFolder ? esc(inFolder) : 'Sans dossier'}</h2>
-    ${inFolder ? '' : '<p class="small soft">Les copies faites par l\'application arrivent ici. Les plus anciennes sont effacées quand la place prévue est atteinte. Un fichier que vous rangez est gardé.</p>'}
+    ${inFolder ? '' : '<p class="small soft">Les copies faites par l\'application arrivent ici. Les plus anciennes sont effacées quand la place prévue est atteinte. Un fichier que vous importez ou rangez est gardé.</p>'}
     <div class="shelf list">${files.map(f => `<button data-act="open-file" data-file="${library.files.indexOf(f)}"><strong>${esc(f.name.replace(/\.3mf$/i, ''))}</strong><span class="small soft">${megas(f.size)}, ${new Date(f.date * 1000).toLocaleDateString('fr-FR')}</span></button>`).join('')}</div>
     ${files.length ? '' : '<div class="empty"><p>Ce dossier est vide.</p><p class="soft">Choisissez-le pendant l\'import d\'un fichier, ou déplacez-y un fichier existant.</p></div>'}`);
 }
@@ -1061,8 +1061,14 @@ function fileSheet(f) {
   const at = { folder: f.folder, name: f.name }, url = as => `/api/library/file?folder=${encodeURIComponent(f.folder)}&name=${encodeURIComponent(f.name)}&as=${encodeURIComponent(as)}`;
   open(`<h2>${esc(f.name)}</h2><p class="small soft">${megas(f.size)}, ${new Date(f.date * 1000).toLocaleDateString('fr-FR')}</p>
     <form><label class="wide">Dossier<select name="to"><option value="">Sans dossier</option>${library.folders.map(n => `<option ${n === f.folder ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
-    <div class="actions"><button type="button" class="main" id="file-open">Voir l'objet et les filaments</button><button>Déplacer</button><button type="button" id="file-save">Enregistrer une copie</button><button type="button" class="danger" id="file-delete">Supprimer</button></div></form>`,
-  async v => { if (v.to === f.folder) return $('#dialog').close(); await api('PATCH', '/api/library/file', { ...at, to: v.to }); await changed(v.to ? `Rangé dans ${v.to}` : 'Retiré de son dossier'); });
+    <label class="wide">Nom du fichier<input name="title" maxlength="120" autocomplete="off" required value="${esc(f.name.replace(/(\.gcode)?\.3mf$/i, ''))}"></label>
+    <div class="actions"><button type="button" class="main" id="file-open">Voir l'objet et les filaments</button><button>Enregistrer les changements</button><button type="button" id="file-save">Enregistrer une copie</button><button type="button" class="danger" id="file-delete">Supprimer</button></div></form>`,
+  async v => {
+    const renamed = v.title.trim() !== f.name.replace(/(\.gcode)?\.3mf$/i, '');
+    if (v.to === f.folder && !renamed) return $('#dialog').close();
+    const r = await api('PATCH', '/api/library/file', { ...at, to: v.to, ...(renamed && { as: v.title }) });
+    await changed(`${r.folder || 'Sans dossier'} : ${r.name}`);
+  });
   $('#file-open').onclick = guard(async e => {
     e.target.disabled = true; e.target.textContent = 'Ouverture…';
     try { await checkFile(new File([await (await fetchFile(url(f.name))).blob()], f.name), at); }
@@ -1135,17 +1141,17 @@ function studioLink(file) {
   return /mac/i.test(navigator.userAgentData?.platform || navigator.platform) ? `bambustudioopen://${url}` : `bambustudio://open?file=${url}`;
 }
 /* Dépose un fichier sur le NAS, une seule fois même s'il sert à la fois à l'historique et à Bambu Studio.
-   keep : le garder comme original, dans le dossier folder s'il est choisi. Renvoie { path, host, port, project_id, file, refused }. */
+   keep : le garder comme original, dans le dossier folder s'il est donné. Renvoie { path, host, port, project_id, file, refused }. */
 const uploads = new WeakMap();
-function upload(file, keep, progress = () => {}, folder = '') {
+function upload(file, keep, progress = () => {}, folder) {
   let u = uploads.get(file);
-  if (!u || Date.now() - u.at > 10 * 60e3 || (keep && !u.keep) || folder) {
+  if (!u || Date.now() - u.at > 10 * 60e3 || (keep && !u.keep)) {
     u = { at: Date.now(), keep, watch: new Set(), done: 0 };
     u.result = (async () => {
       const { id } = await api('POST', '/api/envoi', { name: file.name, size: file.size });
       let r;
       for (let at = 0; at < file.size; at += CHUNK) {
-        r = await api('POST', `/api/envoi/${id}`, { at, data: await base64(file.slice(at, at + CHUNK)), ...(keep && { keep, name: file.name, folder }) });
+        r = await api('POST', `/api/envoi/${id}`, { at, data: await base64(file.slice(at, at + CHUNK)), ...(keep && { keep, name: file.name, folder }) });      // folder absent : copie faite d'office
         u.at = Date.now(); u.done = Math.min(100, Math.round((at + CHUNK) / file.size * 100));
         u.watch.forEach(w => w(u.done));
       }
@@ -1157,68 +1163,54 @@ function upload(file, keep, progress = () => {}, folder = '') {
   progress(u.done); u.watch.add(progress);
   return u.result;
 }
-/* Pendant la vérification, garde l'original en arrière-plan : c'est le seul moment où l'application le voit. */
-async function keepOriginal(file, box) {
-  const say = text => { box.textContent = text; };
-  try {
-    const r = await upload(file, true, p => say(`Copie de l'original sur le ${S.machine}… ${p} %`));
-    say(r.project_id ? 'Original gardé sur le ' + S.machine + '. Vous le retrouverez dans l\'historique, avec son impression.' : `Original non gardé. ${r.refused}`);
-    return r.file;
-  } catch (e) { say(`Original non gardé. ${e.message}`); }
-}
-/* Choix du dossier pendant l'import : le fichier y va aussitôt. placed : où il se trouve déjà, une promesse au départ. */
-async function filing(file, placed) {
-  const box = $('#filing'), NEW = '\n';
-  let folders, current = '';
-  try { folders = (await api('GET', '/api/library')).folders; } catch { return; }
-  placed = await placed || null;
-  if (!box.isConnected) return;
-  if (placed) current = placed.folder;
-  const draw = (text = '', tone = 'soft') => {
-    box.innerHTML = `<label>Ranger dans<select id="filing-to"><option value="">${placed ? 'Sans dossier' : 'Choisir un dossier'}</option>${folders.map(f => `<option ${f === current ? 'selected' : ''}>${esc(f)}</option>`).join('')}<option value="${NEW}">Nouveau dossier…</option></select></label>
-      <form id="filing-new" class="row" hidden><input name="name" maxlength="50" autocomplete="off" placeholder="Figurines, Bureau, Garage" aria-label="Nom du nouveau dossier"><button class="main">Créer</button></form><p class="small ${tone}" role="status">${esc(text)}</p>`;
-    $('#filing-to').onchange = e => {
-      if (e.target.value !== NEW) return put(e.target.value);
-      $('#filing-new').hidden = false; $('#filing-new input').focus();
-    };
-    $('#filing-new').onsubmit = async e => {
-      e.preventDefault(); e.stopPropagation();
-      const button = $('#filing-new button'); button.disabled = true;
-      try { const { name } = await api('POST', '/api/library/folder', { name: $('#filing-new input').value }); folders = [...folders, name].sort((a, b) => a.localeCompare(b, 'fr')); await put(name); }
-      catch (x) { toast(x.message); button.disabled = false; }
-    };
-  };
-  const put = async to => {
-    const say = text => { const p = $('p', box); if (p) p.textContent = text; };
-    if (!to && !placed) return;
-    box.querySelectorAll('select, input, button').forEach(x => { x.disabled = true; });
+/* Dossier et nom demandés juste avant d'enregistrer. go reçoit { folder, name } ; folder vaut null pour ne pas garder de copie. */
+let lastFolder = '';
+async function destination(file, sending, go) {
+  let folders;
+  try { folders = (await api('GET', '/api/library')).folders; } catch (e) { return toast(e.message); }
+  const d = $('#warning'), NEW = '\n', NONE = '\t', end = /(\.gcode)?\.3mf$/i, tail = file.name.match(end)[0];
+  d.innerHTML = `<h2>${sending ? 'Envoyer vers Bambu Studio' : 'Importer le fichier'}</h2><form>
+    <label class="wide">Dossier de destination<select name="folder"><option value="">Sans dossier</option>${folders.map(f => `<option ${f === lastFolder ? 'selected' : ''}>${esc(f)}</option>`).join('')}<option value="${NEW}">Nouveau dossier…</option>${sending ? `<option value="${NONE}">Ne pas garder de copie</option>` : ''}</select></label>
+    <label class="wide" id="dest-new" hidden>Nom du nouveau dossier<input name="fresh" maxlength="50" autocomplete="off" placeholder="Figurines, Bureau, Garage"></label>
+    <label class="wide">Nom du fichier<input name="name" maxlength="120" autocomplete="off" required value="${esc(file.name.replace(end, ''))}"></label>
+    <p class="wide small warn" id="dest-error" role="alert"></p>
+    <div class="actions"><button class="main">${sending ? 'Envoyer' : 'Importer'}</button><button type="button" id="dest-cancel">Annuler</button></div></form>`;
+  const form = $('form', d), f = form.elements;
+  f.folder.onchange = () => { const fresh = f.folder.value === NEW; $('#dest-new').hidden = !fresh; f.fresh.required = fresh; if (fresh) f.fresh.focus(); };
+  $('#dest-cancel').onclick = () => d.close();
+  form.onsubmit = async e => {
+    e.preventDefault(); e.stopPropagation();
+    const button = $('button.main', form); button.disabled = true;
     try {
-      if (placed) placed = await api('PATCH', '/api/library/file', { ...placed, to });
-      else {
-        const r = await upload(file, true, n => say(`Copie sur le ${S.machine}… ${n} %`), to);
-        if (!r.file) throw new Error(r.refused);
-        placed = r.file;
-      }
-      current = placed.folder;
-      if ($('#kept')) $('#kept').textContent = '';
-      if (tab === 'files') await loadLibrary();
-      if (box.isConnected) draw(current ? `Rangé dans ${current}.` : 'Retiré de son dossier. Le fichier est gardé.', 'ok');
-    } catch (e) { if (box.isConnected) draw(e.message, 'warn'); }
+      if (!f.name.value.trim()) throw new Error('Donnez un nom au fichier.');
+      let folder = f.folder.value;
+      if (folder === NEW) folder = (await api('POST', '/api/library/folder', { name: f.fresh.value })).name;
+      if (folder !== NONE) lastFolder = folder;
+      d.close();
+      go({ folder: folder === NONE ? null : folder, name: f.name.value.trim().replace(end, '') + tail });
+    } catch (x) { $('#dest-error').textContent = x.message; button.disabled = false; }
   };
-  draw();
+  d.showModal(); addCross(d); f.folder.focus();
 }
-async function sendToStudio(file, button) {
+const placeText = at => `Importé dans ${at.folder ? `le dossier ${at.folder}` : '« Sans dossier »'} sous le nom ${at.name}.`;
+/* Dépose le fichier, le range si un dossier est donné, et prépare l'ouverture dans Bambu Studio si open est vrai. Renvoie sa place. */
+async function deliver(file, to, openStudio) {
   const box = $('#studio'), say = (text, tone = 'soft') => { box.innerHTML = `<p class="small ${tone}">${esc(text)}</p>`; };
-  button.disabled = true;
+  const buttons = document.querySelectorAll('#send, #import');
+  buttons.forEach(b => { b.disabled = true; });
   try {
-    const r = await upload(file, false, p => box.isConnected && !box.querySelector('a') && say(`Préparation du fichier… ${p} %`));
-    if (!box.isConnected) return;
-    box.innerHTML = `<p><a class="button main" id="studio-open" href="${esc(studioLink(r))}" target="_blank" rel="noopener">Ouvrir Bambu Studio</a></p>
+    const keep = to.folder !== null, r = await upload(new File([file], to.name), keep, p => box.isConnected && !box.querySelector('a') && say(`${openStudio ? 'Préparation du fichier' : 'Import en cours'}… ${p} %`), keep ? to.folder : undefined);
+    if (keep && !r.file && !openStudio) throw new Error(r.refused);
+    if (!box.isConnected) return r.file;
+    const kept = !keep ? '' : r.file ? `<p class="ok">${esc(placeText(r.file))}</p>` : `<p class="small warn">Copie non gardée. ${esc(r.refused)}</p>`;
+    if (!openStudio) { box.innerHTML = kept; return r.file; }
+    box.innerHTML = `${kept}<p><a class="button main" id="studio-open" href="${esc(studioLink(r))}" target="_blank" rel="noopener">Ouvrir Bambu Studio</a></p>
       <p class="small soft">Acceptez l'ouverture dans le navigateur. Bambu Studio demande ensuite si vous voulez ouvrir un fichier d'un site non reconnu : ${onPC() ? 'c\'est cette application' : 'c\'est votre NAS'}, répondez Oui. ${onPC() ? '' : 'L\'ordinateur doit être sur le même réseau que le NAS. '}Sinon, ouvrez le fichier d'origine par un double-clic.</p>`;
     // Un appui récent suffit au navigateur pour ouvrir le logiciel tout de suite ; sinon la personne clique.
     if (navigator.userActivation?.isActive) $('#studio-open').click();
+    return r.file;
   } catch (e) { if (box.isConnected) say(e.message, 'warn'); }
-  finally { button.disabled = false; }
+  finally { buttons.forEach(b => { b.disabled = false; }); }
 }
 
 /* Fenêtre par-dessus la vérification, pour ne pas perdre les choix déjà faits. */
@@ -1283,16 +1275,19 @@ function fileDialog(file, data, placed) {
     render();
   };
   load();
-  open(`<h2>${esc(file.name)}</h2><div id="pictures"></div><div id="filing"></div>${data.plates.length > 1 ? `<label style="margin-bottom:14px">Plateau<select id="plate"><option value="all">Tous les plateaux</option>${data.plates.map(p => `<option value="${esc(p.no)}">Plateau ${esc(p.no)}${p.name ? `, ${esc(p.name)}` : ''}</option>`).join('')}</select></label>` : ''}
+  open(`<h2>${esc(file.name)}</h2><div id="pictures"></div>${data.plates.length > 1 ? `<label style="margin-bottom:14px">Plateau<select id="plate"><option value="all">Tous les plateaux</option>${data.plates.map(p => `<option value="${esc(p.no)}">Plateau ${esc(p.no)}${p.name ? `, ${esc(p.name)}` : ''}</option>`).join('')}</select></label>` : ''}
     <p id="verdict" role="status"></p>
     ${data.sliced ? '' : '<p class="small soft">Ce fichier n\'est pas découpé, il n\'indique donc aucun poids. Découpez-le dans Bambu Studio et exportez le plateau découpé pour l\'avoir, ou saisissez le poids ci-dessous.</p>'}
     ${data.sliced && data.total > data.plates.length ? `<p class="small warn">Seulement ${data.plates.length} plateau(x) sur ${data.total} sont découpés dans ce fichier. Les autres ne sont pas comptés.</p>` : ''}
-    <div id="needs"></div><div id="buy"></div><div id="studio" role="status"></div>${S.keep_files && data.editable && !placed ? '<p id="kept" class="small soft"></p>' : ''}
-    ${Scan.phone ? '<p class="small soft">Pour envoyer ce fichier vers Bambu Studio, ouvrez l\'application sur l\'ordinateur où il est installé.</p>' : ''}
-    <div class="actions">${Scan.phone ? '' : '<button type="button" class="main" id="send">Envoyer vers Bambu Studio</button>'}<button type="button" data-act="check-file">Autre fichier</button><button type="button" class="push" data-act="close">Fermer</button></div>`);
+    <div id="needs"></div><div id="buy"></div><div id="studio" role="status">${placed ? `<p class="small soft">${esc(placed.folder ? `Rangé dans ${placed.folder}.` : 'Sans dossier.')}</p>` : ''}</div>
+    ${Scan.phone ? '<p class="small soft">Vous pouvez importer ce fichier ici, puis l\'envoyer vers Bambu Studio depuis l\'ordinateur, avec l\'onglet Fichiers.</p>' : ''}
+    <div class="actions">${Scan.phone ? '' : '<button type="button" class="main" id="send">Envoyer vers Bambu Studio</button>'}${placed ? '' : `<button type="button" class="${Scan.phone ? 'main' : ''}" id="import">Importer</button>`}<button type="button" data-act="check-file">Autre fichier</button><button type="button" class="push" data-act="close">Fermer</button></div>`);
   $('#dialog').addEventListener('close', () => pictures.forEach(p => URL.revokeObjectURL(p.url)), { once: true });
-  filing(file, placed || ($('#kept') && keepOriginal(file, $('#kept'))));
-  if ($('#send')) $('#send').onclick = e => missing.length ? warnMissing(missing.map(m => ({ ...m, name: colorName(m) })), () => sendToStudio(file, e.target)) : sendToStudio(file, e.target);
+  // Un fichier déjà rangé garde sa place : l'envoi ne redemande rien.
+  const done = at => { if (at) { placed = at; if ($('#import')) $('#import').remove(); if (tab === 'files') guard(loadLibrary)(); } };
+  const send = async () => placed ? deliver(file, { folder: null, name: placed.name }, true) : destination(file, true, async to => done(await deliver(file, to, true)));
+  if ($('#send')) $('#send').onclick = () => missing.length ? warnMissing(missing.map(m => ({ ...m, name: colorName(m) })), send) : send();
+  if ($('#import')) $('#import').onclick = () => destination(file, false, async to => done(await deliver(file, to, false)));
   if ($('#plate')) $('#plate').onchange = e => { plate = e.target.value; load(); build(); };
   $('#needs').oninput = e => {
     const { need, grams: g } = e.target.dataset;

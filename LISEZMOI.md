@@ -84,9 +84,9 @@ Les copies occupent 5 Go au maximum, à changer dans les **Réglages**. Au-delà
 
 ### Ranger par dossier
 
-Pendant l'import d'un fichier 3MF, **Ranger dans** le place dans un dossier (Figurines, Bureau, Garage...), à créer sur place si besoin. L'onglet **Fichiers** montre ces dossiers : créer, renommer, supprimer, déplacer un fichier, le rouvrir, l'enregistrer ou l'effacer. Supprimer un dossier n'efface aucun fichier 3MF, ils passent dans **Sans dossier**.
+Après la vérification d'un fichier 3MF, **Importer** et **Envoyer vers Bambu Studio** demandent le dossier de destination (Figurines, Bureau, Garage..., à créer sur place si besoin) et le nom du fichier. Fermer sans choisir n'enregistre rien. L'onglet **Fichiers** montre ces dossiers : créer, renommer, supprimer, déplacer ou renommer un fichier, le rouvrir, l'enregistrer ou l'effacer. Supprimer un dossier n'efface aucun fichier 3MF, ils passent dans **Sans dossier**.
 
-Ce sont de vrais sous-dossiers du dossier des copies : vous pouvez aussi les gérer dans File Station ou l'Explorateur, l'application suit. Un fichier rangé ne compte pas dans la place maximale et n'est jamais effacé tout seul, même par une purge. Un même contenu importé deux fois n'est gardé qu'une fois, dans le dernier dossier choisi.
+Ce sont de vrais sous-dossiers du dossier des copies : vous pouvez aussi les gérer dans File Station ou l'Explorateur, l'application suit. Un fichier importé ou rangé ne compte pas dans la place maximale et n'est jamais effacé tout seul, même par une purge. Un même contenu importé deux fois n'est gardé qu'une fois, dans le dernier dossier choisi.
 
 ### Choisir le dossier
 
@@ -120,7 +120,7 @@ Bambu Lab ne publie pas ses codes-barres. La liste livrée vient de l'[Open Fila
 
 ## Importer un fichier 3MF
 
-Dans l'onglet **Importer un fichier**, choisissez votre 3MF ou déposez-le. Vous pouvez aussi le déposer sur n'importe quelle page de l'application. L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur. S'il contient le modèle modifiable, une copie est aussi gardée sur le NAS pour l'historique, sauf si les réglages demandent de ne rien garder. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées, plateau par plateau.
+Dans l'onglet **Importer un fichier**, choisissez votre 3MF ou déposez-le. Vous pouvez aussi le déposer sur n'importe quelle page de l'application. L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur. Rien n'est enregistré tant que vous n'avez pas choisi **Importer** ou **Envoyer vers Bambu Studio**. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées, plateau par plateau.
 
 L'image de l'objet est celle que Bambu Studio enregistre dans le fichier. S'il n'y en a pas, l'application le dit.
 
