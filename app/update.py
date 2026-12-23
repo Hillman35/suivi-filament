@@ -18,6 +18,7 @@ log = logging.getLogger("update")
 REPO = "Hillman35/suivi-filament"
 BASE = f"https://raw.githubusercontent.com/{REPO}/main/paquets/"
 FRESH = 60
+PATIENCE = 2          # secondes : DSM refuse une source qui tarde à répondre
 VERSION_FILE = os.path.join(os.path.dirname(__file__), "version.txt")
 
 
@@ -34,12 +35,19 @@ def number(version: str) -> tuple:
 
 
 class Updates:
-    def __init__(self, base: str = BASE):
+    def __init__(self, data_dir: str, base: str = BASE):
         self.base = base
+        self.path = os.path.join(data_dir, "mise-a-jour.json")
         self.lock = threading.Lock()
         self.entry: dict | None = None
         self.checked = 0.0
         self.error = ""
+        self.asked: dict | None = None          # dernière demande du Centre de paquets
+        try:
+            with open(self.path, encoding="utf-8") as src:
+                self.entry = self._entry(json.load(src))
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
 
     def latest(self, force=False) -> dict | None:
         """Dernière version publiée. En cas de panne, garde la réponse précédente."""
@@ -57,6 +65,15 @@ class Updates:
         request = urllib.request.Request(self.base + "index.json", headers={"User-Agent": "suivi-filament"})
         with urllib.request.urlopen(request, timeout=15) as reply:
             data = json.loads(reply.read(65536))
+        entry = self._entry(data)
+        try:
+            with open(self.path, "w", encoding="utf-8") as out:
+                json.dump(data, out)
+        except OSError as error:
+            log.warning("Fiche de mise à jour non enregistrée : %s", error)
+        return entry
+
+    def _entry(self, data: dict) -> dict:
         name = data["file"]
         if not re.fullmatch(r"SuiviFilament-[0-9.\-]+\.spk", name) or not re.fullmatch(r"[0-9a-f]{32}", data["md5"]):
             raise ValueError("fiche de mise à jour invalide")
@@ -64,7 +81,14 @@ class Updates:
                 "changelog": str(data.get("changelog", ""))}
 
     def feed(self) -> dict:
-        e = self.latest()
+        """Réponse au Centre de paquets, sans l'attente de GitHub : au besoin, la dernière fiche connue."""
+        start = time.monotonic()
+        worker = threading.Thread(target=self.latest, daemon=True)
+        worker.start()
+        worker.join(PATIENCE)
+        e = self.entry
+        self.asked = {"at": int(time.time()), "seconds": round(time.monotonic() - start, 1), "version": e["version"] if e else ""}
+        log.info("Centre de paquets : version %s proposée en %s s", self.asked["version"] or "aucune", self.asked["seconds"])
         if not e:
             return {"packages": []}
         return {"packages": [{
@@ -81,4 +105,5 @@ class Updates:
     def view(self, force=False) -> dict:
         e, mine = self.latest(force), installed()
         return {"installed": mine, "latest": e["version"] if e else "", "changelog": e["changelog"] if e else "",
+                "link": e["link"] if e else "", "asked": self.asked,
                 "error": self.error, "available": bool(e and mine and number(e["version"]) > number(mine))}

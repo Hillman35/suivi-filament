@@ -183,10 +183,11 @@ async function showUpdate(force) {
   const u = await api('GET', `/api/update${force ? '?force=1' : ''}`), box = $('#update');
   if (!box) return;
   box.innerHTML = `<p>${u.installed ? `Version installée : ${esc(u.installed)}. ` : ''}${u.available ? `<strong class="warn">La version ${esc(u.latest)} est disponible.</strong>` : u.latest ? 'Vous avez la dernière version.' : esc(u.error)}</p>
-    ${u.available ? `${u.changelog ? `<p class="soft">${esc(u.changelog)}</p>` : ''}${DSM ? '<p><button class="main" data-act="offer-update">Proposer la mise à jour dans le Centre de paquets</button></p><p id="offer" class="soft" role="status"></p>'
+    ${u.available ? `${u.changelog ? `<p class="soft">${esc(u.changelog)}</p>` : ''}${DSM ? '<p><button class="main" data-act="offer-update">Proposer la mise à jour dans le Centre de paquets</button></p><p id="offer" class="soft" role="status"></p>' + `<p class="small">Sinon, <a href="${esc(u.link)}" target="_blank" rel="noopener noreferrer">téléchargez le paquet</a> et passez par Installation manuelle, par-dessus la version actuelle.</p>`
       : '<p>Pour l\'installer, ouvrez cette application depuis DSM, puis revenez dans les réglages.</p>'}` : ''}
     <details><summary>Recevoir les mises à jour dans le Centre de paquets</summary><p class="small">À faire une seule fois : dans <strong>Centre de paquets</strong>, <strong>Paramètres</strong>, <strong>Sources de paquets</strong>, choisissez <strong>Ajouter</strong>. Nom : <strong>Suivi filament</strong>. Emplacement :</p>
-    <p><code>http://127.0.0.1:8484/paquets</code></p></details>
+    <p><code>http://127.0.0.1:8484/paquets</code></p>
+    <p class="small soft">${u.asked ? `Dernière demande du Centre de paquets : ${new Date(u.asked.at * 1000).toLocaleString('fr-FR')}, réponse en ${u.asked.seconds.toLocaleString('fr-FR')} s${u.asked.version ? '' : ', sans version à proposer'}.` : 'Le Centre de paquets n\'a rien demandé depuis le démarrage de l\'application.'}</p></details>
     <p style="margin-top:12px"><button data-act="check-update">Vérifier maintenant</button></p>`;
 }
 

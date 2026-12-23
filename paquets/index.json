@@ -1,7 +1,7 @@
 {
-  "version": "1.7.0-0009",
-  "file": "SuiviFilament-1.7.0-0009.spk",
-  "md5": "8ac5cc8e85a6adc788dc922ccb35e86a",
+  "version": "1.7.1-0010",
+  "file": "SuiviFilament-1.7.1-0010.spk",
+  "md5": "46d49f843be11f6b3d95a587cb9c194b",
   "size": 808960,
-  "changelog": "Après la vérification d'un 3MF, des boutons d'achat ouvrent les bobines manquantes sur la boutique Bambu Lab."
+  "changelog": "La source de paquets répond tout de suite, même si GitHub est lent, et le paquet peut aussi être téléchargé depuis les réglages."
 }

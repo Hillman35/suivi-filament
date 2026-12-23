@@ -1,4 +1,5 @@
 import json
+import time
 
 from app import update
 from app.update import Updates
@@ -13,7 +14,8 @@ def publish(tmp_path, version):
 
 def test_feed_and_versions(tmp_path, monkeypatch):
     monkeypatch.setattr(update, "installed", lambda: "1.4.0-0006")
-    u = Updates(tmp_path.as_uri() + "/")
+    (tmp_path / "data").mkdir()
+    u = Updates(str(tmp_path / "data"), tmp_path.as_uri() + "/")
     assert u.feed() == {"packages": []} and u.view()["error"]
     publish(tmp_path, "1.10.0-0007")
     assert u.view(force=True)["available"]
@@ -22,6 +24,18 @@ def test_feed_and_versions(tmp_path, monkeypatch):
     assert u.view(force=True)["latest"] == "1.10.0-0007"      # panne : garde la dernière réponse
     publish(tmp_path, "1.4.0-0006")
     assert not u.view(force=True)["available"]
+    again = Updates(str(tmp_path / "data"), (tmp_path / "absent").as_uri() + "/")      # GitHub injoignable au démarrage
+    assert again.feed()["packages"][0]["version"] == "1.4.0-0006"
+
+
+def test_feed_does_not_wait_for_github(tmp_path, monkeypatch):
+    (tmp_path / "mise-a-jour.json").write_text(json.dumps({"version": "1.4.0-0006", "file": "SuiviFilament-1.4.0-0006.spk", "md5": "a" * 32, "size": 1}))
+    u = Updates(str(tmp_path))
+    monkeypatch.setattr(update, "PATIENCE", 0.1)
+    monkeypatch.setattr(u, "_fetch", lambda: time.sleep(1.5))
+    start = time.monotonic()
+    assert u.feed()["packages"][0]["version"] == "1.4.0-0006"
+    assert time.monotonic() - start < 1 and u.asked["version"] == "1.4.0-0006"
 
 
 def test_backup(env):  # noqa: F811

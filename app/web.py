@@ -283,7 +283,7 @@ def create_app(db, tracker, printer) -> Flask:
 
     # ---------------------------------------------------------------- mises à jour et sauvegarde
 
-    updates = Updates()
+    updates = Updates(os.path.dirname(tracker.covers))
 
     @app.route("/paquets", methods=["GET", "POST"])
     def packages():
