@@ -1,7 +1,7 @@
 {
-  "version": "1.21.0-0032",
-  "file": "SuiviFilament-1.21.0-0032.spk",
-  "md5": "7b4e9b65b0f4c6ebb01b0586b2ed9272",
+  "version": "1.22.0-0033",
+  "file": "SuiviFilament-1.22.0-0033.spk",
+  "md5": "e079e1156f2393817687ea145b2ebd56",
   "size": 993280,
-  "changelog": "L'application crée son dossier partagé SuiviFilament, visible dans File Station, et y range les copies des fichiers 3MF. Un dossier déjà choisi est conservé."
+  "changelog": "À l'installation et à chaque mise à jour, vous donnez le nom du dossier partagé de l'application. Gardez le nom proposé pour ne rien changer."
 }

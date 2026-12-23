@@ -17,6 +17,19 @@ chmod -R u=rwX,go=rX "$W/p"
 tar -C "$W/p" --owner=0 --group=0 -czf "$W/s/package.tgz" app lib ui
 cp -r "$HERE/scripts" "$HERE/conf" "$HERE"/PACKAGE_ICON*.PNG "$W/s/"
 sed "s/@VERSION@/$VERSION/; s/@MD5@/$(md5sum "$W/s/package.tgz" | cut -d' ' -f1)/" "$HERE/INFO.in" > "$W/s/INFO"
+python3 - "$HERE/assistant" "$W/s/WIZARD_UIFILES" <<'P'
+import json, os, sys
+source, out = sys.argv[1:]
+os.makedirs(out)
+page = open(f"{source}/page.json", encoding="utf-8").read().strip()
+json.loads(page)
+new = page.replace("@NOM@", "SuiviFilament").replace("@NOTE@", "S'il n'existe pas, DSM le crée. S'il existe déjà, l'application reçoit le droit d'y écrire, sans toucher à vos fichiers.")
+open(f"{out}/install_uifile", "w", encoding="utf-8").write(new + "\n")
+page = page.replace("@NOTE@", "Gardez ce nom pour ne rien changer. Avec un autre nom, les copies sont déplacées dans le nouveau dossier, et l'ancien dossier reste en place.")
+script = open(f"{source}/upgrade_uifile.sh", encoding="utf-8").read().replace("@PAGE@", page)
+open(f"{out}/upgrade_uifile.sh", "w", encoding="utf-8").write(script)
+P
+chmod 755 "$W/s/WIZARD_UIFILES" "$W/s/WIZARD_UIFILES/upgrade_uifile.sh"; chmod 644 "$W/s/WIZARD_UIFILES/install_uifile"
 chmod 644 "$W/s/INFO" "$W/s/conf/privilege" "$W/s/conf/resource"
-tar -C "$W/s" --owner=0 --group=0 -cf "$OUT/SuiviFilament-$VERSION.spk" INFO package.tgz scripts conf PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG
+tar -C "$W/s" --owner=0 --group=0 -cf "$OUT/SuiviFilament-$VERSION.spk" INFO package.tgz scripts conf WIZARD_UIFILES PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG
 rm -rf "$W"

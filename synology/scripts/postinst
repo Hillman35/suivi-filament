@@ -1,2 +1,6 @@
 #!/bin/sh
+# Nom saisi dans l'assistant (synology/assistant), aussi repris par conf/resource. Sert au démarrage et à la mise à jour suivante.
+if [ -n "$wizard_share" ]; then
+    printf '%s\n' "$wizard_share" > "$SYNOPKG_PKGVAR/partage"
+fi
 exit 0

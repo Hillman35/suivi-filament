@@ -1,0 +1,22 @@
+[{
+  "step_title": "Dossier de l'application",
+  "invalid_next_disabled_v2": true,
+  "items": [{
+    "type": "textfield",
+    "desc": "Suivi filament range les copies de vos fichiers 3MF dans un dossier partagé, visible dans File Station.",
+    "subitems": [{
+      "key": "wizard_share",
+      "desc": "Nom du dossier partagé",
+      "defaultValue": "@NOM@",
+      "validator": {
+        "allowBlank": false,
+        "regex": {
+          "expr": "/^(?![Hh]omes?$)[A-Za-z0-9_]([A-Za-z0-9_. -]{0,30}[A-Za-z0-9_-])?$/",
+          "errorText": "32 caractères au maximum : lettres sans accent, chiffres, espaces, points et tirets. Ni sous-dossier, ni « home »."
+        }
+      }
+    }]
+  }, {
+    "desc": "@NOTE@"
+  }]
+}]

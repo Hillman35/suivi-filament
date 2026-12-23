@@ -12,7 +12,8 @@ find_python() {
 
 DEST="${SYNOPKG_PKGDEST:-/var/packages/SuiviFilament/target}"
 VAR="${SYNOPKG_PKGVAR:-/var/packages/SuiviFilament/var}"
-SHARE=/var/packages/SuiviFilament/shares/SuiviFilament   # lien créé par DSM : voir conf/resource
+NAME=$(head -n 1 "$VAR/partage" 2>/dev/null)
+SHARE="/var/packages/SuiviFilament/shares/${NAME:-SuiviFilament}"   # lien créé par DSM : voir conf/resource
 PID="$VAR/suivi.pid"
 LOG="$VAR/suivi.log"
 

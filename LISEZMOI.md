@@ -84,7 +84,7 @@ Les copies occupent 5 Go au maximum, à changer dans les **Réglages**. Au-delà
 
 ### Choisir le dossier
 
-Sur le NAS, le paquet crée à partir de la version 1.21 un dossier partagé **SuiviFilament**, visible dans File Station, et y range les copies. Il reste en place si vous désinstallez l'application. La base de données reste dans le dossier interne du paquet. Si vous aviez déjà choisi un autre dossier, il est conservé.
+Sur le NAS, l'assistant d'installation demande le nom d'un dossier partagé, **SuiviFilament** au départ. DSM le crée s'il n'existe pas, et l'application y range les copies. Chaque mise à jour repropose le nom actuel : gardez-le pour ne rien changer, ou donnez-en un autre pour y déplacer les copies. Le dossier reste en place si vous désinstallez l'application. La base de données reste dans le dossier interne du paquet. Un dossier choisi dans l'application est conservé tant que vous gardez le même nom.
 
 Dans les **Réglages**, onglet **Fichiers 3MF**, **Changer** permet de choisir un dossier partagé ou un de ses sous-dossiers. DSM doit y autoriser l'application : **Panneau de configuration**, **Dossier partagé**, sélectionnez le dossier, **Modifier**, onglet **Permissions**, choisissez **Utilisateur du système interne** dans la liste déroulante, puis **Lecture/écriture** pour **SuiviFilament**.
 

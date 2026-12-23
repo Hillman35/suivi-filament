@@ -218,9 +218,18 @@ def test_package_share(box, nas, tmp_path):
     wait(t)
     t.archive.adopt(link)
     assert db.settings()["files_dir"] == "" and count() == 1
-    db.set_settings({"share_seen": "0", "files_dir": str(docs)})      # mise à jour avec un dossier déjà choisi
-    t.archive.adopt(link)
-    assert db.settings()["files_dir"] == str(docs) and db.settings()["share_seen"] == "1"
+    for seen in ("0", "1", str(share)):                     # mise à jour avec un dossier déjà choisi, même nom gardé
+        db.set_settings({"share_seen": seen, "files_dir": str(docs)})
+        t.archive.adopt(link)
+        assert db.settings()["files_dir"] == str(docs) and db.settings()["share_seen"] == str(share)
+    other = tmp_path / "nas" / "volume1" / "Impression 3D"
+    other.mkdir()
+    for seen in ("0", "1", str(share)):                     # autre nom donné à la mise à jour : c'est le nouveau choix
+        db.set_settings({"share_seen": seen, "files_dir": str(docs)})
+        t.archive.adopt(str(other))
+        assert db.settings()["files_dir"] == str(other)
+    wait(t)
+    assert os.listdir(other) == ["p1.gcode.3mf"] and "p1.gcode.3mf" in os.listdir(docs)      # le fichier de la personne reste
     assert "share_seen" not in c.get("/api/settings").json
 
 

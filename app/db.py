@@ -119,7 +119,7 @@ DEFAULTS = {
     "sd_keep": "[]",   # fichiers présents à l'activation, à ne jamais supprimer tout seul
     "files_gb": "5",   # place maximale des copies de fichiers 3MF sur le NAS ; 0 pour ne rien garder
     "files_dir": "",   # dossier choisi pour ces copies ; vide pour celui de l'application
-    "share_seen": "0", # NAS : le dossier partagé créé avec le paquet a déjà été proposé pour ces copies
+    "share_seen": "0", # NAS : dossier partagé du paquet déjà utilisé pour ces copies ; « 1 » pour celui de la 1.21
     "model": "",       # modèle indiqué par l'imprimante
     "mode": "cloud",   # « lan » : la personne autorise les commandes
     "control_key": "", # secret des appareils autorisés à commander

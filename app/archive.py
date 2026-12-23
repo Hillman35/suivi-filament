@@ -181,18 +181,21 @@ class Archive:
         self.move()
 
     def adopt(self, path: str):
-        """Le dossier partagé que DSM crée avec le paquet devient celui des copies, une seule fois :
-        un dossier déjà choisi reste, et un retour au dossier interne aussi."""
+        """Le dossier partagé nommé à l'installation devient celui des copies, une seule fois par nom : un dossier choisi
+        ensuite dans l'application reste, sauf si la personne donne un autre nom lors d'une mise à jour."""
         settings = self.db.settings()
-        if settings["share_seen"] == "1" or not os.path.isdir(path):
+        if not os.path.isdir(path):
             return
-        if not settings["files_dir"]:
-            try:
-                self.set_folder(path)
-            except (OSError, ValueError) as error:
-                log.warning("Dossier partagé pas encore utilisable, nouvel essai au prochain démarrage : %s", error)
-                return
-        self.db.set_settings({"share_seen": "1"})
+        try:
+            share = folders.check(path)
+            seen = settings["share_seen"]
+            renamed = share != seen if seen.startswith("/") else os.path.basename(share) != "SuiviFilament"
+            if renamed or (seen == "0" and not settings["files_dir"]):
+                self.set_folder(share)
+        except (OSError, ValueError) as error:
+            log.warning("Dossier partagé pas encore utilisable, nouvel essai au prochain démarrage : %s", error)
+            return
+        self.db.set_settings({"share_seen": share})
 
     def _elsewhere(self) -> list[dict]:
         return self.db.all("SELECT * FROM files WHERE folder != ?", (self.folder(),))
