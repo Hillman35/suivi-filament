@@ -1,7 +1,7 @@
 import json
 import time
 
-from app.shop import FRESH, Shop, page_of, variants
+from app.shop import FRESH, SMALL, Shop, page_of, variants
 
 NAMES = [("PLA Basic - Orange (10300) / Refill / 1kg", "111", "InStock"),
          ("PLA Basic - Orange (10300) / Filament with spool / 1 kg", "222", "OutOfStock"),
@@ -26,7 +26,7 @@ def test_check_again(tmp_path, monkeypatch):
     (tmp_path / "products").mkdir()
     page = tmp_path / "products" / "pla-basic-filament"
     page.write_text(PAGE, encoding="utf-8")
-    shop = Shop(tmp_path.as_uri())
+    shop = Shop(str(tmp_path), tmp_path.as_uri())
     read = lambda age: shop.offers([ORANGE], age)["10300"]["offers"][0]["stock"]  # noqa: E731
     assert read(FRESH)
     page.write_text(PAGE.replace("InStock", "OutOfStock"), encoding="utf-8")
@@ -42,11 +42,31 @@ def test_check_again(tmp_path, monkeypatch):
 def test_offers_and_fallback(tmp_path):
     (tmp_path / "products").mkdir()
     (tmp_path / "products" / "pla-basic-filament").write_text(PAGE, encoding="utf-8")
-    shop = Shop(tmp_path.as_uri())
+    shop = Shop(str(tmp_path), tmp_path.as_uri())
     other = {"code": "99999", "range": "PLA Lite", "colors": ["000000"]}
     out = shop.offers([ORANGE, other])
     assert out["10300"]["offers"][0]["url"].endswith("/fr/products/pla-basic-filament?id=111&skr=yes")
     assert out["99999"] == {"url": shop.store + "/fr/search?q=PLA+Lite&skr=yes", "read": False, "at": 0, "offers": []}
-    down = Shop((tmp_path / "absent").as_uri()).offers([ORANGE])["10300"]
+    down = Shop(str(tmp_path), (tmp_path / "absent").as_uri()).offers([ORANGE])["10300"]
     assert down["offers"] == [] and down["url"].endswith("/fr/products/pla-basic-filament?skr=yes")
     assert page_of({**ORANGE, "colors": ["FF6A13", "000000"]}) == "pla-basic-gradient"
+
+
+def test_photos_are_kept(tmp_path, monkeypatch):
+    jpeg = b"\xff\xd8\xff" + b"0" * 50
+    shop = Shop(str(tmp_path), tmp_path.as_uri())
+    (tmp_path / "products").mkdir()
+    image = tmp_path / "photo.jpg"
+    monkeypatch.setattr("app.shop.IMAGES", "file:")
+    page = tmp_path / "products" / "pla-basic-filament"
+    page.write_text(PAGE.replace('{"name": "PLA Basic - Orange', f'{{"image": "{image.as_uri()}", "name": "PLA Basic - Orange'), encoding="utf-8")
+    small = tmp_path / ("photo.jpg" + SMALL)
+    small.write_text("<html>", encoding="utf-8")
+    assert shop.photos([ORANGE]) == {"10300": None}                      # pas une image
+    small.write_bytes(jpeg)
+    assert shop.photos([ORANGE]) == {"10300": jpeg}
+    small.unlink()
+    page.unlink()
+    assert Shop(str(tmp_path), (tmp_path / "absent").as_uri()).photos([ORANGE]) == {"10300": jpeg}
+    monkeypatch.undo()
+    assert shop._download("1", "http://192.168.1.1/x") is None

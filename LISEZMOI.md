@@ -49,6 +49,8 @@ La fiche d'une bobine propose les gammes et couleurs publiées par Bambu Lab ave
 
 L'onglet **Catalogue Bambu** montre toutes les couleurs, celles que vous avez en stock, et un lien vers leur page dans la boutique européenne. Le stock en ligne est affiché séparément pour la recharge et la version avec bobine. **Vérifier le stock en ligne** le relit tout de suite, au plus une fois par minute.
 
+Les photos des couleurs appartiennent à Bambu Lab. Elles ne sont ni dans ce dépôt ni dans le paquet : le NAS lit une petite version de chacune sur la boutique, une seule fois, pour votre usage.
+
 ## Vérifier un fichier 3MF
 
 Dans **Bobines**, choisissez **Vérifier un fichier 3MF** (ou déposez le fichier sur la page). L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur, il n'est pas envoyé au NAS. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées.

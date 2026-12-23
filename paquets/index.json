@@ -1,7 +1,7 @@
 {
-  "version": "1.9.1-0013",
-  "file": "SuiviFilament-1.9.1-0013.spk",
-  "md5": "4b6fb71eb190b6cdc107ea3ceabe87c8",
+  "version": "1.9.2-0014",
+  "file": "SuiviFilament-1.9.2-0014.spk",
+  "md5": "309180f8ba607451795eb146e7ff0625",
   "size": 819200,
-  "changelog": "Le catalogue Bambu montre le stock en ligne, séparé entre recharge et avec bobine, avec un bouton pour le vérifier."
+  "changelog": "Les couleurs sont montrées avec les photos de la boutique Bambu Lab, dans le catalogue et pour vos bobines."
 }

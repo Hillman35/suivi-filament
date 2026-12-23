@@ -66,6 +66,33 @@ function disc(hex, ratio) {
     <circle cx="50" cy="50" r="${core}" fill="var(--flange)"/><circle cx="50" cy="50" r="9" fill="var(--panel)"/></svg>`;
 }
 const spoolDisc = s => disc(s.color_hex, s.remaining_g / s.initial_g);
+
+/* Photo officielle de la couleur, comme sur la boutique Bambu ; sans photo, le dessin prévu reste affiché. */
+const photos = {};          // code -> adresse de l'image, ou null si la boutique n'en a pas
+const wanted = new Set();
+let photoTimer;
+function askPhotos(codes) {
+  codes.filter(c => !(c in photos)).forEach(c => wanted.add(c));
+  clearTimeout(photoTimer); if (wanted.size) photoTimer = setTimeout(loadPhotos, 60);
+}
+function photo(code, fallback, level = null, ask = true) {
+  if (!code) return fallback;
+  if (ask) askPhotos([code]);
+  return `<span class="art" data-photo="${esc(code)}"${level === null ? '' : ` data-level style="--level:${Math.round(Math.min(Math.max(level, 0), 1) * 100)}%"`}>${photos[code] ? photoHtml(code) : fallback}</span>`;
+}
+const photoHtml = code => `<img src="${photos[code]}" alt=""><i></i>`;
+async function loadPhotos() {
+  while (wanted.size) {
+    const codes = [...wanted].slice(0, 40);
+    codes.forEach(c => { wanted.delete(c); photos[c] = null; });
+    let found;
+    try { found = await api('GET', `/api/photos?codes=${codes.join(',')}`); } catch { continue; }
+    for (const [code, p] of Object.entries(found))
+      if (p) photos[code] = URL.createObjectURL(new Blob([Uint8Array.from(atob(p.data), c => c.charCodeAt(0))], { type: p.type }));
+    document.querySelectorAll('[data-photo]').forEach(x => { if (codes.includes(x.dataset.photo) && photos[x.dataset.photo]) x.innerHTML = photoHtml(x.dataset.photo); });
+  }
+}
+const spoolArt = s => photo(s.color_code, spoolDisc(s), s.remaining_g / s.initial_g);
 const byId = id => S.spools.find(s => s.id === id);
 
 /* ------------------------------------------------------------ imprimante */
@@ -88,7 +115,7 @@ function renderPrinter() {
     const s = byId(sl.spool_id);
     let title, sub = '', art;
     if (s) {
-      art = spoolDisc(s); title = spoolName(s);
+      art = spoolArt(s); title = spoolName(s);
       sub = `<span class="num ${s.remaining_g < S.low_g ? 'warn' : 'soft'}">${grams(s.remaining_g)}</span>`;
     } else if (sl.present) {
       art = disc(sl.color, 1); title = sl.variant || sl.material || 'Bobine inconnue';
@@ -126,7 +153,7 @@ function renderSpools() {
   const live = S.spools.filter(s => !s.archived);
   const cards = list.map(s => {
     const where = s.slot !== null ? slotName(s.slot) : s.location;
-    return `<button class="spool ${s.archived ? 'archived' : ''}" data-act="spool" data-id="${s.id}">${spoolDisc(s)}<span>
+    return `<button class="spool ${s.archived ? 'archived' : ''}" data-act="spool" data-id="${s.id}">${spoolArt(s)}<span>
       <strong>${esc(spoolKind(s))}</strong>${spoolColor(s) ? `<span class="small">${esc(spoolColor(s))}</span>` : ''}<span class="small soft">${esc([s.brand, where].filter(Boolean).join(', '))}</span>
       <span class="grams ${s.remaining_g < S.low_g && !s.archived ? 'warn' : ''}">${grams(s.remaining_g)}</span>
       <span class="small soft num">sur ${grams(s.initial_g)}${s.archived ? ', archivée' : s.remaining_g < S.low_g ? ', bientôt vide' : ''}</span></span></button>`;
@@ -293,7 +320,7 @@ function catalogPicker(start) {
   const draw = () => {
     const want = plain(words).split(/\s+/).filter(Boolean);
     const found = catalog.items.filter(i => want.length ? want.every(w => plain(`${i.range} ${i.name} ${i.code}`).includes(w)) : i.range === range);
-    $('#cat-colors').innerHTML = found.slice(0, 60).map(i => `<button type="button" data-code="${esc(i.code)}" title="${esc(`${i.range}, ${i.name}, ${i.code}`)}"><i class="dot" style="background:${swatch(i.colors)}"></i><span>${esc([i.name, `(${i.code})`].filter(Boolean).join(' '))}${want.length ? `<small class="soft">${esc(i.range)}</small>` : ''}</span></button>`).join('')
+    $('#cat-colors').innerHTML = found.slice(0, 60).map(i => `<button type="button" data-code="${esc(i.code)}" title="${esc(`${i.range}, ${i.name}, ${i.code}`)}">${photo(i.code, `<i class="dot" style="background:${swatch(i.colors)}"></i>`)}<span>${esc([i.name, `(${i.code})`].filter(Boolean).join(' '))}${want.length ? `<small class="soft">${esc(i.range)}</small>` : ''}</span></button>`).join('')
       || '<p class="small soft">Aucune couleur trouvée.</p>';
   };
   $('#cat-range').onchange = e => { range = e.target.value; words = $('#cat-find').value = ''; draw(); };
@@ -340,7 +367,7 @@ function spoolForm(s, preset = {}) {
 }
 
 function spoolDetail(s) {
-  open(`<h2>${esc(spoolName(s))}</h2><div class="row" style="align-items:center;margin-bottom:16px"><span style="width:96px">${spoolDisc(s)}</span>
+  open(`<h2>${esc(spoolName(s))}</h2><div class="row" style="align-items:center;margin-bottom:16px"><span class="big">${spoolArt(s)}</span>
     <div><div class="grams">${grams1(s.remaining_g)}</div><div class="small soft">sur ${grams(s.initial_g)}${s.tag ? ', reconnue par sa puce' : ''}</div></div></div>
     <form><label>Filament restant (g)<input name="remaining_g" inputmode="decimal" value="${Math.round(s.remaining_g)}"></label>
     <label>Ou poids sur la balance (g)<input name="gross" inputmode="decimal"><small>Bobine comprise. ${grams(s.core_g)} seront déduits.</small></label>
@@ -362,7 +389,7 @@ function choices(selected, hint) {
   const list = S.spools.filter(s => !s.archived || s.id === selected);
   const score = s => (hint && s.material === hint.material ? 2 : 0) + (hint && s.color_hex === (hint.color || '').toUpperCase() ? 1 : 0);
   return list.sort((a, b) => score(b) - score(a)).map(s => `<button type="button" data-pick="${s.id}" ${s.id === selected ? 'aria-current="true"' : ''}>
-    <i class="dot" style="background:${color(s.color_hex)}"></i><span>${esc(spoolName(s))} <small class="soft">${esc(s.brand)}</small></span><span class="num">${grams(s.remaining_g)}</span></button>`).join('')
+    ${photo(s.color_code, `<i class="dot" style="background:${color(s.color_hex)}"></i>`)}<span>${esc(spoolName(s))} <small class="soft">${esc(s.brand)}</small></span><span class="num">${grams(s.remaining_g)}</span></button>`).join('')
     || '<p class="soft">Aucune bobine enregistrée.</p>';
 }
 
@@ -462,15 +489,15 @@ function renderCatalog() {
   for (const i of found) groups.set(i.range, [...(groups.get(i.range) || []), i]);
   const html = [...groups].map(([range, items]) => `<section class="range" data-codes="${items.map(i => esc(i.code)).join(',')}"><h2>${esc(range)}</h2><p class="small soft" data-at="${esc(items[0].code)}">${readAt(items[0].code)}</p><div class="spools">${items.map(i => {
     const have = stock.get(i.code);
-    return `<div class="color ${have ? 'have' : ''}"><i class="dot" style="background:${swatch(i.colors)}"></i><div><strong>${esc(i.name || i.code)}</strong> <span class="small soft">(${esc(i.code)})</span>
+    return `<div class="color ${have ? 'have' : ''}">${photo(i.code, `<i class="dot" style="background:${swatch(i.colors)}"></i>`, null, false)}<div><strong>${esc(i.name || i.code)}</strong> <span class="small soft">(${esc(i.code)})</span>
       <div class="small ${have ? 'ok' : 'soft'}">${have ? `Chez moi : ${have.n} bobine${have.n > 1 ? 's' : ''}, ${grams(have.g)}` : 'Pas chez moi'}</div></div><div class="shop" data-shop="${esc(i.code)}">${storeLink(i.code)}</div></div>`;
   }).join('')}</div></section>`).join('') || '<div class="empty"><p>Aucune couleur ne correspond.</p></div>';
   const list = $('#cat-list');
   if (list.dataset.html === html) return;
   list.innerHTML = html; list.dataset.html = html;
-  // Les prix d'une gamme ne sont demandés que lorsqu'elle apparaît à l'écran.
+  // Les prix et photos d'une gamme ne sont demandés que lorsqu'elle apparaît à l'écran.
   if (rangeWatch) rangeWatch.disconnect();
-  rangeWatch = new IntersectionObserver(seen => seen.filter(x => x.isIntersecting).forEach(x => { rangeWatch.unobserve(x.target); askOffers(x.target.dataset.codes.split(',')); }), { rootMargin: '200px' });
+  rangeWatch = new IntersectionObserver(seen => seen.filter(x => x.isIntersecting).forEach(x => { rangeWatch.unobserve(x.target); const codes = x.target.dataset.codes.split(','); askPhotos(codes); askOffers(codes); }), { rootMargin: '200px' });
   list.querySelectorAll('.range').forEach(x => rangeWatch.observe(x));
 }
 const readAt = code => { const s = shopOffers[code]; return s && s.read ? `Stock en ligne lu le ${new Date(s.at * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : ''; };
@@ -522,7 +549,7 @@ async function showShopping(needs, res) {
       const buttons = !shop ? '<span class="small soft">Recherche dans la boutique…</span>'
         : best.length ? best.map(o => `<a class="button ${o.stock ? 'main' : ''}" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${o.refill ? 'Recharge' : 'Avec bobine'}${o.weight ? ` ${esc(o.weight)}` : ''}${o.price && o.currency === 'EUR' ? `, ${euros(o.price)}` : ''}${o.stock ? '' : ', en rupture'}</a>`).join('')
           : `${shop.read ? '<span class="small warn">Cette couleur n\'est pas en vente sur la boutique européenne en ce moment.</span>' : ''}<a class="button ${shop.read ? '' : 'main'}" href="${esc(shop.url)}" target="_blank" rel="noopener noreferrer">${shop.read ? 'Voir la gamme' : 'Acheter sur Bambu'}</a>`;
-      return `<div class="need"><i class="dot" style="background:${swatch(p.item.colors)}"></i><div>
+      return `<div class="need">${photo(p.item.code, `<i class="dot" style="background:${swatch(p.item.colors)}"></i>`)}<div>
         <div class="needhead"><strong>${esc(`${p.item.range} ${p.item.name} (${p.item.code})`)}</strong><span class="num">${p.count} bobine${p.count > 1 ? 's' : ''}</span></div>
         ${p.exact ? '' : '<span class="small warn">Couleur Bambu la plus proche de celle du fichier.</span>'}<div class="row">${buttons}</div></div></div>`;
     }).join('')}${unknown.length ? `<p class="small soft">Pas d'équivalent Bambu trouvé pour : ${esc(unknown.map(n => n.label || n.material).join(', '))}.</p>` : ''}

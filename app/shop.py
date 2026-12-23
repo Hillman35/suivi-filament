@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -21,6 +22,9 @@ FRESH = 6 * 3600
 RETRY = 600
 SOONEST = 60            # secondes entre deux lectures d'une même page, même sur demande
 MAX_SIZE = 8 * 1024 * 1024
+MAX_PHOTO = 200 * 1024
+IMAGES = r"https://store\.bblcdn\.(eu|com)/"
+SMALL = "__op__resize,m_lfit,w_200__op__format,f_auto__op__quality,q_80"     # même forme que sur le site : 200 pixels, 4 ko
 
 # Page de la boutique pour chaque gamme du catalogue. Une gamme absente passe par la recherche.
 PAGES = {
@@ -64,7 +68,7 @@ def variants(html: str) -> dict[str, list[dict]]:
                 name = str(v["name"])
                 price = offer.get("price")
                 out.setdefault(code[1], []).append({
-                    "id": number[1], "refill": bool(re.search(r"/\s*refill", name, re.I)),
+                    "id": number[1], "image": str(v.get("image") or ""), "refill": bool(re.search(r"/\s*refill", name, re.I)),
                     "weight": name.rsplit("/", 1)[-1].strip(), "currency": str(offer.get("priceCurrency") or ""),
                     "price": float(price) if re.fullmatch(r"\d+(\.\d+)?", str(price)) else None,
                     "stock": str(offer.get("availability", "")).endswith("InStock"),
@@ -73,8 +77,10 @@ def variants(html: str) -> dict[str, list[dict]]:
 
 
 class Shop:
-    def __init__(self, store: str = STORE):
+    def __init__(self, data_dir: str, store: str = STORE):
         self.store = store
+        self.photo_dir = os.path.join(data_dir, "vignettes")
+        self.reading: dict[str, threading.Lock] = {}
         self.lock = threading.Lock()
         self.pages: dict[str, tuple[float, dict]] = {}      # page -> (heure de lecture, offres)
         self.failed: dict[str, float] = {}
@@ -83,6 +89,12 @@ class Shop:
         return f"{self.store}/products/{page}" + (f"?{STAY}" if self.store.startswith("http") else "")
 
     def _page(self, page: str, max_age: float) -> tuple[float, dict]:
+        with self.lock:
+            one = self.reading.setdefault(page, threading.Lock())
+        with one:                   # les prix et les photos demandent souvent la même page en même temps
+            return self._read(page, max_age)
+
+    def _read(self, page: str, max_age: float) -> tuple[float, dict]:
         with self.lock:
             at, offers = self.pages.get(page, (0.0, {}))
         if time.time() - at < max(SOONEST, min(max_age, FRESH if offers else RETRY)):
@@ -118,5 +130,57 @@ class Shop:
             at, page = known.get(page_of(item), (0, {}))
             found = page.get(item["code"], [])
             out[item["code"]] = {"url": self.link(item), "read": bool(page), "at": int(at),      # page lue : une couleur absente n'est pas en vente
-                                 "offers": [{**o, "url": self.link(item, o["id"])} for o in found]}
+                                 "offers": [{**{k: v for k, v in o.items() if k != "image"}, "url": self.link(item, o["id"])} for o in found]}
         return out
+
+    # ---------------------------------------------------------------- photos des couleurs
+
+    def photos(self, items: list[dict]) -> dict[str, bytes | None]:
+        """Petite photo de chaque couleur, lue une seule fois sur la boutique puis gardée sur le NAS."""
+        os.makedirs(self.photo_dir, exist_ok=True)
+        out = {i["code"]: self._saved(i["code"]) for i in items}
+        missing = [i for i in items if not out[i["code"]]]
+        pages = sorted({p for p in map(page_of, missing) if p})
+        with ThreadPoolExecutor(6) as pool:
+            known = dict(zip(pages, pool.map(lambda p: self._page(p, FRESH)[1], pages)))
+            links = {i["code"]: next((o["image"] for o in known.get(page_of(i), {}).get(i["code"], []) if o["image"]), "")
+                     for i in missing}
+            out.update(zip(links, pool.map(self._download, links, links.values())))
+        return out
+
+    def _path(self, code: str) -> str:
+        return os.path.join(self.photo_dir, re.sub(r"\W", "", code))
+
+    def _saved(self, code: str) -> bytes | None:
+        try:
+            with open(self._path(code), "rb") as src:
+                return src.read()
+        except OSError:
+            return None
+
+    def _download(self, code: str, link: str) -> bytes | None:
+        if not re.match(IMAGES, link):
+            return None
+        try:
+            request = urllib.request.Request(link + SMALL, headers={
+                "User-Agent": "suivi-filament", "Accept": "image/jpeg,image/png"})       # sans Accept, le serveur échoue
+            with urllib.request.urlopen(request, timeout=8) as reply:
+                data = reply.read(MAX_PHOTO + 1)
+            if len(data) > MAX_PHOTO or not image_type(data):
+                raise ValueError("image inattendue")
+            temp = f"{self._path(code)}.{threading.get_ident()}.tmp"
+            with open(temp, "wb") as out:
+                out.write(data)
+            os.replace(temp, self._path(code))
+            return data
+        except Exception as error:
+            log.warning("Photo de la couleur %s : %s", code, error)
+            return None
+
+
+def image_type(data: bytes) -> str:
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    return "image/webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else ""

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import csv
 import hmac
 import io
@@ -13,7 +14,7 @@ from . import backup
 from .catalog import Catalog
 from .db import now
 from .dsm import Sessions
-from .shop import FRESH, Shop
+from .shop import FRESH, Shop, image_type
 from .update import Updates
 
 PRINT_FIELDS = "id, name, started_at, ended_at, status, progress, has_data, note, has_cover"
@@ -81,7 +82,7 @@ def create_app(db, tracker, printer) -> Flask:
     @app.after_request
     def headers(response):
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'"
         response.headers.setdefault("Cache-Control", "no-cache")
         return response
 
@@ -278,7 +279,14 @@ def create_app(db, tracker, printer) -> Flask:
             app.logger.warning("Catalogue : %s", error)
             return bad("Le NAS n'a pas pu joindre le catalogue Bambu Lab. La copie enregistrée reste utilisable.")
 
-    shop = Shop()
+    shop = Shop(os.path.dirname(tracker.covers))
+
+    @app.get("/api/photos")
+    def photos_get():
+        wanted = set(request.args.get("codes", "").split(",")[:60])
+        found = shop.photos([i for i in catalog.current["items"] if i["code"] in wanted])
+        return jsonify({code: data and {"type": image_type(data), "data": base64.b64encode(data).decode()}
+                        for code, data in found.items()})
 
     @app.get("/api/shop")
     def shop_get():
