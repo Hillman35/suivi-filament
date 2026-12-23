@@ -14,7 +14,7 @@ import time
 
 import paho.mqtt.client as mqtt
 
-from . import discovery, threemf
+from . import discovery, models, threemf
 from .sdcard import SdCard
 
 log = logging.getLogger("printer")
@@ -24,8 +24,6 @@ GET_VERSION = json.dumps({"info": {"sequence_id": "0", "command": "get_version"}
 RETRIES = (5, 30, 120, 300)
 MQTT_PORT = int(os.environ.get("PRINTER_MQTT_PORT", 8883))
 FTPS_PORT = int(os.environ.get("PRINTER_FTPS_PORT", 990))
-NO_FILE = ("Fichier introuvable sur la carte SD. Vérifiez que l'option « Store sent files on external "
-           "storage » est activée, puis saisissez le poids à la main pour cette impression.")
 
 
 def explain(error: Exception) -> str:
@@ -87,7 +85,7 @@ class Printer:
 
     def model(self) -> str:
         s = self.db.settings()
-        return s["model"] or discovery.PREFIXES.get(s["serial"][:3], "")
+        return s["model"] or models.PREFIXES.get(s["serial"][:3], "")
 
     def action(self) -> str:
         """Ce que la personne doit faire pour l'imprimante, ou rien. Une imprimante connue et éteinte ne demande rien."""
@@ -96,8 +94,7 @@ class Printer:
         if self.status == "refused" or (self.status == "offline" and not self.seen):
             return self.detail
         if self.status == "online" and self.files_ok is False:
-            return ("Le poids des impressions n'a pas pu être lu sur l'imprimante. Vérifiez la carte SD et l'option "
-                    "« Store sent files on external storage ».")
+            return f"Le poids des impressions n'a pas pu être lu sur l'imprimante. {models.check(self.model())}"
         return ""
 
     def _run(self, client, host):
@@ -165,7 +162,7 @@ class Printer:
             try:
                 self.sd.clean()
             except Exception as error:      # nouvel essai au tour suivant
-                log.warning("Nettoyage de la carte SD impossible : %s", error)
+                log.warning("Nettoyage des fichiers de l'imprimante impossible : %s", error)
 
     def follow(self):
         """La box a pu donner une autre adresse à l'imprimante : on la retrouve par son numéro de série."""
@@ -213,7 +210,8 @@ class Printer:
         found = self.files(lambda ftp: threemf.fetch(ftp, row["name"], row["gcode_file"]))
         self.files_ok = True
         if found is None:
-            self.tracker.set_file_error(print_id, NO_FILE)
+            self.tracker.set_file_error(print_id, f"Fichier introuvable. {models.check(self.model())} "
+                                        "Vous pouvez saisir le poids à la main pour cette impression.")
             return False
         path, origin = found
         try:
@@ -250,8 +248,8 @@ class Printer:
             names = self.files(lambda ftp: {n for folder in threemf.DIRS for n in threemf._listing(ftp, folder)})
             count = sum(n.lower().endswith(".3mf") for n in names)
             self.files_ok = True
-            return {"ok": True, "message": f"Accès aux fichiers réussi : {count} fichier(s) .3mf sur la carte SD."
-                    + ("" if count else " Lancez une impression avec l'option de stockage activée pour vérifier.")}
+            return {"ok": True, "message": f"Accès aux fichiers réussi : {count} fichier(s) .3mf trouvé(s)."
+                    + ("" if count else " Lancez une impression pour vérifier.")}
         except Exception as error:
             self.files_ok = False
             return {"ok": False, "message": explain(error)}

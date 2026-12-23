@@ -18,16 +18,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from . import threemf
+from .models import CODES, PREFIXES
 
 GROUP = "239.255.255.250"
 PORTS = (2021, 1990)
 MQTT_PORT = int(os.environ.get("PRINTER_MQTT_PORT", 8883))
 TARGET = "urn:bambulab-com:device:3dprinter:1"
 SERIAL = re.compile(r"[0-9A-Z]{15}")
-MODELS = {"N2S": "A1", "N1": "A1 mini", "C11": "P1P", "C12": "P1S", "C13": "X1E",
-          "3DPrinter-X1-Carbon": "X1 Carbon", "3DPrinter-X1": "X1"}
-PREFIXES = {"039": "A1", "030": "A1 mini", "01S": "P1P", "01P": "P1S", "03W": "X1E", "00M": "X1 Carbon", "00W": "X1"}
-RACK = ("H3C", "P3C")      # filaments rangés dans l'imprimante, avec une numérotation à part : non gérée
 
 
 def model(modules) -> str:
@@ -37,7 +34,7 @@ def model(modules) -> str:
         name = str(m.get("product_name") or "")
         if name.startswith("Bambu Lab "):
             return name[10:50]
-    return next((MODELS[m["project_name"]] for m in modules if m.get("project_name") in MODELS), "")
+    return next((CODES[m["project_name"]] for m in modules if m.get("project_name") in CODES), "")
 
 
 VIRTUAL = re.compile(r"lo$|docker|br-|veth|virbr|tun|tap|wg")
@@ -57,7 +54,7 @@ def parse(packet: bytes, sender: str) -> dict | None:
     except ValueError:
         ip = sender
     return {"serial": serial, "ip": ip, "name": fields.get("devname.bambu.com", "")[:60],
-            "model": MODELS.get(fields.get("devmodel.bambu.com", "")) or PREFIXES.get(serial[:3], "")}
+            "model": CODES.get(fields.get("devmodel.bambu.com", "")) or PREFIXES.get(serial[:3], "")}
 
 
 def networks(table: str = "/proc/net/route") -> list[tuple[str, ipaddress.IPv4Network]]:

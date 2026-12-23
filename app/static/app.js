@@ -11,8 +11,17 @@ const percent = s => {
 const level = s => { const p = Math.round(s.remaining_g / s.initial_g * 100); return p > 50 ? 'high' : p >= 25 ? 'half' : p >= 10 ? 'low' : 'end'; };
 const euros = v => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 const color = v => /^[0-9A-Fa-f]{6}$/.test(v || '') ? `#${v}` : '#888888';
-const slotName = s => s >= 254 ? S.printer.dual ? `Bobine externe ${s === 254 ? 'gauche' : 'droite'}` : 'Bobine externe'
-  : s < 4 || s >= 24 ? `Emplacement ${s % 4 + 1}` : s < 16 ? `AMS ${(s >> 2) + 1}, emplacement ${s % 4 + 1}` : `AMS HT ${s - 15}`;
+const cap = t => t[0].toUpperCase() + t.slice(1);
+// Numéros d'emplacement : voir tracker.py. Le nom de l'AMS n'est écrit que s'il y a de quoi hésiter.
+function slotName(s) {
+  const p = S.printer, rack = p.slots.some(x => x.slot >= 28 && x.slot < 44);
+  if (s >= 247) return !p.dual ? 'Bobine externe' : rack ? `Bobine externe, buse ${256 - s}` : `Bobine externe ${p.nozzles[s]}`;
+  if (s >= 37) return `AMS 3P, emplacement ${s - 36}`;
+  if (s >= 28) return `AMS 3H, emplacement ${s - 27}`;
+  if (s >= 24) return `AMS lite, emplacement ${s - 23}`;
+  if (s >= 16) return `AMS HT ${s - 15}`;
+  return s < 4 && !p.slots.some(x => x.slot >= 4 && x.slot < 247) ? `Emplacement ${s + 1}` : `AMS ${(s >> 2) + 1}, emplacement ${s % 4 + 1}`;
+}
 const spoolKind = s => [s.material, s.variant].filter(Boolean).join(' ');
 const spoolColor = s => [s.color_name, s.color_code && `(${s.color_code})`].filter(Boolean).join(' ');
 const spoolName = s => [spoolKind(s), spoolColor(s)].filter(Boolean).join(' ');
@@ -136,7 +145,7 @@ function renderPrinter() {
     } else if (sl.present) {
       art = disc(sl.color, 1); title = sl.variant || sl.material || 'Bobine inconnue';
       sub = `<span class="warn small">${sl.tag ? 'Nouvelle bobine Bambu' : 'Quelle bobine ?'}</span>`;
-    } else { art = disc('', null); title = sl.slot >= 254 ? 'Aucune' : 'Vide'; }
+    } else { art = disc('', null); title = sl.slot >= 247 ? 'Aucune' : 'Vide'; }
     return `<button class="slot" data-act="slot" data-slot="${sl.slot}">${art}<span class="small soft">${slotName(sl.slot)}</span><strong>${esc(title)}</strong>${sub}</button>`;
   }).join('')}</div>`;
 
@@ -152,7 +161,8 @@ function renderPrinter() {
       html += `<p class="notice">Il reste ${grams(s.remaining_g)} de ${esc(spoolName(s))} et l'impression en demande ${grams(s.reserved_g)}.</p>`;
   }
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
-  if ($('#printer-state')) $('#printer-state').innerHTML = p.status === 'unconfigured' ? '' : `${state}${p.model ? `<p class="small soft">Modèle : ${esc(p.model)}.${p.rack ? ' L\'application suit le poids de ses impressions, mais pas les bobines rangées dans l\'imprimante : vous les choisissez dans l\'historique.' : ''}</p>` : ''}${p.detail && !S.actions.includes(p.detail) ? `<p class="small soft">${esc(p.detail)}</p>` : ''}`;
+  if ($('#need')) $('#need').textContent = p.need;
+  if ($('#printer-state')) $('#printer-state').innerHTML = p.status === 'unconfigured' ? '' : `${state}${p.model ? `<p class="small soft">Modèle : ${esc(p.model)}. Les réglages ci-dessous lui sont adaptés.</p>` : ''}${p.detail && !S.actions.includes(p.detail) ? `<p class="small soft">${esc(p.detail)}</p>` : ''}`;
   if ($('#actions')) $('#actions').innerHTML = S.actions.map(a => `<p class="notice"><b class="bang">!</b><span>${esc(a)}</span></p>`).join('');
 }
 
@@ -233,10 +243,10 @@ async function renderSettings() {
       <div class="actions"><button class="main">Enregistrer</button><button type="button" data-act="test-files">Tester l'accès aux fichiers</button></div>
       <p id="test" class="wide" role="status"></p>
     </form>
-    <p class="soft small">L'adresse IP et le code d'accès sont dans les réglages réseau de l'écran de l'imprimante. Pour connaître le poids des impressions, il faut une carte SD, ou une clé USB selon le modèle, et l'option « Store sent files on external storage » activée. L'application ne lance et n'arrête aucune impression.</p>
-    <h3 style="margin:22px 0 10px">Carte SD</h3>
-    <p><button data-act="sd" ${s.host && s.has_code ? '' : 'disabled'}>Voir et libérer la carte SD</button></p>
-    <label class="check"><input type="checkbox" id="sd-auto" ${s.sd_auto === '1' ? 'checked' : ''} ${s.host && s.has_code ? '' : 'disabled'}><span>Supprimer le fichier de la carte après chaque impression réussie<small>Seulement une fois son poids enregistré, dans les minutes qui suivent. Les fichiers présents au moment où vous cochez sont conservés. Un modèle copié ensuite à la main puis imprimé sera supprimé aussi. Pour relancer une impression supprimée, il faut la renvoyer depuis Bambu Studio.</small></span></label></div>
+    <p class="soft small">L'adresse IP et le code d'accès sont dans les réglages réseau de l'écran de l'imprimante. <span id="need"></span> L'application ne lance et n'arrête aucune impression.</p>
+    <h3 style="margin:22px 0 10px">${cap(S.printer.support)} de l'imprimante</h3>
+    <p><button data-act="sd" ${s.host && s.has_code ? '' : 'disabled'}>Voir et libérer la ${esc(S.printer.support)}</button></p>
+    <label class="check"><input type="checkbox" id="sd-auto" ${s.sd_auto === '1' ? 'checked' : ''} ${s.host && s.has_code ? '' : 'disabled'}><span>Supprimer le fichier de l'imprimante après chaque impression réussie<small>Seulement une fois son poids enregistré, dans les minutes qui suivent. Les fichiers présents au moment où vous cochez sont conservés. Un modèle copié ensuite à la main puis imprimé sera supprimé aussi. Pour relancer une impression supprimée, il faut la renvoyer depuis Bambu Studio.</small></span></label></div>
     <div><h2>Fichiers 3MF</h2><p>Le NAS garde le fichier découpé de chaque impression et l'original des fichiers que vous importez. Vous les enregistrez depuis l'historique.</p>
     <p id="files-dir"></p>
     <label>Place maximale sur le NAS<select id="files-gb">${s.files_choices.map(g => `<option value="${g}" ${g === +s.files_gb ? 'selected' : ''}>${g ? `${g} Go` : 'Ne rien garder'}</option>`).join('')}</select></label>
@@ -635,13 +645,13 @@ async function projectDialog(p) {
 }
 
 async function sdDialog() {
-  open('<h2>Carte SD de l\'imprimante</h2><p>Lecture de la carte…</p>');
+  open(`<h2>${cap(S.printer.support)} de l'imprimante</h2><p>Lecture des fichiers…</p>`);
   let card;
   try { card = await api('GET', '/api/sd'); } catch (e) { $('#dialog').close(); throw e; }
   const why = { saved: 'Poids enregistré', waiting: 'Imprimé, poids pas encore enregistré', unknown: 'Jamais imprimé avec l\'application, peut-être un modèle à vous' };
   const files = card.files;
-  if (!files.length) return open('<h2>Carte SD de l\'imprimante</h2><p>Aucun fichier d\'impression sur la carte.</p><div class="actions"><button type="button" data-act="close">Fermer</button></div>');
-  open(`<h2>Carte SD de l'imprimante</h2><p class="soft">${files.length} fichier${files.length > 1 ? 's' : ''} d'impression, ${megas(files.reduce((t, f) => t + f.size, 0))}. Les vidéos et les autres dossiers ne sont pas concernés.</p>
+  if (!files.length) return open(`<h2>${cap(S.printer.support)} de l'imprimante</h2><p>Aucun fichier d'impression.</p><div class="actions"><button type="button" data-act="close">Fermer</button></div>`);
+  open(`<h2>${cap(S.printer.support)} de l'imprimante</h2><p class="soft">${files.length} fichier${files.length > 1 ? 's' : ''} d'impression, ${megas(files.reduce((t, f) => t + f.size, 0))}. Les vidéos et les autres dossiers ne sont pas concernés.</p>
     ${card.busy ? '<p class="notice">Une impression est en cours, ou l\'imprimante n\'a pas encore donné son état. La suppression est bloquée pour le moment.</p>' : ''}
     <form>${card.busy ? '' : `<div class="wide row"><button type="button" class="link small" data-pick-files="all">Tout sélectionner</button>${files.some(f => f.state !== 'saved') && files.some(f => f.state === 'saved') ? '<button type="button" class="link small" data-pick-files="saved">Seulement ceux dont le poids est enregistré</button>' : ''}<button type="button" class="link small" data-pick-files="none">Tout désélectionner</button></div>`}
     <div class="wide choices">${files.map((f, i) => `<label class="check file"><input type="checkbox" data-file="${i}" ${card.busy ? 'disabled' : ''}><span>${esc(f.name)}<small class="${f.state === 'saved' ? '' : 'warn'}">${why[f.state]}, ${megas(f.size)}</small></span></label>`).join('')}</div>
@@ -1058,7 +1068,7 @@ document.addEventListener('submit', guard(async e => {
     const before = e.target.elements.serial.defaultValue.trim().toUpperCase();
     const save = async () => { await api('PUT', '/api/settings', f); if ($('#dialog').open) $('#dialog').close(); toast('Réglages enregistrés'); await renderSettings(); await refresh(); };
     if (!before || before === f.serial.trim().toUpperCase()) return save();
-    confirmBox('Remplacer l\'imprimante ?', 'Vos bobines, l\'historique et les fichiers 3MF sont conservés. Les emplacements repartent de zéro : vous indiquerez quelle bobine est où. La suppression automatique sur la carte SD est désactivée.', 'Remplacer', save);
+    confirmBox('Remplacer l\'imprimante ?', 'Vos bobines, l\'historique et les fichiers 3MF sont conservés. Les emplacements repartent de zéro : vous indiquerez quelle bobine est où. La suppression automatique des fichiers de l\'imprimante est désactivée.', 'Remplacer', save);
   } else if (onSubmit) await onSubmit(f, e.submitter);
 }));
 document.addEventListener('input', e => { if (e.target.id === 'filter') { filter = e.target.value; renderSpools(); } });

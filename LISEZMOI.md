@@ -24,7 +24,7 @@ Pour publier une version : `sh synology/publier.sh 1.4.1-0007 "Ce qui change"`, 
 
 - Pour le `.spk`, un NAS sous DSM 7. Pour l'autre méthode, DSM 7.2 ou plus récent avec le paquet **Container Manager** (il n'est pas proposé sur tous les modèles : cherchez-le dans le Centre de paquets).
 - L'imprimante et le NAS sur le même réseau. Si son adresse IP change, l'application la retrouve par son numéro de série.
-- Une carte SD dans l'imprimante et l'option « Store sent files on external storage » activée. Sans cela, les impressions sont suivies mais leur poids est à saisir à la main.
+- Une carte SD dans l'imprimante (A1, A2L, P1, X1) ou une clé USB (P2S, P3C, X2D, H2, H3C). Sur les modèles à clé USB et les X1, activez aussi l'option « Store sent files on external storage » de Bambu Studio ; les autres rangent leurs fichiers d'eux-mêmes. Sans cela, les impressions sont suivies mais leur poids est à saisir à la main.
 
 ## Installation avec Container Manager
 
@@ -39,7 +39,9 @@ Si le port 8484 est déjà pris, changez le nombre de gauche dans `docker-compos
 
 ## Modèles pris en charge
 
-L'application est écrite pour l'A1 avec AMS lite. Elle reconnaît le modèle et suit aussi, d'après les messages documentés par d'autres projets, l'A1 mini, les séries P1, X1, P2S, H2 et X2D, l'A2L, les AMS HT et les imprimantes à deux buses. Rien de cela n'a été essayé sur de vraies machines. Pour les modèles qui rangent les filaments à l'intérieur (H3C, P3C), le poids est suivi mais la bobine est à choisir dans l'historique.
+Tous les modèles à filament actuels : A1, A1 mini, A2L, P1P, P1S, P2S, P3C, X1, X1 Carbon, X1E, X2D, H2S, H2D, H2D Pro, H2C et H3C, avec AMS, AMS lite, AMS 2 Pro et AMS HT, ainsi que les AMS intégrés à la H3C et à la P3C. L'application reconnaît le modèle et adapte ses réglages, le nom des emplacements et ses conseils.
+
+Tout a été vérifié avec des messages simulés, repris des fichiers de Bambu Studio et de projets libres, pas sur de vraies machines. Un point connu : une H2D peut garder les fichiers dans sa mémoire interne, que l'application ne peut pas lire. Le poids est alors à saisir à la main, sauf si l'impression est enregistrée sur la clé USB.
 
 Pour changer d'imprimante, cherchez ou saisissez la nouvelle dans les **Réglages** : elle remplace l'ancienne. Bobines, historique et fichiers sont conservés, les emplacements repartent de zéro. L'application suit une imprimante à la fois.
 

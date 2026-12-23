@@ -1,7 +1,7 @@
 {
-  "version": "1.16.0-0026",
-  "file": "SuiviFilament-1.16.0-0026.spk",
-  "md5": "55ea24e61bc5221d44e25f52d37c6730",
+  "version": "1.17.0-0027",
+  "file": "SuiviFilament-1.17.0-0027.spk",
+  "md5": "e855729768eb480b933734b95912db56",
   "size": 962560,
-  "changelog": "Réglages : l'application cherche l'imprimante sur le réseau, reconnaît son modèle et la retrouve si son adresse change. Vous pouvez changer d'imprimante sans perdre vos bobines ni l'historique."
+  "changelog": "Tous les modèles Bambu Lab : les réglages, les emplacements et les conseils s'adaptent à votre imprimante, avec les AMS HT, les deux buses et les AMS intégrés. Vos bobines restent en place quand l'imprimante s'éteint."
 }

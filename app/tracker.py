@@ -33,9 +33,12 @@ def to_int(value, default=None):
 
 
 # Numéros d'emplacement, comme dans « ams_mapping » : 0 à 15 pour quatre AMS de quatre bobines, 16 à 23 pour les AMS HT
-# (unités 128 à 135, une bobine chacune), 24 à 27 pour l'AMS lite d'une A2L (unité 16), 254 pour la bobine externe et
-# 255 pour la seconde des imprimantes à deux buses. Ces numéros sont aussi les bits de « tray_exist_bits ».
-AMS_SLOTS = 28
+# (unités 128 à 135, une bobine chacune), 24 à 27 pour l'AMS lite d'une A2L (unité 16), 28 à 36 pour l'AMS 3H intégré
+# à la H3C (unité 32), 37 à 43 pour l'AMS 3P intégré à la P3C (unité 33). Ces numéros sont aussi les bits de
+# « tray_exist_bits ». Bobines externes : 254, plus 255 avec deux buses, et 247 à 255, une par buse, sur H3C et P3C.
+AMS_SLOTS = 44
+EXTERNALS = range(247, 256)
+SHUTDOWN = 20       # secondes
 
 
 def unit_slot(unit, tray) -> int | None:
@@ -48,11 +51,15 @@ def unit_slot(unit, tray) -> int | None:
         return 16 + unit - 128
     if unit == 16 and tray < 4:
         return 24 + tray
+    if unit == 32 and tray < 9:
+        return 28 + tray
+    if unit == 33 and tray < 7:
+        return 37 + tray
     return None
 
 
 def external(unit, dual=False) -> int:
-    """Une imprimante à une buse n'a qu'une bobine externe, numérotée 254 ou 255 selon les messages."""
+    """« dual » : plusieurs bobines externes. Une imprimante à une buse n'a qu'une bobine externe, numérotée 254 ou 255 selon les messages."""
     return unit if dual else EXTERNAL
 
 
@@ -61,7 +68,7 @@ def flat_slot(value, detail=None, dual=False) -> int | None:
     qu'un filament vient de la bobine externe sur les modèles récents."""
     if isinstance(detail, dict):
         unit, tray = to_int(detail.get("ams_id")), to_int(detail.get("slot_id"))
-        if unit in (254, 255):
+        if unit in EXTERNALS:
             return None if tray == 255 else external(unit, dual)
         slot = unit_slot(unit, tray)
         if slot is not None:
@@ -69,7 +76,7 @@ def flat_slot(value, detail=None, dual=False) -> int | None:
     value = to_int(value)
     if value is None or value < 0:
         return None
-    if value in (254, 255):
+    if value in EXTERNALS:
         return external(value, dual)
     if value >= 512:                        # AMS HT, impression lancée depuis l'écran : unité x 4
         return unit_slot(value // 4, value % 4)
@@ -84,7 +91,7 @@ def packed_slot(value, dual=False) -> int | None:
     if value is None or value == 0xFFFF or value < 0:
         return None
     unit, tray = value >> 8, value & 0xFF
-    return external(unit, dual) if unit in (254, 255) else unit_slot(unit, tray)
+    return external(unit, dual) if unit in EXTERNALS else unit_slot(unit, tray)
 
 
 class Tracker:
@@ -104,6 +111,7 @@ class Tracker:
             self.has_ams = False
             self.dual = False           # deux buses, donc deux bobines externes
             self.outside = False
+            self.emptied: tuple | None = None
             self.start_cmd: dict | None = None
             self.need_sync = True
 
@@ -121,6 +129,7 @@ class Tracker:
         """Une impression a pu finir et une autre commencer pendant la coupure."""
         with self.lock:
             self.need_sync = True
+            self.emptied = None
 
     # ---------------------------------------------------------------- messages
 
@@ -176,7 +185,7 @@ class Tracker:
 
     def _merge_trays(self, msg):
         touched = set()
-        ams = msg.get("ams")
+        ams = self._really_empty(msg.get("ams"))
         if isinstance(ams, dict):
             for key, value in ams.items():
                 if key != "ams":
@@ -208,7 +217,7 @@ class Tracker:
                             self.trays[slot]["_exists"] = bool(mask >> slot & 1)
                             touched.add(slot)
         extruders = ((msg.get("device") or {}).get("extruder") or {}).get("info") if isinstance(msg.get("device"), dict) else None
-        outside = [v for v in msg.get("vir_slot") or [] if isinstance(v, dict) and to_int(v.get("id")) in (254, 255)]
+        outside = [v for v in msg.get("vir_slot") or [] if isinstance(v, dict) and to_int(v.get("id")) in EXTERNALS]
         self.dual = self.dual or len(extruders or []) > 1 or len(outside) > 1
         if outside:                 # modèles récents ; ils envoient aussi « vt_tray », moins précis
             self.outside = True
@@ -219,6 +228,20 @@ class Tracker:
             self.trays.setdefault(slot, {}).update(tray)
         for slot in touched:
             self._sync_slot(slot)
+
+    def _really_empty(self, ams):
+        """En s'éteignant, l'imprimante annonce parfois tous ses emplacements vides. Les bobines y sont encore : on
+        n'y croit que si elle continue à envoyer des messages ensuite."""
+        if isinstance(ams, dict) and ams.get("tray_exist_bits") is not None:
+            if str(ams["tray_exist_bits"]).strip("0") == "" and not ams.get("power_on_flag") and any(
+                    s < AMS_SLOTS for s in self.db.slots()):
+                self.emptied = self.emptied or (time.monotonic(), ams)
+                ams = None
+            else:
+                self.emptied = None
+        if self.emptied and time.monotonic() - self.emptied[0] > SHUTDOWN:
+            ams, self.emptied = self.emptied[1], None
+        return ams
 
     def _sync_slot(self, slot):
         assigned = self.db.slots().get(slot)
@@ -407,8 +430,12 @@ class Tracker:
 
     def view(self) -> dict:
         with self.lock:
-            slots = sorted(s for s in self.trays if s < AMS_SLOTS) + ([254, 255] if self.dual else [EXTERNAL])
+            slots = sorted(s for s in self.trays if s < AMS_SLOTS)
             assigned = self.db.slots()
+            if any(s >= 28 for s in slots):         # une entrée externe par buse : seulement celles qui servent
+                slots += [s for s in EXTERNALS if self.tray_present(s)]
+            else:
+                slots += [254, 255] if self.dual else [EXTERNAL]
             slots += [s for s in assigned if s not in slots]
             return {
                 "gcode_state": self.state.get("gcode_state"),

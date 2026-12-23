@@ -11,7 +11,7 @@ import sqlite3
 
 from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory
 
-from . import backup, discovery, folders
+from . import backup, discovery, folders, models
 from .archive import CHOICES
 from .barcodes import Barcodes
 from .catalog import Catalog
@@ -20,7 +20,7 @@ from .dsm import Sessions
 from .handoff import PORT, Handoff, lan_address
 from .printer import explain
 from .shop import FRESH, Shop, image_type
-from .tracker import AMS_SLOTS
+from .tracker import AMS_SLOTS, EXTERNALS
 from .update import Updates
 
 PRINT_FIELDS = "id, name, started_at, ended_at, status, progress, has_data, note, has_cover, file_key != '' AS has_file, file_size, file_model, project_id, project_set"
@@ -154,7 +154,7 @@ def create_app(db, tracker, printer) -> Flask:
               OR EXISTS (SELECT 1 FROM usages u WHERE u.print_id = p.id AND u.spool_id IS NULL AND u.used_g > 0))""")["n"]
         active = with_usages(db.all(f"SELECT {PRINT_FIELDS} FROM prints WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1"))
         return jsonify(
-            printer={"model": printer.model(), "rack": printer.model() in discovery.RACK, "status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, **tracker.view()},
+            printer={"model": printer.model(), **models.profile(printer.model()), "status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, **tracker.view()},
             spools=[{**s, "color_code": catalog.code(s)} for s in db.spools()], active=active[0] if active else None, month=month, todo=todo,
             low_g=float(s["low_g"]), actions=actions, keep_files=s["files_gb"] != "0", scanner=s["scanner"] == "1")
 
@@ -209,7 +209,7 @@ def create_app(db, tracker, printer) -> Flask:
         return jsonify(db.spool(spool_id))
 
     def slot_no(value) -> int:
-        if value not in range(AMS_SLOTS) and value not in (254, 255):
+        if value not in range(AMS_SLOTS) and value not in EXTERNALS:
             bad("Emplacement invalide.")
         return value
 

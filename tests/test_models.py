@@ -2,12 +2,13 @@
 import socket
 import struct
 import threading
+import time
 
 import pytest
 
-from app import discovery
+from app import discovery, models
 from app.printer import Printer
-from app.tracker import flat_slot, packed_slot
+from app.tracker import flat_slot, packed_slot, unit_slot
 from app.web import create_app
 from tests.test_tracker import FakePrinter, data, env, full, start, tray  # noqa: F401
 
@@ -17,10 +18,10 @@ NOTIFY = ("NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1990\r\nServer: UPnP/1.0\r
 
 
 def test_slot_numbers():
-    assert [flat_slot(v) for v in (0, 15, 16, 26, 28, 128, 129, 516, 254, 255, -1)] == [0, 15, 16, 26, None, 16, 17, 17, 254, 254, None]
+    assert [flat_slot(v) for v in (0, 15, 16, 26, 44, 128, 129, 516, 254, 255, -1)] == [0, 15, 16, 26, None, 16, 17, 17, 254, 254, None]
     assert flat_slot(-1, {"ams_id": 255, "slot_id": 0}) == 254 and flat_slot(-1, {"ams_id": 255, "slot_id": 255}) is None
     assert flat_slot(-1, {"ams_id": 255, "slot_id": 0}, dual=True) == 255 and flat_slot(2, {"ams_id": 16, "slot_id": 2}) == 26
-    assert [packed_slot(v) for v in (0x0102, 0x8100, 0x1002, 0xFFFF, 0xFF00, 0x2103)] == [6, 17, 26, None, 254, None]
+    assert [packed_slot(v) for v in (0x0102, 0x8100, 0x1002, 0xFFFF, 0xFF00, 0x2103)] == [6, 17, 26, None, 254, 40]
     assert packed_slot(0xFE00, True) == 254 and packed_slot(0xFF00, True) == 255
 
 
@@ -125,3 +126,62 @@ def test_new_address_needs_a_valid_certificate(env, monkeypatch, proved, expecte
     monkeypatch.setattr(discovery, "certificate", lambda ip, verify: proved if verify else "03919A000000001")
     p.follow()
     assert db.settings()["host"] == expected
+
+
+def test_slots_never_collide():
+    units = [(u, t) for u in range(4) for t in range(4)] + [(u, 0) for u in range(128, 136)] + [(16, t) for t in range(4)] \
+        + [(32, t) for t in range(9)] + [(33, t) for t in range(7)]
+    assert sorted(unit_slot(*u) for u in units) == list(range(44))
+
+
+@pytest.mark.parametrize("unit,count,first", [(32, 9, 28), (33, 7, 37)])
+def test_built_in_ams(env, unit, count, first):  # noqa: F811
+    """H3C et P3C : un AMS intégré, une entrée externe par buse, et un AMS ordinaire branché en plus."""
+    db, t, (blue, red, white), _ = env
+    bits = f"{(1 << first) | (1 << first + 2) | 1:x}"
+    msg = full(bits=bits, vir_slot=[{"id": str(i), "tray_type": "PETG" if i == 253 else ""} for i in range(256 - count, 256)])
+    msg["ams"]["ams"].append({"id": str(unit), "tray": [tray(i) for i in range(count)]})
+    t.handle(msg)
+    assert [s["slot"] for s in t.view()["slots"]] == [0, 1, 2, 3, *range(first, first + count), 253]
+    assert [s for s in range(first, first + count) if t.tray_present(s)] == [first, first + 2]
+    for slot, spool in ((first + 2, blue), (253, red), (0, white)):
+        db.assign_slot(slot, spool)
+    t.handle(start("Trio", [first + 2, -1, 0], ams_mapping2=[
+        {"ams_id": unit, "slot_id": 2}, {"ams_id": 253, "slot_id": 0}, {"ams_id": 0, "slot_id": 0}]))
+    t.handle({"gcode_state": "RUNNING", "subtask_name": "Trio", "subtask_id": "5"})
+    t.set_file_data(1, data((1, "0A2989", 12), (2, "C12E1F", 7), (3, "FFFFFF", 3)))
+    assert [u["spool_id"] for u in db.all("SELECT spool_id FROM usages ORDER BY filament_no")] == [blue, red, white]
+
+
+def test_printer_switched_off_keeps_spools(env, monkeypatch):  # noqa: F811
+    db, t, (blue, *_), _ = env
+    t.handle(full())
+    db.assign_slot(0, blue)
+    off = {"ams": {"ams": [{"id": "0", "tray": [{"id": str(i)} for i in range(4)]}], "tray_exist_bits": "0", "power_on_flag": False}}
+    t.handle(off)
+    t.disconnected()
+    t.handle(full())
+    assert db.slots() == {0: blue}
+    t.handle(off)                                               # vraiment vidé : l'imprimante continue à parler
+    assert db.slots() == {0: blue}
+    clock = time.monotonic()
+    monkeypatch.setattr("app.tracker.time.monotonic", lambda: clock + 60)
+    t.handle({"nozzle_temper": 25})
+    assert db.slots() == {}
+
+
+def test_every_model_has_its_settings(env):  # noqa: F811
+    db, t, *_ = env
+    printer = FakePrinter()
+    c = create_app(db, t, printer).test_client()
+    seen = {}
+    for prefix, name in models.PREFIXES.items():
+        assert discovery.model([{"product_name": f"Bambu Lab {name}"}]) == name
+        printer.model = lambda name=name: name
+        seen[name] = c.get("/api/state").json["printer"]
+    assert len(seen) == 16
+    assert seen["A1"]["support"] == "carte SD" and "sans réglage" in seen["A1"]["need"] and "option" not in models.check("A1")
+    assert seen["H2D"]["support"] == "clé USB" and "Store sent files" in seen["H2D"]["need"]
+    assert seen["X2D"]["nozzles"]["254"] == "principale" and seen["H2C"]["nozzles"]["255"] == "droite"
+    printer.model = lambda: "Z9"                                # modèle à venir : textes généraux
+    assert c.get("/api/state").json["printer"]["support"] == "mémoire externe"
