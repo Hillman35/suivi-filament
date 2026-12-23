@@ -160,7 +160,7 @@ function renderSpools() {
   }).join('');
   if (!$('#cards')) {
     setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, un code, une marque" aria-label="Chercher une bobine" value="${esc(filter)}">
-      <button data-act="check-file">Vérifier un fichier 3MF</button><button class="main" data-act="new-spool">Ajouter une bobine</button></div><p id="summary" class="soft num"></p><div id="cards"></div>
+      <button data-act="check-file">Vérifier un fichier 3MF</button><button data-act="scan">Scanner</button><button class="main" data-act="new-spool">Ajouter une bobine</button></div><p id="summary" class="soft num"></p><div id="cards"></div>
       <p id="arch" style="margin-top:16px"></p>`);
   }
   $('#summary').textContent = live.length
@@ -205,10 +205,24 @@ async function renderSettings() {
       <p id="test" class="wide" role="status"></p>
     </form>
     <p class="soft small">L'adresse IP et le code d'accès sont dans les réglages réseau de l'écran de l'A1. Pour connaître le poids des impressions, il faut une carte SD et l'option « Store sent files on external storage » activée. L'application lit seulement l'imprimante, elle ne la commande pas.</p></div>
+    <div><h2>Lecteur de code-barres</h2>
+    <label class="check"><input type="checkbox" id="scanner" ${s.scanner === '1' ? 'checked' : ''}><span>J'utilise un lecteur de code-barres<small>Sur la page Bobines, scannez une étiquette sans rien ouvrir : la fiche s'affiche remplie.</small></span></label>
+    <label style="margin-top:14px">Essayer le lecteur<input id="scan-test" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cliquez ici, puis scannez une étiquette"></label>
+    <p id="scan-result" class="small" role="status" style="margin-top:8px"></p>
+    <p class="soft small">Il faut un modèle USB ou Bluetooth qui écrit comme un clavier et lit les formats EAN-13 et Code 128. S'il n'envoie pas la touche Entrée après chaque code, activez-la avec son manuel. Avec un téléphone, il n'y a rien à régler : le bouton Scanner ouvre l'appareil photo.</p></div>
     <div><h2>Mises à jour</h2><div id="update"><p class="soft">Vérification…</p></div></div>
     <div><h2>Vos données</h2><div class="row" style="margin-bottom:14px"><a class="button" href="${esc(link('/api/backup'))}">Sauvegarder</a><button data-act="restore">Restaurer une sauvegarde</button></div>
     <p class="soft small">La sauvegarde contient les bobines, l'historique et les réglages, sauf le code d'accès et les images.</p><div class="row"><a href="${esc(link('/api/export/bobines.csv'))}">Bobines (CSV)</a><a href="${esc(link('/api/export/impressions.csv'))}">Impressions (CSV)</a><a href="${esc(link('/api/diagnostic'))}">Diagnostic</a></div>
     <p class="soft small" style="margin-top:10px">Le diagnostic contient le dernier état reçu de l'imprimante, sans numéro de série, noms de fichiers ni adresses.</p></div></div>`);
+  $('#scanner').onchange = guard(async e => { await api('PUT', '/api/settings', { scanner: e.target.checked }); S.scanner = e.target.checked; toast(S.scanner ? 'Lecteur activé' : 'Lecteur désactivé'); });
+  $('#scan-test').onkeydown = guard(async e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const typed = e.target.value; e.target.value = '';
+    if (!typed.trim()) return;
+    const r = await api('POST', '/api/barcode', { barcode: typed });
+    $('#scan-result').textContent = `Le lecteur fonctionne. Code lu : ${r.barcode}, ${r.source ? spoolName(r.fields) : 'pas encore associé à une bobine'}.`;
+  });
   renderPrinter();
   await showUpdate();
 }
@@ -344,8 +358,11 @@ function catalogPicker(start) {
 
 function spoolForm(s, preset = {}) {
   const v = s || { brand: 'Bambu Lab', material: 'PLA', color_hex: '1F8A70', initial_g: 1000, core_g: 250, ...preset };
-  open(`<h2>${s ? 'Modifier la bobine' : 'Ajouter une bobine'}</h2><form>
-    <details class="wide" id="catalog-box" ${s || preset.tag ? '' : 'open'}><summary>Choisir dans le catalogue Bambu Lab</summary><div id="catalog"><p class="small soft">Chargement…</p></div></details>
+  const scan = preset.scan, known = scan && scan.source;
+  const buttons = `<div class="actions"><button class="main">Enregistrer</button>${scan ? '<button value="next">Enregistrer et scanner la suivante</button>' : ''}${cancel}</div>`;
+  open(`<h2>${s ? 'Modifier la bobine' : 'Ajouter une bobine'}</h2>${scan ? scanNote(scan) : ''}<form>
+    ${known ? `${buttons}<p class="wide small soft">Si besoin, corrigez les détails ci-dessous avant d'enregistrer.</p>` : ''}
+    <details class="wide" id="catalog-box" ${s || preset.tag || known ? '' : 'open'}><summary>Choisir dans le catalogue Bambu Lab</summary><div id="catalog"><p class="small soft">Chargement…</p></div></details>
     <label>Matière<input name="material" list="mats" required value="${esc(v.material)}"><datalist id="mats">${MATERIALS.map(m => `<option value="${m}">`).join('')}</datalist></label>
     <label>Variante<input name="variant" placeholder="Basic, Matte, Silk" value="${esc(v.variant)}"></label>
     <label>Nom de la couleur<input name="color_name" value="${esc(v.color_name)}"></label>
@@ -356,12 +373,15 @@ function spoolForm(s, preset = {}) {
     ${s ? '' : `<label>Filament restant (g)<input name="remaining_g" inputmode="decimal" placeholder="Bobine neuve"></label>`}
     <label>Bobine vide (g)<input name="core_g" inputmode="decimal" required value="${v.core_g}"><small>Sert à calculer le restant par pesée.</small></label>
     <label>Prix (€)<input name="price" inputmode="decimal" value="${esc(v.price)}"></label>
-    <div class="actions"><button class="main">Enregistrer</button>${cancel}</div></form>`,
-  async f => {
+    ${known ? '' : buttons}</form>`,
+  async (f, button) => {
     if (s) await api('PATCH', `/api/spools/${s.id}`, f);
-    else await api('POST', '/api/spools', { ...f, tag: preset.tag, slot: preset.slot });
+    else await api('POST', '/api/spools', { ...f, tag: preset.tag, slot: preset.slot, barcode: scan && scan.barcode });
     await changed('Bobine enregistrée');
+    if (button && button.value === 'next') scanDialog();
   });
+  // Un second scan ne doit pas écrire dans la fiche.
+  if (known) $('#dialog button.main').focus({ preventScroll: true });
   loadCatalog().then(() => $('#catalog') && catalogPicker([v.material, v.variant].filter(Boolean).join(' ')))
     .catch(e => { if ($('#catalog')) $('#catalog').textContent = `Catalogue indisponible : ${e.message}`; });
 }
@@ -431,6 +451,52 @@ function usageForm(title, usage, extra, submit) {
 function confirmBox(title, text, action, run) {
   open(`<h2>${esc(title)}</h2><form><p class="wide">${esc(text)}</p><div class="actions"><button class="main">${esc(action)}</button>${cancel}</div></form>`, run);
 }
+
+/* ------------------------------------------------------------ codes-barres */
+const scanNote = r => {
+  const same = r.source ? S.spools.filter(s => !s.archived && ['brand', 'material', 'variant', 'color_name'].every(k => s[k] === r.fields[k])).length : 0;
+  return r.source ? `<p><strong class="ok">Étiquette reconnue : ${esc(spoolName(r.fields))}.</strong> <span class="small soft">Code ${esc(r.barcode)}. ${same ? `Vous en avez déjà ${same} en stock.` : 'Vous n\'en avez pas encore.'}</span></p>`
+    : `<p><strong class="warn">Code ${esc(r.barcode)} inconnu.</strong> Choisissez la bobine cette fois-ci : l'application la reconnaîtra aux prochains scans.</p>`;
+};
+async function useBarcode(value) {
+  const r = await api('POST', '/api/barcode', { barcode: value });
+  spoolForm(null, { ...r.fields, scan: r });
+}
+function scanDialog() {
+  open(`<h2>Scanner une étiquette</h2><p class="soft">Photographiez le code-barres de près et bien net. La photo reste sur votre appareil.</p>
+    <p><button type="button" class="main" id="scan-photo">${Scan.phone ? 'Prendre une photo' : 'Choisir une photo'}</button></p>
+    <p id="scan-state" role="status"></p>
+    <form><label class="wide">Ou scannez ici, ou tapez les chiffres<input name="barcode" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="Code-barres, ou code couleur à 5 chiffres"></label>
+    <div class="actions"><button>Chercher</button><button type="button" class="push" data-act="close">Fermer</button></div></form>`,
+  f => useBarcode(f.barcode));
+  $('#scan-photo').onclick = scanPhoto;
+  $(Scan.phone ? '#scan-photo' : '#dialog [name=barcode]').focus();
+}
+function scanPhoto() {
+  // Aucune attente avant click() : l'iPhone n'ouvre l'appareil photo que dans la foulée d'un appui.
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
+  if (Scan.phone) input.setAttribute('capture', 'environment');
+  input.onchange = guard(async () => {
+    const file = input.files[0], state = $('#scan-state');
+    if (!file || !state) return;
+    state.className = ''; state.textContent = 'Lecture de la photo…'; $('#scan-photo').disabled = true;
+    try {
+      const code = await Scan.read(file);
+      if (!state.isConnected) return;       // fenêtre fermée ou remplacée pendant la lecture
+      if (code) return await useBarcode(code);
+      state.className = 'warn'; state.textContent = 'Aucun code-barres lisible sur cette photo. Rapprochez-vous, évitez les reflets, ou tapez les chiffres ci-dessous.';
+    } catch (e) { state.className = 'warn'; state.textContent = e.message; }
+    finally { if ($('#scan-photo')) $('#scan-photo').disabled = false; }
+  });
+  input.click();
+}
+/* Un lecteur « tape » le code très vite puis la touche Entrée. On ne l'écoute que s'il est déclaré dans les réglages. */
+Scan.listen(code => {
+  if (!S || !S.scanner || tab === 'settings') return false;
+  if ($('#dialog').open) toast('Terminez d\'abord avec cette fenêtre, puis scannez à nouveau.');
+  else guard(useBarcode)(code);
+  return true;
+});
 
 /* ------------------------------------------------------------ catalogue Bambu et stock */
 const browse = { range: 'PLA Basic', words: '', stock: '' };
@@ -637,6 +703,7 @@ const ACTIONS = {
   restore: () => restoreBackup(),
   'offer-update': b => offerUpdate(b),
   'check-update': () => showUpdate(true),
+  scan: () => { scanDialog(); if (Scan.phone) scanPhoto(); },
   'check-file': () => pickFile(),
   close: () => $('#dialog').close(),
   back: () => show('spools'),
@@ -683,7 +750,7 @@ document.addEventListener('submit', guard(async e => {
     f.verify_tls = 'verify_tls' in f;
     await api('PUT', '/api/settings', f);
     toast('Réglages enregistrés'); await renderSettings(); await refresh();
-  } else if (onSubmit) await onSubmit(f);
+  } else if (onSubmit) await onSubmit(f, e.submitter);
 }));
 document.addEventListener('input', e => { if (e.target.id === 'filter') { filter = e.target.value; renderSpools(); } });
 

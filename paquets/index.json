@@ -1,7 +1,7 @@
 {
-  "version": "1.9.2-0014",
-  "file": "SuiviFilament-1.9.2-0014.spk",
-  "md5": "309180f8ba607451795eb146e7ff0625",
-  "size": 819200,
-  "changelog": "Les couleurs sont montrées avec les photos de la boutique Bambu Lab, dans le catalogue et pour vos bobines."
+  "version": "1.10.0-0015",
+  "file": "SuiviFilament-1.10.0-0015.spk",
+  "md5": "20e9567a24ce82c080636a0b02a801fe",
+  "size": 921600,
+  "changelog": "Bouton Scanner : ajoutez une bobine avec une photo de son code-barres. Lecteur de code-barres USB ou Bluetooth dans les réglages. L'application retient les codes qu'elle ne connaît pas."
 }

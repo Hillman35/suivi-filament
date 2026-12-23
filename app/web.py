@@ -11,6 +11,7 @@ import sqlite3
 from flask import Flask, Response, abort, jsonify, request, send_from_directory
 
 from . import backup
+from .barcodes import Barcodes
 from .catalog import Catalog
 from .db import now
 from .dsm import Sessions
@@ -82,7 +83,7 @@ def create_app(db, tracker, printer) -> Flask:
     @app.after_request
     def headers(response):
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' blob:; connect-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'"
         response.headers.setdefault("Cache-Control", "no-cache")
         return response
 
@@ -148,7 +149,7 @@ def create_app(db, tracker, printer) -> Flask:
         return jsonify(
             printer={"status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, **tracker.view()},
             spools=[{**s, "color_code": catalog.code(s)} for s in db.spools()], active=active[0] if active else None, month=month, todo=todo,
-            low_g=float(s["low_g"]), actions=actions)
+            low_g=float(s["low_g"]), actions=actions, scanner=s["scanner"] == "1")
 
     # ---------------------------------------------------------------- bobines
 
@@ -168,6 +169,8 @@ def create_app(db, tracker, printer) -> Flask:
                        (spool_id, remaining - f["initial_g"], now()))
             if data.get("slot") is not None:
                 db.assign_slot(slot_no(data["slot"]), spool_id)
+            if data.get("barcode"):
+                barcodes.learn(data["barcode"], db.spool(spool_id))
         return jsonify(db.spool(spool_id)), 201
 
     @app.patch("/api/spools/<int:spool_id>")
@@ -267,6 +270,13 @@ def create_app(db, tracker, printer) -> Flask:
 
     catalog = Catalog(os.path.dirname(tracker.covers))
 
+    barcodes = Barcodes(db, catalog)
+
+    @app.post("/api/barcode")
+    def barcode_find():
+        found = barcodes.find(body().get("barcode"))
+        return jsonify(found) if found["barcode"] else bad("Ce code-barres est illisible. Réessayez.")
+
     @app.get("/api/catalog")
     def catalog_get():
         return jsonify(catalog.get())
@@ -347,6 +357,8 @@ def create_app(db, tracker, printer) -> Flask:
             new["access_code"] = str(data["access_code"]).strip()
         if "verify_tls" in data:
             new["verify_tls"] = "1" if data["verify_tls"] else "0"
+        if "scanner" in data:
+            new["scanner"] = "1" if data["scanner"] else "0"
         if "low_g" in data:
             new["low_g"] = number(data["low_g"], "Seuil d'alerte")
         db.set_settings(new)

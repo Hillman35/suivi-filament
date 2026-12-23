@@ -61,6 +61,17 @@ CREATE TABLE IF NOT EXISTS usages (
   edited INTEGER NOT NULL DEFAULT 0,
   spool_id INTEGER REFERENCES spools(id) ON DELETE SET NULL
 );
+CREATE TABLE IF NOT EXISTS barcodes (   -- codes-barres déjà associés à une bobine
+  barcode TEXT PRIMARY KEY,
+  brand TEXT NOT NULL,
+  material TEXT NOT NULL,
+  variant TEXT NOT NULL,
+  color_name TEXT NOT NULL,
+  color_hex TEXT NOT NULL,
+  initial_g REAL NOT NULL,
+  core_g REAL NOT NULL,
+  price REAL
+);
 CREATE INDEX IF NOT EXISTS usages_print ON usages(print_id);
 CREATE INDEX IF NOT EXISTS usages_spool ON usages(spool_id);
 """
@@ -81,6 +92,7 @@ FROM spools s
 DEFAULTS = {
     "host": "", "serial": "", "access_code": "", "verify_tls": "1",
     "low_g": "150",
+    "scanner": "0",    # un lecteur de code-barres est branché
     "seen": "",        # l'imprimante a déjà répondu avec ces réglages
 }
 

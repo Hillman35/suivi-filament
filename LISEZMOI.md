@@ -51,6 +51,12 @@ L'onglet **Catalogue Bambu** montre toutes les couleurs, celles que vous avez en
 
 Les photos des couleurs appartiennent à Bambu Lab. Elles ne sont ni dans ce dépôt ni dans le paquet : le NAS lit une petite version de chacune sur la boutique, une seule fois, pour votre usage.
 
+## Scanner les codes-barres
+
+Dans **Bobines**, **Scanner** ouvre l'appareil photo du téléphone (ou un choix de photo sur ordinateur). Le code est lu dans le navigateur, la photo n'est pas envoyée au NAS. Un lecteur USB ou Bluetooth qui écrit comme un clavier convient aussi : déclarez-le et essayez-le dans les **Réglages**, puis scannez directement sur la page Bobines.
+
+Bambu Lab ne publie pas ses codes-barres. La liste livrée vient de l'[Open Filament Database](https://github.com/SimplyPrint/open-filament-database) (licence MIT) et ne couvre pas toutes les couleurs. Un code inconnu est retenu dès la première bobine enregistrée avec lui, quelle que soit la marque. `python3 outils/codes_barres.py` prépare une liste à jour. Les licences des éléments d'autres auteurs sont dans `app/LICENCES.md`.
+
 ## Vérifier un fichier 3MF
 
 Dans **Bobines**, choisissez **Vérifier un fichier 3MF** (ou déposez le fichier sur la page). L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur, il n'est pas envoyé au NAS. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées.

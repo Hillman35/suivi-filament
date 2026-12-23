@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from .db import now
 
-TABLES = ("spools", "adjustments", "slots", "prints", "usages")   # dans l'ordre des dépendances
+TABLES = ("spools", "adjustments", "slots", "prints", "usages", "barcodes")   # dans l'ordre des dépendances
 
 
 def dump(db) -> dict:
@@ -23,12 +23,12 @@ def restore(db, backup: dict) -> int:
             db.run(f"DELETE FROM {table}")
         for table in TABLES:
             known = {r["name"] for r in db.all(f"PRAGMA table_info({table})")}
-            for row in data[table]:
+            for row in data.get(table, []) if table == "barcodes" else data[table]:   # absents des sauvegardes d'avant la 1.10
                 row = {k: v for k, v in row.items() if k in known}
                 if table == "prints":
                     row["has_cover"] = 0          # les images ne sont pas dans la sauvegarde
                     if row.get("ended_at") is None:
                         row.update(ended_at=row["started_at"], status="unknown")
                 db.run(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
-        db.set_settings({r["key"]: r["value"] for r in data.get("settings", []) if r["key"] in ("host", "serial", "verify_tls", "low_g")})
+        db.set_settings({r["key"]: r["value"] for r in data.get("settings", []) if r["key"] in ("host", "serial", "verify_tls", "low_g", "scanner")})
     return len(data["spools"])
