@@ -134,8 +134,9 @@ input, select { width: 100%; background: var(--panel); border: 1px solid var(--l
 .filecard { position: relative; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .filecard:hover { border-color: var(--soft); }
 .filecard button { padding: 8px 14px; flex: none; position: relative; z-index: 1; }
-.filecard .about { flex: 1; position: static; border: 0; padding: 0; background: none; border-radius: 0; }
-.filecard .about::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }      /* toute la fiche ouvre le fichier */
+.filecard .about { flex: 1; min-width: 0; display: grid; gap: 4px; justify-items: start; }
+.filecard .whole { position: static; border: 0; padding: 0; min-height: 0; background: none; border-radius: 0; text-align: left; }
+.filecard .whole::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }      /* toute la fiche ouvre le fichier */
 .filecard .icon { width: 44px; min-height: 44px; padding: 0; justify-items: center; align-items: center; }
 .filecard .icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .thumb { width: 128px; height: 96px; object-fit: contain; object-position: right center; flex: none; border-radius: 6px; }
@@ -225,6 +226,8 @@ summary { cursor: pointer; padding: 11px 0; font-weight: 600; }
 #pictures.many img { height: 150px; }
 #studio:not(:empty) { margin-top: 16px; }
 .lack { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 12px; max-height: 46dvh; overflow: auto; }
+#dialog .lack { max-height: none; }
+.filecard button.link { padding: 4px 0; color: var(--warn); }
 .lack li { display: flex; gap: 12px; align-items: flex-start; }
 .lack .dot { width: 24px; height: 24px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }

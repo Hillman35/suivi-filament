@@ -1,7 +1,7 @@
 {
-  "version": "1.30.0-0041",
-  "file": "SuiviFilament-1.30.0-0041.spk",
-  "md5": "9fca50fce958aa61ad2127bde68e7071",
+  "version": "1.31.0-0042",
+  "file": "SuiviFilament-1.31.0-0042.spk",
+  "md5": "dc56cba3cbecef28214ceb0ba3867b05",
   "size": 1024000,
-  "changelog": "Dans l'onglet Fichiers, une pastille verte signale les fichiers dont vous avez tous les filaments, poids compris. Un anneau vert signale un poids inconnu ou une couleur seulement proche."
+  "changelog": "Dans l'onglet Fichiers, un appui sur « Il manque … filaments » affiche la liste des filaments manquants, avec les liens pour les acheter."
 }
