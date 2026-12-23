@@ -49,7 +49,15 @@ Si la recherche ne trouve rien, vérifiez que le pare-feu de DSM laisse entrer l
 
 ## Statut de l'imprimante
 
-En haut de la page, un schéma montre l'imprimante reconnue, ses AMS, la bobine de chaque emplacement et le chemin du filament engagé jusqu'à la buse. Il se dessine d'après ce que l'imprimante annonce. Touchez une bobine pour dire laquelle c'est. L'application ne charge et ne décharge aucun filament.
+En haut de la page, un schéma montre l'imprimante reconnue, ses AMS, la bobine de chaque emplacement et le chemin du filament engagé jusqu'à la buse. Il se dessine d'après ce que l'imprimante annonce. Touchez une bobine pour dire laquelle c'est. **Actualiser** relit l'état tout de suite ; sinon il se met à jour tout seul.
+
+## Mode Cloud ou mode LAN
+
+Dans les **Réglages**, **Cloud** est le choix de départ : l'application suit les impressions sans rien commander, et Bambu Handy continue de fonctionner.
+
+**LAN** ajoute des commandes : pause, reprise, arrêt, chargement, déchargement et recharge automatique. L'imprimante ne les accepte que si son mode LAN et son mode développeur sont activés sur son écran. Bambu Handy et l'envoi par le cloud ne fonctionnent alors plus avec elle. **Vérifier les commandes** indique si elle les accepte.
+
+Chaque appareil doit donner une fois le code d'accès de l'imprimante avant de pouvoir la commander. Changer ce code retire l'autorisation à tous. Charger et décharger sont impossibles pendant une impression, et se font sur l'écran pour les H3C, les P3C et le chargement d'une bobine externe.
 
 ## Premiers réglages
 

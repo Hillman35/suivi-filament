@@ -20,6 +20,7 @@ from .dsm import Sessions
 from .handoff import PORT, Handoff, lan_address
 from .printer import explain
 from .shop import FRESH, Shop, image_type
+from .control import LOCKED, Control, Locked
 from .tracker import AMS_SLOTS, EXTERNALS
 from .update import Updates
 
@@ -119,6 +120,7 @@ def create_app(db, tracker, printer) -> Flask:
         return "ok"
 
     sessions = Sessions()
+    control = Control(db, tracker, printer)
 
     @app.post("/dsm-check")
     def dsm_check():
@@ -154,7 +156,8 @@ def create_app(db, tracker, printer) -> Flask:
               OR EXISTS (SELECT 1 FROM usages u WHERE u.print_id = p.id AND u.spool_id IS NULL AND u.used_g > 0))""")["n"]
         active = with_usages(db.all(f"SELECT {PRINT_FIELDS} FROM prints WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1"))
         return jsonify(
-            printer={"model": printer.model(), **models.profile(printer.model()), "status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, **tracker.view()},
+            printer={"model": printer.model(), **models.profile(printer.model()), "status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, "read_at": printer.last_message, **tracker.view()},
+            control=control.view(),
             spools=[{**s, "color_code": catalog.code(s)} for s in db.spools()], active=active[0] if active else None, month=month, todo=todo,
             low_g=float(s["low_g"]), actions=actions, keep_files=s["files_gb"] != "0", scanner=s["scanner"] == "1")
 
@@ -431,7 +434,7 @@ def create_app(db, tracker, printer) -> Flask:
     def settings_get():
         s = db.settings()
         code = s.pop("access_code")
-        s.pop("sd_keep"), s.pop("files_dir")
+        s.pop("sd_keep"), s.pop("files_dir"), s.pop("control_key")
         return jsonify({**s, "model": printer.model(), "has_code": bool(code), "files": tracker.archive.usage(), "files_choices": CHOICES})
 
     @app.put("/api/settings")
@@ -460,6 +463,16 @@ def create_app(db, tracker, printer) -> Flask:
                     and (old["seen"] or db.one("SELECT 1 FROM prints WHERE status != 'manual'")))
         if replaced and new["serial"] and "access_code" not in new:
             bad("Saisissez aussi le code d'accès de la nouvelle imprimante.")
+        allowed = control.allowed(data.get("token"))
+        moved = new.get("host", old["host"]) != old["host"] or (old["verify_tls"] == "1" and new.get("verify_tls") == "0")
+        if moved and old["access_code"] and old["seen"] and "access_code" not in new and not allowed:
+            bad("Saisissez aussi le code d'accès : il protège l'imprimante contre un changement d'adresse à votre insu.")
+        if "mode" in data:
+            if data["mode"] not in ("cloud", "lan"):
+                bad("Mode invalide.")
+            if data["mode"] == "lan" and not allowed:
+                abort(Response(LOCKED, 423))
+            new["mode"] = data["mode"]
         if "sd_auto" in data:
             with_card(lambda: printer.sd.set_auto(bool(data["sd_auto"])))
         if "files_gb" in data:
@@ -473,7 +486,7 @@ def create_app(db, tracker, printer) -> Flask:
             if new.get("serial", old["serial"]) != old["serial"]:
                 printer.disconnect()
                 tracker.replaced() if replaced else tracker.reset()
-                db.set_settings({"sd_auto": "0", "sd_keep": "[]", "model": ""})      # une autre imprimante, donc une autre carte
+                db.set_settings({"sd_auto": "0", "sd_keep": "[]", "model": "", "mode": "cloud"})      # une autre imprimante, donc une autre carte
             db.set_settings({"seen": ""})
             printer.configure()
         return jsonify(ok=True)
@@ -486,6 +499,27 @@ def create_app(db, tracker, printer) -> Flask:
         except Exception as error:
             app.logger.warning("Carte SD : %s", error)
             return bad(explain(error))
+
+    @app.post("/api/refresh")
+    def refresh():
+        return jsonify(message=with_card(printer.refresh))
+
+    @app.post("/api/control/unlock")
+    def control_unlock():
+        try:
+            return jsonify(token=control.unlock(body().get("code")))
+        except ValueError as error:
+            return bad(str(error))
+
+    @app.post("/api/control")
+    def control_run():
+        data = body()
+        try:
+            return jsonify(control.run(data.get("action"), data.get("slot"), data.get("on"), data.get("token")))
+        except Locked as error:
+            return Response(str(error), 423)
+        except ValueError as error:
+            return bad(str(error))
 
     @app.get("/api/sd")
     def sd_get():

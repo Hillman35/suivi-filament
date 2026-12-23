@@ -1,6 +1,7 @@
 """Fichiers d'impression de la carte SD de l'imprimante : liste, suppression à la main ou après impression.
 
-C'est le seul endroit où l'application modifie quelque chose sur l'imprimante. Elle ne touche qu'aux fichiers
+En dehors des commandes du mode LAN (control.py), c'est le seul endroit où l'application modifie quelque chose sur
+l'imprimante. Elle ne touche qu'aux fichiers
 d'impression des dossiers où l'imprimante les range, jamais pendant une impression, et ne formate rien."""
 from __future__ import annotations
 

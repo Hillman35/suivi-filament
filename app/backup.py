@@ -9,7 +9,7 @@ TABLES = ("spools", "adjustments", "slots", "prints", "usages", "barcodes")   # 
 def dump(db) -> dict:
     with db:
         data = {t: db.all(f"SELECT * FROM {t}") for t in TABLES}
-        data["settings"] = [r for r in db.all("SELECT * FROM settings") if r["key"] != "access_code"]
+        data["settings"] = [r for r in db.all("SELECT * FROM settings") if r["key"] not in ("access_code", "control_key", "mode")]
     return {"application": "suivi-filament", "format": 1, "date": now(), "data": data}
 
 
@@ -33,5 +33,8 @@ def restore(db, backup: dict) -> int:
                     if row.get("ended_at") is None:
                         row.update(ended_at=row["started_at"], status="unknown")
                 db.run(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
-        db.set_settings({r["key"]: r["value"] for r in data.get("settings", []) if r["key"] in ("host", "serial", "verify_tls", "low_g", "scanner", "files_gb")})
+        keys = {"low_g", "scanner", "files_gb"}
+        if not db.settings()["access_code"]:    # sinon un fichier piégé enverrait le code d'accès à une autre adresse
+            keys |= {"host", "serial", "verify_tls"}
+        db.set_settings({r["key"]: r["value"] for r in data.get("settings", []) if r["key"] in keys})
     return len(data["spools"])

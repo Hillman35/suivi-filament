@@ -41,7 +41,14 @@ button.danger { color: var(--warn); }
 .machine > div { min-width: 0; }
 .machine strong { font-size: 1.15rem; }
 .machine p { margin: 2px 0 0; }
-.machine button { margin-top: 10px; }
+.machine .main { margin-top: 10px; }
+.machine .reread { margin-left: auto; align-self: flex-start; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.reread button { display: flex; align-items: center; gap: 8px; }
+.reread svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.turning svg { animation: turn 1s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .turning svg { animation: none; } }
+@media (max-width: 520px) { .machine { gap: 10px; } .machine-art { width: 54px; height: 54px; } .reread button { padding: 0; width: 42px; justify-content: center; } .reread button span { display: none; } .reread .num { font-size: .75rem; } }
 .machine-art { width: 68px; height: 68px; flex: none; fill: none; stroke: var(--soft); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .machine-art .head { fill: var(--accent); stroke: var(--accent); }
 
@@ -230,3 +237,8 @@ a.button.main { background: var(--accent); border-color: var(--accent); color: v
 .need .art { --size: 48px; }
 [data-pick] .art { --size: 38px; }
 @media (max-width: 520px) { .many .reels { grid-template-columns: repeat(3, minmax(0, 1fr)); } .unit { padding-left: 8px; } .slot { font-size: .8rem; } .unit:not(.lite) .reel { width: 56px; height: 67px; } }
+.commands { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 16px 0 0; }
+#mode { display: grid; gap: 12px; }
+#mode p { margin: 0; }
+#mode details p, #mode ol { margin: 0 0 10px; }
+#mode ol { padding-left: 20px; }

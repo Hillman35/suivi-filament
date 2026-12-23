@@ -36,6 +36,7 @@ let synoToken = '';
 const link = (url, method) => !DSM ? url
   : `api.cgi?p=${encodeURIComponent(url)}${method ? `&m=${method}` : ''}${synoToken ? `&SynoToken=${encodeURIComponent(synoToken)}` : ''}`;
 class NoSession extends Error {}
+class Locked extends Error {}       // cet appareil n'a pas encore donné le code d'accès de l'imprimante
 
 async function findToken() {
   synoToken = new URLSearchParams(location.search).get('SynoToken') || '';
@@ -56,9 +57,11 @@ async function api(method, url, body) {
     let data = await res.json();
     if (data._status === 401) { await findToken(); res = await send(); data = await res.json(); }
     if (data._status === 401) throw new NoSession(data._error);
+    if (data._status === 423) throw new Locked(data._error);
     if (data._error) throw new Error(data._error);
     return data;
   }
+  if (res.status === 423) throw new Locked(await res.text());
   if (!res.ok) throw new Error((await res.text()).slice(0, 200) || 'Erreur du serveur');
   return res.json();
 }
@@ -137,8 +140,9 @@ function renderPrinter() {
   $('h1').textContent = tab === 'settings' ? 'Réglages' : 'Statut de l\'imprimante';
   box.hidden = tab === 'settings';
   let html = `<div class="machine">${machine(p.frame)}<div><strong>${p.model ? `Bambu Lab ${esc(p.model)}` : nobody ? 'Aucune imprimante connectée' : 'Imprimante Bambu Lab'}</strong>
-    ${nobody ? '<p class="small soft">Une fois connectée, son modèle, ses bobines et l\'impression en cours s\'affichent ici.</p><button class="main" data-act="settings">Connecter mon imprimante</button>' : state}</div></div>`;
-  if (!nobody || p.slots.some(sl => sl.spool_id)) html += diagram(p);
+    ${nobody ? '<p class="small soft">Une fois connectée, son modèle, ses bobines et l\'impression en cours s\'affichent ici.</p><button class="main" data-act="settings">Connecter mon imprimante</button>' : state}</div>
+    ${nobody ? '' : `<div class="reread"><button data-act="reread" aria-label="Actualiser l'état de l'imprimante"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg><span>Actualiser</span></button><span id="read-at" class="small soft num"></span></div>`}</div>`;
+  if (!nobody || p.slots.some(sl => sl.spool_id)) html += diagram(p) + commands();
 
   const a = S.active;
   if (a) {
@@ -153,7 +157,12 @@ function renderPrinter() {
   }
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
   drawPaths();
+  if ($('#read-at')) {        // hors du reste : il change à chaque message
+    const at = p.read_at && new Date(p.read_at * 1000), today = at && at.toDateString() === new Date().toDateString();
+    $('#read-at').textContent = at ? `Lu ${today ? 'à' : `le ${at.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} à`} ${at.toLocaleTimeString('fr-FR')}` : 'Pas encore lu';
+  }
   if ($('#need')) $('#need').textContent = p.need;
+  showMode();
   if ($('#printer-state')) $('#printer-state').innerHTML = p.status === 'unconfigured' ? '' : `${state}${p.model ? `<p class="small soft">Modèle : ${esc(p.model)}. Les réglages ci-dessous lui sont adaptés.</p>` : ''}${p.detail && !S.actions.includes(p.detail) ? `<p class="small soft">${esc(p.detail)}</p>` : ''}`;
   if ($('#actions')) $('#actions').innerHTML = S.actions.map(a => `<p class="notice"><b class="bang">!</b><span>${esc(a)}</span></p>`).join('');
 }
@@ -239,6 +248,75 @@ function drawPaths() {
 }
 new ResizeObserver(drawPaths).observe($('#printer'));
 
+/* ------------------------------------------------------------ commandes, en mode LAN seulement */
+function commands() {
+  const c = S.control, can = a => c.can.includes(a);
+  if (c.mode !== 'lan' || S.printer.status !== 'online') return '';
+  if (c.accepted === false) return '<p class="notice">L\'imprimante refuse les commandes : son mode développeur n\'est pas activé. Voyez comment faire dans les réglages, derrière la roue dentée.</p>';
+  if (c.busy) return '<p class="commands small soft">Changement de filament en cours…</p>';
+  const b = (action, text, extra = '') => `<button data-act="control" data-do="${action}" ${extra}>${text}</button>`;
+  const printing = can('stop');
+  return `<div class="commands">${printing ? `${can('pause') ? b('pause', 'Pause') : ''}${can('resume') ? b('resume', 'Reprendre', 'class="main"') : ''}${b('stop', 'Arrêter l\'impression', 'class="danger"')}`
+    : b('load', 'Charger', can('load') ? '' : 'disabled') + b('unload', 'Décharger', can('unload') ? '' : 'disabled')}
+    ${c.refill === null ? '' : `<button data-act="control" data-do="refill" role="switch" aria-checked="${c.refill}" title="Continue avec une bobine identique quand la première est vide">Recharge automatique : ${c.refill ? 'oui' : 'non'}</button>`}</div>`;
+}
+
+const KEY = 'filaments-commandes';
+const savedToken = () => { try { return localStorage.getItem(KEY) || ''; } catch { return savedToken.value || ''; } };
+/* Exécute run(jeton). Si l'appareil n'est pas encore autorisé, demande d'abord le code d'accès. */
+async function withToken(run) {
+  try { return await run(savedToken()); } catch (x) { if (!(x instanceof Locked)) throw x; }
+  open(`<h2>Code d'accès de l'imprimante</h2><form><p class="wide">Il protège votre imprimante : seul un appareil qui le connaît peut la commander. Il est demandé une fois sur cet appareil.</p>
+    <label class="wide">Code d'accès<input name="code" type="password" autocomplete="off" required></label><div class="actions"><button class="main">Continuer</button>${cancel}</div></form>`, async f => {
+    const { token } = await api('POST', '/api/control/unlock', { code: f.code });
+    savedToken.value = token;
+    try { localStorage.setItem(KEY, token); } catch { /* navigation privée : redemandé la prochaine fois */ }
+    $('#dialog').close();
+    await run(token);
+  });
+}
+function send(action, more = {}) {
+  return withToken(async token => {
+    toast('Commande envoyée…');
+    const r = await api('POST', '/api/control', { action, token, ...more });
+    if ($('#dialog').open) $('#dialog').close();
+    toast(r.message || 'L\'imprimante a accepté la commande');
+    await refresh();
+    return r;
+  });
+}
+function control(action) {
+  const c = S.control, heat = 'La buse va chauffer. Vérifiez que personne n\'a les mains dans l\'imprimante.';
+  const name = no => { const sl = S.printer.slots.find(x => x.slot === no), s = byId(sl.spool_id); return s ? spoolName(s) : sl.variant || sl.material || 'bobine inconnue'; };
+  if (action === 'pause') return send('pause');
+  if (action === 'refill') return send('refill', { on: !c.refill });
+  if (action === 'resume') return confirmBox('Reprendre l\'impression ?', 'L\'imprimante va chauffer et bouger. Vérifiez que personne n\'a les mains dedans.', 'Reprendre', () => send('resume'));
+  if (action === 'stop') return confirmBox('Arrêter l\'impression ?', 'L\'impression est abandonnée et ne pourra pas être reprise.', 'Arrêter définitivement', () => send('stop'));
+  const list = c[action], verb = action === 'load' ? 'Charger' : 'Décharger';
+  if (action === 'unload' && list.length === 1) return confirmBox('Décharger le filament ?', `${slotName(list[0])}, ${name(list[0])}. ${heat}`, verb, () => send('unload', { slot: list[0] }));
+  open(`<h2>${verb} quelle bobine ?</h2><form><p class="wide">${heat}${action === 'load' && c.unload.length ? ' Le filament engagé sera retiré avant.' : ''}</p>
+    <div class="choices wide">${list.map((no, i) => `<label class="check"><input type="radio" name="slot" value="${no}" ${i ? '' : 'checked'}><span>${esc(slotName(no))}<small>${esc(name(no))}</small></span></label>`).join('')}</div>
+    <div class="actions"><button class="main">${verb}</button>${cancel}</div></form>`, f => send(action, { slot: +f.slot }));
+}
+function showMode() {
+  const box = $('#mode'), c = S.control;
+  if (!box || box.dataset.view === JSON.stringify([c.mode, c.accepted, c.can.includes('check')])) return;
+  box.dataset.view = JSON.stringify([c.mode, c.accepted, c.can.includes('check')]);
+  const state = { true: '<span class="ok">L\'imprimante accepte les commandes.</span>', false: '<span class="warn">L\'imprimante refuse les commandes : son mode développeur n\'est pas activé.</span>', null: 'On ne sait pas encore si l\'imprimante accepte les commandes.' }[c.accepted];
+  box.innerHTML = `<label class="check"><input type="radio" name="mode" value="cloud" ${c.mode === 'lan' ? '' : 'checked'}><span>Cloud<small>L'application suit les impressions sans rien commander. Bambu Handy et l'envoi par le cloud continuent de fonctionner.</small></span></label>
+    <label class="check"><input type="radio" name="mode" value="lan" ${c.mode === 'lan' ? 'checked' : ''}><span>LAN, avec commandes<small>Pause, reprise, arrêt, chargement et déchargement depuis l'application. Bambu Handy et le cloud ne fonctionnent plus avec cette imprimante.</small></span></label>
+    ${c.mode === 'lan' ? `<p id="accepted" role="status">${state}</p><p><button data-act="control-check" ${c.can.includes('check') ? '' : 'disabled'}>Vérifier les commandes</button></p>` : ''}
+    <details ${c.mode === 'lan' && c.accepted !== true ? 'open' : ''}><summary>Activer le mode LAN sur l'imprimante</summary><p class="small">Ce choix ne change rien sur l'imprimante : il faut aussi le faire sur son écran.</p>
+      <ol class="small"><li>Sur l'écran de l'imprimante, ouvrez les réglages, puis la page du réseau (WLAN).</li><li>Activez le <strong>mode LAN uniquement</strong>, puis redémarrez l'imprimante.</li><li>Revenez sur cette page et activez le <strong>mode développeur</strong>. S'il n'apparaît pas, mettez l'imprimante à jour.</li><li>Le code d'accès a pu changer : recopiez-le ci-dessus.</li></ol>
+      <p class="small soft">En mode développeur, l'imprimante obéit à tout appareil de votre réseau qui connaît son code d'accès. Pour revenir en arrière, désactivez le mode LAN sur son écran.</p></details>`;
+}
+async function setMode(mode) {
+  try {
+    const save = async token => { await api('PUT', '/api/settings', { mode, token }); await refresh(); toast(mode === 'lan' ? 'Mode LAN : commandes activées' : 'Mode Cloud : lecture seule'); };
+    await (mode === 'lan' ? withToken(save) : save(''));
+  } finally { if ($('#mode')) { $('#mode').dataset.view = ''; showMode(); } }
+}
+
 /* ------------------------------------------------------------ onglets */
 function setHtml(html) {
   const view = $('#view');
@@ -316,7 +394,8 @@ async function renderSettings() {
       <div class="actions"><button class="main">Enregistrer</button><button type="button" data-act="test-files">Tester l'accès aux fichiers</button></div>
       <p id="test" class="wide" role="status"></p>
     </form>
-    <p class="soft small">L'adresse IP et le code d'accès sont dans les réglages réseau de l'écran de l'imprimante. <span id="need"></span> L'application ne lance et n'arrête aucune impression.</p>
+    <p class="soft small">L'adresse IP et le code d'accès sont dans les réglages réseau de l'écran de l'imprimante. <span id="need"></span></p>
+    <h3 style="margin:22px 0 10px">Mode de connexion</h3><div id="mode"></div>
     <h3 style="margin:22px 0 10px">${cap(S.printer.support)} de l'imprimante</h3>
     <p><button data-act="sd" ${s.host && s.has_code ? '' : 'disabled'}>Voir et libérer la ${esc(S.printer.support)}</button></p>
     <label class="check"><input type="checkbox" id="sd-auto" ${s.sd_auto === '1' ? 'checked' : ''} ${s.host && s.has_code ? '' : 'disabled'}><span>Supprimer le fichier de l'imprimante après chaque impression réussie<small>Seulement une fois son poids enregistré, dans les minutes qui suivent. Les fichiers présents au moment où vous cochez sont conservés. Un modèle copié ensuite à la main puis imprimé sera supprimé aussi. Pour relancer une impression supprimée, il faut la renvoyer depuis Bambu Studio.</small></span></label></div>
@@ -333,6 +412,7 @@ async function renderSettings() {
     <div><h2>Vos données</h2><div class="row" style="margin-bottom:14px"><a class="button" href="${esc(link('/api/backup'))}">Sauvegarder</a><button data-act="restore">Restaurer une sauvegarde</button></div>
     <p class="soft small">La sauvegarde contient les bobines, l'historique et les réglages, sauf le code d'accès, les images et les fichiers 3MF.</p><div class="row"><a href="${esc(link('/api/export/bobines.csv'))}">Bobines (CSV)</a><a href="${esc(link('/api/export/impressions.csv'))}">Impressions (CSV)</a><a href="${esc(link('/api/diagnostic'))}">Diagnostic</a></div>
     <p class="soft small" style="margin-top:10px">Le diagnostic contient le dernier état reçu de l'imprimante, sans numéro de série, noms de fichiers ni adresses.</p></div></div>`);
+  $('#mode').onchange = guard(e => setMode(e.target.value));
   $('#sd-auto').onchange = async e => {
     const box = e.target, on = box.checked;
     box.disabled = true;
@@ -1091,6 +1171,13 @@ const ACTIONS = {
   sd: () => sdDialog(),
   folder: () => folderDialog(),
   settings: () => show('settings'),
+  reread: async b => {
+    b.disabled = true; b.classList.add('turning');
+    try { toast((await api('POST', '/api/refresh')).message); await refresh(); }
+    finally { for (const x of document.querySelectorAll('[data-act=reread]')) { x.disabled = false; x.classList.remove('turning'); } }
+  },
+  control: b => control(b.dataset.do),
+  'control-check': () => send('check'),
   'find-printer': b => findPrinter(b),
   'save-file': b => saveFile(history.prints.find(p => p.id === +b.dataset.print), b.dataset.kind),
   project: b => projectDialog(history.prints.find(p => p.id === +b.dataset.print)),

@@ -21,6 +21,7 @@ log = logging.getLogger("printer")
 
 PUSH_ALL = json.dumps({"pushing": {"sequence_id": "0", "command": "pushall"}})
 GET_VERSION = json.dumps({"info": {"sequence_id": "0", "command": "get_version"}})
+ASK_EVERY = 10          # secondes
 RETRIES = (5, 30, 120, 300)
 MQTT_PORT = int(os.environ.get("PRINTER_MQTT_PORT", 8883))
 FTPS_PORT = int(os.environ.get("PRINTER_FTPS_PORT", 990))
@@ -45,6 +46,10 @@ class Printer:
         self.client = None
         self.status, self.detail, self.last_message = "unconfigured", "", None
         self.files_ok = None
+        self.accepted: bool | None = None       # dernière réponse à une commande
+        self.asked, self.last_full = float("-inf"), None
+        self.answers: dict[str, queue.Queue] = {}
+        self.sequence = int(time.time()) % 1000000
         self.seen = False
         self.jobs: queue.Queue = queue.Queue()
         self.queued: set[int] = set()
@@ -118,9 +123,47 @@ class Printer:
             self.status, self.detail = "refused", "Code d'accès refusé par l'imprimante."
             return
         self.status, self.detail = "waiting", "Connecté, en attente des données. Vérifiez le numéro de série si cela dure."
+        self.accepted = None
         client.subscribe(f"device/{serial}/report")
         client.publish(f"device/{serial}/request", PUSH_ALL)
         client.publish(f"device/{serial}/request", GET_VERSION)
+
+    def refresh(self) -> str:
+        """À la demande : redemande l'état complet, ou relance la connexion si elle est coupée."""
+        if self.status == "unconfigured":
+            raise ValueError("Renseignez d'abord l'imprimante dans les réglages.")
+        if time.monotonic() - self.asked < ASK_EVERY:       # une A1 supporte mal les demandes rapprochées
+            return "Une lecture vient d'être demandée."
+        self.asked = time.monotonic()
+        client = self.client
+        if not client or not client.is_connected():
+            self.configure()
+            return "Nouvelle tentative de connexion…"
+        before = self.last_full
+        serial = self.db.settings()["serial"]
+        client.publish(f"device/{serial}/request", PUSH_ALL)
+        client.publish(f"device/{serial}/request", GET_VERSION)
+        for _ in range(25):
+            if self.last_full != before:
+                return "État de l'imprimante à jour"
+            time.sleep(.2)
+        return "L'imprimante n'a pas encore répondu."
+
+    def command(self, message: dict, wait: float = 8) -> dict:
+        """Envoie une commande et attend la réponse qui porte son numéro. Voir control.py pour les conditions."""
+        client, serial = self.client, self.db.settings()["serial"]
+        if not client or self.status != "online" or not client.is_connected():
+            raise ValueError("L'imprimante n'est pas connectée.")
+        self.sequence += 1
+        number = str(self.sequence)
+        answer = self.answers[number] = queue.Queue()
+        try:
+            client.publish(f"device/{serial}/request", json.dumps({"print": {**message, "sequence_id": number}}), qos=1)
+            return answer.get(timeout=wait)
+        except queue.Empty:
+            return {}
+        finally:
+            del self.answers[number]
 
     def _on_disconnect(self, client, serial, flags, reason, props):
         if client is self.client:
@@ -144,6 +187,11 @@ class Printer:
                 if model:
                     self.db.set_settings({"model": model})
             if isinstance(data.get("print"), dict):
+                if "gcode_state" in data["print"] and "subtask_name" in data["print"]:
+                    self.last_full = time.monotonic()
+                waiting = self.answers.get(str(data["print"].get("sequence_id")))
+                if waiting and data["print"].get("command") != "push_status":
+                    waiting.put(data["print"])
                 self.tracker.handle(data["print"])
         except Exception:
             log.exception("Message illisible")

@@ -120,6 +120,8 @@ DEFAULTS = {
     "files_gb": "5",   # place maximale des copies de fichiers 3MF sur le NAS ; 0 pour ne rien garder
     "files_dir": "",   # dossier choisi pour ces copies ; vide pour celui de l'application
     "model": "",       # modèle indiqué par l'imprimante
+    "mode": "cloud",   # « lan » : la personne autorise les commandes
+    "control_key": "", # secret des appareils autorisés à commander
     "seen": "",        # l'imprimante a déjà répondu avec ces réglages
 }
 

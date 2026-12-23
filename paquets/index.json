@@ -1,7 +1,7 @@
 {
-  "version": "1.18.0-0028",
-  "file": "SuiviFilament-1.18.0-0028.spk",
-  "md5": "b1a40cbd6711883ec0166070f5adf79d",
-  "size": 962560,
-  "changelog": "Statut de l'imprimante : un schéma montre le modèle, les AMS, vos bobines et le chemin du filament jusqu'à la buse. Il s'adapte à votre imprimante."
+  "version": "1.19.0-0029",
+  "file": "SuiviFilament-1.19.0-0029.spk",
+  "md5": "20f971e6142a0e87aee4972405aa22f0",
+  "size": 972800,
+  "changelog": "Choix entre mode Cloud (lecture seule) et mode LAN, avec pause, reprise, arrêt, chargement et déchargement. Bouton Actualiser sur le statut de l'imprimante."
 }

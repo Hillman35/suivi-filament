@@ -217,6 +217,14 @@ class FakePrinter:
     status, detail, files_ok = "online", "", None
     calls = 0
 
+    last_message = None
+    accepted, answer = None, {"result": "success"}
+    sent = ()
+
+    def command(self, message):
+        self.sent = (*self.sent, message)
+        return self.answer
+
     def model(self):
         return "A1"
 
