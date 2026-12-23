@@ -131,6 +131,10 @@ input, select { width: 100%; background: var(--panel); border: 1px solid var(--l
 .shelf.list { grid-template-columns: 1fr; gap: 8px; }
 .shelf button { display: grid; gap: 4px; text-align: left; padding: 14px 16px; min-width: 0; }
 .shelf strong { overflow-wrap: anywhere; }
+.shelf.list button { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; }
+.about { display: grid; gap: 4px; min-width: 0; }
+.thumb { width: 128px; height: 96px; object-fit: contain; object-position: right center; flex: none; border-radius: 6px; }
+@media (max-width: 520px) { .thumb { width: 96px; height: 72px; } }
 label[hidden] { display: none; }
 .printers { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
 .printers li { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
