@@ -14,6 +14,8 @@ Pour mettre à jour, installez de la même façon le nouveau `.spk` : les donné
 
 À partir de la version 1.4, l'application sert de source de paquets au NAS. À faire une seule fois : **Centre de paquets**, **Paramètres**, **Sources de paquets**, **Ajouter**, avec l'emplacement `http://127.0.0.1:8484/paquets`. L'application doit être démarrée. Le Centre de paquets propose ensuite les nouvelles versions publiées dans le dossier `paquets` de ce dépôt.
 
+Le Centre de paquets garde en mémoire la réponse de ses sources. Si une version publiée n’apparaît pas, utilisez le bouton **Proposer la mise à jour dans le Centre de paquets** des **Réglages** (version 1.6 et suivantes), ou supprimez puis rajoutez la source.
+
 Avant de désinstaller le paquet, faites une sauvegarde dans **Réglages** : DSM peut effacer les données à la désinstallation. Cette sauvegarde se restaure au même endroit. Le code d'accès de l'imprimante est à ressaisir.
 
 Pour publier une version : `sh synology/publier.sh 1.4.1-0007 "Ce qui change"`, puis commit et push.

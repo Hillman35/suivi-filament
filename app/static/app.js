@@ -183,10 +183,41 @@ async function showUpdate(force) {
   const u = await api('GET', `/api/update${force ? '?force=1' : ''}`), box = $('#update');
   if (!box) return;
   box.innerHTML = `<p>${u.installed ? `Version installée : ${esc(u.installed)}. ` : ''}${u.available ? `<strong class="warn">La version ${esc(u.latest)} est disponible.</strong>` : u.latest ? 'Vous avez la dernière version.' : esc(u.error)}</p>
-    ${u.available ? `${u.changelog ? `<p class="soft">${esc(u.changelog)}</p>` : ''}<p>Installez-la depuis le <strong>Centre de paquets</strong> de DSM, avec le bouton Mettre à jour.</p>` : ''}
+    ${u.available ? `${u.changelog ? `<p class="soft">${esc(u.changelog)}</p>` : ''}${DSM ? '<p><button class="main" data-act="offer-update">Proposer la mise à jour dans le Centre de paquets</button></p><p id="offer" class="soft" role="status"></p>'
+      : '<p>Pour l\'installer, ouvrez cette application depuis DSM, puis revenez dans les réglages.</p>'}` : ''}
     <details><summary>Recevoir les mises à jour dans le Centre de paquets</summary><p class="small">À faire une seule fois : dans <strong>Centre de paquets</strong>, <strong>Paramètres</strong>, <strong>Sources de paquets</strong>, choisissez <strong>Ajouter</strong>. Nom : <strong>Suivi filament</strong>. Emplacement :</p>
     <p><code>http://127.0.0.1:8484/paquets</code></p></details>
     <p style="margin-top:12px"><button data-act="check-update">Vérifier maintenant</button></p>`;
+}
+
+/* Le Centre de paquets garde longtemps ce que ses sources ont répondu. Ces appels, faits avec la session DSM
+   de la personne, ajoutent la source si elle manque et la font relire. L'installation reste à valider dans DSM. */
+const FEED = 'http://127.0.0.1:8484/paquets';
+async function dsm(name, method, version, params = {}) {
+  const body = new URLSearchParams({ api: name, method, version });
+  for (const [k, v] of Object.entries(params)) body.set(k, JSON.stringify(v));
+  const res = await (await fetch('/webapi/entry.cgi', { method: 'POST', body, headers: { 'X-SYNO-TOKEN': synoToken } })).json();
+  if (!res.success) throw new Error(`DSM a refusé la demande (${name}, code ${res.error && res.error.code}). Il faut un compte administrateur.`);
+  return res.data || {};
+}
+
+async function offerUpdate(button) {
+  const say = text => { if ($('#offer')) $('#offer').textContent = text; };
+  button.disabled = true;
+  say('Le Centre de paquets relit ses sources…');
+  try {
+    await findToken();
+    const { latest } = await api('GET', '/api/update?force=1');
+    const feeds = (await dsm('SYNO.Core.Package.Feed', 'list', 1)).items || [];
+    if (!feeds.some(f => f.feed.replace(/\/+$/, '') === FEED))
+      await dsm('SYNO.Core.Package.Feed', 'add', 1, { list: JSON.stringify({ name: 'Suivi filament', feed: FEED }) });
+    const answer = await dsm('SYNO.Core.Package.Server', 'list', 2, { blforcereload: true, blloadothers: true });
+    const mine = (answer.packages || []).find(p => (p.id || p.package) === 'SuiviFilament');
+    say(mine && mine.version === latest ? `DSM a bien reçu la version ${latest}. Fermez puis rouvrez le Centre de paquets, et cliquez sur Mettre à jour.`
+      : mine ? `DSM en est resté à la version ${mine.version}. Réessayez dans quelques minutes.`
+        : 'DSM a relu ses sources. Fermez puis rouvrez le Centre de paquets pour voir si la mise à jour est proposée.');
+  } catch (e) { say(e.message); }
+  finally { button.disabled = false; }
 }
 
 async function refresh() {
@@ -450,6 +481,7 @@ function restoreBackup() {
 
 const ACTIONS = {
   restore: () => restoreBackup(),
+  'offer-update': b => offerUpdate(b),
   'check-update': () => showUpdate(true),
   'check-file': () => pickFile(),
   close: () => $('#dialog').close(),

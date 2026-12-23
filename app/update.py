@@ -17,7 +17,7 @@ log = logging.getLogger("update")
 
 REPO = "Hillman35/suivi-filament"
 BASE = f"https://raw.githubusercontent.com/{REPO}/main/paquets/"
-FRESH = 600
+FRESH = 60
 VERSION_FILE = os.path.join(os.path.dirname(__file__), "version.txt")
 
 
