@@ -433,8 +433,7 @@ def create_app(db, tracker, printer) -> Flask:
     auto = None
     if WINDOWS:
         from .autobackup import AutoBackup
-        auto = AutoBackup(db)
-        auto.start()
+        auto = app.extensions["sauvegarde"] = AutoBackup(db)       # lancée par windows/lanceur.py
 
     @app.put("/api/backup-dir")
     def backup_dir():

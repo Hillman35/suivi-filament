@@ -6,7 +6,7 @@ import pytest
 
 from app import archive, backup
 from app.web import create_app
-from tests.test_tracker import FakePrinter, env  # noqa: F401
+from tests.test_tracker import FakePrinter, env, nas_only  # noqa: F401
 
 
 def make(path, seed, model=False, size=300):
@@ -152,6 +152,7 @@ def wait(t):
         mover.join()
 
 
+@nas_only
 def test_move_to_shared_folder(box, nas):
     db, t, add, count = box
     share, c = nas
@@ -171,6 +172,7 @@ def test_move_to_shared_folder(box, nas):
     assert sorted(os.listdir(share)) == ["p1.gcode.3mf", "p2.gcode.3mf"]
 
 
+@nas_only
 def test_folder_must_be_a_share(nas, tmp_path):
     share, c = nas
     os.symlink("/etc", share / "lien")

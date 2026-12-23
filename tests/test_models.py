@@ -123,6 +123,7 @@ def test_new_address_needs_a_valid_certificate(env, monkeypatch, proved, expecte
     p.status, p.seen = "offline", True
     monkeypatch.setattr(p, "configure", lambda: None)
     monkeypatch.setattr(discovery, "listen", lambda s, w: {w: {"ip": "10.0.0.77"}})
+    monkeypatch.setattr(discovery, "sweep", lambda: {"03919A000000001": {"ip": "10.0.0.77"}})
     monkeypatch.setattr(discovery, "certificate", lambda ip, verify: proved if verify else "03919A000000001")
     p.follow()
     assert db.settings()["host"] == expected

@@ -205,6 +205,7 @@ def main():
     from app.web import create_app
     db, tracker, printer = parts(DATA)
     app = create_app(db, tracker, printer)
+    app.extensions["sauvegarde"].start()
     server.listen(64)
     threading.Thread(target=serve, args=(app,), kwargs={"sockets": [server], "threads": 8}, daemon=True).start()
     with open(PORT_FILE, "w", encoding="ascii") as out:

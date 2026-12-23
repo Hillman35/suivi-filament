@@ -6,12 +6,23 @@ on:
 permissions:
   contents: write
 concurrency: windows-${{ github.ref }}
+env:
+  PYTHONUTF8: 1
 jobs:
+  tests:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q tests
   windows:
     runs-on: windows-2022
     timeout-minutes: 40
     env:
-      PYTHONUTF8: 1
       GH_TOKEN: ${{ github.token }}
     defaults:
       run:
@@ -21,8 +32,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: pip install -r windows/requirements.txt pytest cryptography playwright
-      - run: python -m pytest -q tests
+      - run: pip install -r windows/requirements.txt cryptography playwright
       - name: Inno Setup
         run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
       - name: Installateur
@@ -55,9 +65,19 @@ jobs:
           $tag = "essai-windows-$env:GITHUB_RUN_ID"
           $files = @(Get-ChildItem sortie/*.exe, preuves.zip -ErrorAction SilentlyContinue | ForEach-Object FullName)
           gh release create $tag --draft --title $tag --notes "Essai de la branche $env:GITHUB_REF_NAME" --target $env:GITHUB_SHA @files
+  publication:
+    if: github.ref == 'refs/heads/main'
+    needs: [tests, windows]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
       - name: Publication
-        if: github.ref == 'refs/heads/main'
         run: |
-          gh release view "windows-$env:VERSION" *> $null
-          if ($LASTEXITCODE -eq 0) { "Version $env:VERSION déjà publiée"; exit 0 }
-          gh release create "windows-$env:VERSION" --title "Suivi filament pour Windows $env:VERSION" --notes-file windows/NOUVEAUTES.txt --target $env:GITHUB_SHA "sortie/SuiviFilament-Windows-$env:VERSION.exe"
+          VERSION=$(tr -d '\r\n' < windows/VERSION)
+          if gh release view "windows-$VERSION" > /dev/null 2>&1; then echo "Version $VERSION déjà publiée"; exit 0; fi
+          gh release create "windows-$VERSION" --title "Suivi filament pour Windows $VERSION" --notes-file windows/NOUVEAUTES.txt --target "$GITHUB_SHA" "sortie/SuiviFilament-Windows-$VERSION.exe"

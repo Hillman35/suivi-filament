@@ -5,9 +5,11 @@ import pytest
 
 from app import threemf
 from app.db import DB
+from app.system import MACHINE
 from app.tracker import EXTERNAL, Tracker, flat_slot, packed_slot
 from app.web import create_app
 
+nas_only = pytest.mark.skipif(MACHINE != "NAS", reason="propre au NAS")
 TAG = "A1B2C3D4E5F60718293A4B5C6D7E8F90"
 BLUE, RED = "0A2989FF", "C12E1FFF"
 
