@@ -81,6 +81,7 @@ FROM spools s
 DEFAULTS = {
     "host": "", "serial": "", "access_code": "", "verify_tls": "1",
     "low_g": "150",
+    "seen": "",        # l'imprimante a déjà répondu avec ces réglages
 }
 
 

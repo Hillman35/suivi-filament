@@ -1,7 +1,7 @@
 {
-  "version": "1.7.1-0010",
-  "file": "SuiviFilament-1.7.1-0010.spk",
-  "md5": "46d49f843be11f6b3d95a587cb9c194b",
+  "version": "1.8.0-0011",
+  "file": "SuiviFilament-1.8.0-0011.spk",
+  "md5": "a6175e88ae4d537bdee8d41d654253a0",
   "size": 808960,
-  "changelog": "La source de paquets répond tout de suite, même si GitHub est lent, et le paquet peut aussi être téléchargé depuis les réglages."
+  "changelog": "Les réglages et l'imprimante sont regroupés derrière une roue dentée, avec un « ! » quand une action est requise."
 }

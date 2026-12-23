@@ -39,7 +39,7 @@ Si le port 8484 est déjà pris, changez le nombre de gauche dans `docker-compos
 
 ## Premiers réglages
 
-1. Dans **Réglages**, saisissez l'adresse IP, le numéro de série et le code d'accès de l'imprimante.
+1. Ouvrez les **Réglages** avec la roue dentée en haut à droite, puis saisissez l'adresse IP, le numéro de série et le code d'accès de l'imprimante.
 2. Appuyez sur **Tester l'accès aux fichiers**.
 3. En haut de la page, touchez chaque emplacement pour indiquer la bobine qui s'y trouve. Les bobines Bambu avec puce sont ensuite reconnues automatiquement.
 

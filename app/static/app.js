@@ -74,12 +74,17 @@ function renderPrinter() {
   const label = { unconfigured: 'Imprimante à configurer', connecting: 'Connexion…', waiting: 'En attente de données',
     offline: 'Imprimante injoignable', refused: 'Code d\'accès refusé',
     online: { RUNNING: 'Impression en cours', PAUSE: 'En pause', PREPARE: 'Préparation', SLICING: 'Préparation' }[p.gcode_state] || 'Imprimante prête' }[p.status];
-  $('#status').className = `status ${p.status}`;
-  $('#status span').textContent = label;
+  const n = S.actions.length;
+  $('#alert').hidden = !n;
+  $('#gear').title = n ? `Réglages. À faire : ${S.actions.join(' ')}` : 'Réglages';
+  $('#gear').setAttribute('aria-label', n ? 'Réglages, une action est requise' : 'Réglages');
   $('#todo').hidden = !S.todo; $('#todo').textContent = S.todo;
   $('#todo').title = 'Impressions à compléter';
 
-  let html = `<div class="rack">${p.slots.map(sl => {
+  const state = `<p class="status ${p.status}"><i></i><span>${label}</span></p>`;
+  // Sans imprimante ni bobine en place, il n'y a rien à montrer ici : tout se règle derrière la roue dentée.
+  box.hidden = tab === 'settings' || (p.status === 'unconfigured' && !p.slots.some(sl => sl.spool_id));
+  let html = `${p.status === 'unconfigured' ? '' : state}<div class="rack">${p.slots.map(sl => {
     const s = byId(sl.spool_id);
     let title, sub = '', art;
     if (s) {
@@ -103,9 +108,9 @@ function renderPrinter() {
     for (const s of S.spools.filter(s => s.reserved_g > s.remaining_g))
       html += `<p class="notice">Il reste ${grams(s.remaining_g)} de ${esc(spoolName(s))} et l'impression en demande ${grams(s.reserved_g)}.</p>`;
   }
-  if (p.status === 'unconfigured') html += `<p class="notice">Renseignez l'imprimante dans les <button class="link" data-act="settings">réglages</button> pour suivre les impressions automatiquement.</p>`;
-  else if (p.detail) html += `<p class="notice">${esc(p.detail)}</p>`;
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+  if ($('#printer-state')) $('#printer-state').innerHTML = p.status === 'unconfigured' ? '' : `${state}${p.detail && !S.actions.includes(p.detail) ? `<p class="small soft">${esc(p.detail)}</p>` : ''}`;
+  if ($('#actions')) $('#actions').innerHTML = S.actions.map(a => `<p class="notice"><b class="bang">!</b><span>${esc(a)}</span></p>`).join('');
 }
 
 /* ------------------------------------------------------------ onglets */
@@ -161,7 +166,8 @@ function renderHistory() {
 async function renderSettings() {
   const s = await api('GET', '/api/settings');
   if (tab !== 'settings') return;
-  setHtml(`<div class="settings"><div><h2>Imprimante</h2>
+  setHtml(`<p><button data-act="back">← Retour aux bobines</button></p><div id="actions"></div>
+    <div class="settings"><div><h2>Imprimante</h2><div id="printer-state"></div>
     <form data-form="settings">
       <label>Adresse IP<input name="host" value="${esc(s.host)}" placeholder="192.168.1.50" autocomplete="off"></label>
       <label>Numéro de série<input name="serial" value="${esc(s.serial)}" autocomplete="off"></label>
@@ -176,6 +182,7 @@ async function renderSettings() {
     <div><h2>Vos données</h2><div class="row" style="margin-bottom:14px"><a class="button" href="${esc(link('/api/backup'))}">Sauvegarder</a><button data-act="restore">Restaurer une sauvegarde</button></div>
     <p class="soft small">La sauvegarde contient les bobines, l'historique et les réglages, sauf le code d'accès et les images.</p><div class="row"><a href="${esc(link('/api/export/bobines.csv'))}">Bobines (CSV)</a><a href="${esc(link('/api/export/impressions.csv'))}">Impressions (CSV)</a><a href="${esc(link('/api/diagnostic'))}">Diagnostic</a></div>
     <p class="soft small" style="margin-top:10px">Le diagnostic contient le dernier état reçu de l'imprimante, sans numéro de série, noms de fichiers ni adresses.</p></div></div>`);
+  renderPrinter();
   await showUpdate();
 }
 
@@ -225,15 +232,15 @@ async function refresh() {
   try { S = await api('GET', '/api/state'); }
   catch (e) {
     const out = e instanceof NoSession;
-    $('#status').className = 'status offline'; $('#status span').textContent = out ? 'Non connecté' : 'Application injoignable';
     if (out || (DSM && !S)) {
       S = null; $('nav').hidden = true; $('#view').innerHTML = ''; delete $('#view').dataset.html; delete $('#printer').dataset.html;
+      $('#gear').hidden = true; $('#printer').hidden = false;
       $('#printer').innerHTML = out ? `<p>Connectez-vous à DSM, puis rouvrez cette page.</p><p><a href="/" target="_top">Ouvrir DSM</a></p><p class="small soft">${esc(e.message)}</p>`
         : `<p>${esc(e.message)}</p>`;
-    }
+    } else toast('Application injoignable. Nouvel essai en cours.');
     return;
   }
-  $('nav').hidden = false;
+  $('#gear').hidden = false; $('nav').hidden = tab === 'settings';
   renderPrinter();
   if (tab === 'spools') renderSpools();
   if (tab === 'history') renderHistory();
@@ -244,6 +251,8 @@ async function loadHistory(more) {
 }
 async function show(name) {
   tab = name;
+  $('nav').hidden = name === 'settings';
+  renderPrinter();
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
   if (name === 'history') { await loadHistory(); renderHistory(); }
   else if (name === 'settings') await renderSettings();
@@ -517,7 +526,7 @@ const ACTIONS = {
   'check-update': () => showUpdate(true),
   'check-file': () => pickFile(),
   close: () => $('#dialog').close(),
-  settings: () => show('settings'),
+  back: () => show('spools'),
   slot: async b => slotDialog(+b.dataset.slot),
   spool: b => spoolDetail(byId(+b.dataset.id)),
   'new-spool': () => spoolForm(null),
@@ -553,7 +562,7 @@ document.addEventListener('click', guard(async e => {
   else if (b.dataset.pick) await onPick(+b.dataset.pick);
   else if (b.dataset.act) await ACTIONS[b.dataset.act](b);
 }));
-$('#status').onclick = () => show('settings');
+$('#gear').onclick = guard(() => show(tab === 'settings' ? 'spools' : 'settings'));
 document.addEventListener('submit', guard(async e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target));

@@ -80,6 +80,14 @@ class Updates:
         return {"version": data["version"], "link": self.base + name, "md5": data["md5"], "size": int(data["size"]),
                 "changelog": str(data.get("changelog", ""))}
 
+    def waiting(self) -> str:
+        """Version à installer, sans attendre GitHub. Vérifie en arrière-plan toutes les 6 heures."""
+        if not self.checked or time.monotonic() - self.checked > 6 * 3600:
+            if not self.lock.locked():
+                threading.Thread(target=self.latest, daemon=True).start()
+        e, mine = self.entry, installed()
+        return e["version"] if e and mine and number(e["version"]) > number(mine) else ""
+
     def feed(self) -> dict:
         """Réponse au Centre de paquets, sans l'attente de GitHub : au besoin, la dernière fiche connue."""
         start = time.monotonic()

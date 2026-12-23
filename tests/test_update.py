@@ -2,6 +2,7 @@ import json
 import time
 
 from app import update
+from app.printer import Printer
 from app.update import Updates
 from app.web import create_app
 from tests.test_tracker import FakePrinter, env, full, left  # noqa: F401
@@ -56,3 +57,18 @@ def test_backup(env):  # noqa: F811
     assert left(db, blue) == 600
     assert c.post("/api/restore", json=saved.json).json == {"spools": 3}
     assert left(db, blue) == 900 and db.slots() == {0: blue} and db.settings()["access_code"] == "12345678"
+
+
+def test_actions(env, monkeypatch):  # noqa: F811
+    db, t, _, _ = env
+    printer = Printer(db, t)
+    monkeypatch.setattr(Updates, "waiting", lambda self: "9.0.0-0099")
+    c = create_app(db, t, printer).test_client()
+
+    def actions(status, seen=False, files=None):
+        printer.status, printer.detail, printer.seen, printer.files_ok = status, "détail", seen, files
+        return c.get("/api/state").json["actions"][:-1]
+    assert "Renseignez" in actions("unconfigured")[0]
+    assert actions("offline") == ["détail"] and actions("offline", seen=True) == [] and actions("online") == []
+    assert actions("refused", seen=True) == ["détail"] and "carte SD" in actions("online", files=False)[0]
+    assert "9.0.0-0099" in c.get("/api/state").json["actions"][-1]

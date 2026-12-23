@@ -42,6 +42,7 @@ class Printer:
         self.client = None
         self.status, self.detail, self.last_message = "unconfigured", "", None
         self.files_ok = None
+        self.seen = False
         self.jobs: queue.Queue = queue.Queue()
         self.queued: set[int] = set()
         tracker.on_need_file = self.need_file
@@ -57,6 +58,7 @@ class Printer:
         self.tracker.disconnected()
         self.last_message, self.files_ok = None, None
         s = self.db.settings()
+        self.seen = bool(s["seen"])
         if not (s["host"] and s["serial"] and s["access_code"]):
             self.status, self.detail = "unconfigured", ""
             return
@@ -71,6 +73,17 @@ class Printer:
         client.user_data_set(s["serial"])
         self.client = client
         threading.Thread(target=self._run, args=(client, s["host"]), daemon=True).start()
+
+    def action(self) -> str:
+        """Ce que la personne doit faire pour l'imprimante, ou rien. Une imprimante connue et éteinte ne demande rien."""
+        if self.status == "unconfigured":
+            return "Renseignez l'imprimante ci-dessous pour suivre les impressions automatiquement."
+        if self.status == "refused" or (self.status == "offline" and not self.seen):
+            return self.detail
+        if self.status == "online" and self.files_ok is False:
+            return ("Le poids des impressions n'a pas pu être lu sur l'imprimante. Vérifiez la carte SD et l'option "
+                    "« Store sent files on external storage ».")
+        return ""
 
     def _run(self, client, host):
         """loop_forever n'indique pas pourquoi une connexion échoue ; on le note pour l'utilisateur."""
@@ -109,6 +122,9 @@ class Printer:
             data = json.loads(message.payload)
             self.last_message = time.time()
             self.status, self.detail = "online", ""
+            if not self.seen:
+                self.seen = True
+                self.db.set_settings({"seen": "1"})
             if isinstance(data.get("print"), dict):
                 self.tracker.handle(data["print"])
         except Exception:

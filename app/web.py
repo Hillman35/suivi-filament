@@ -129,9 +129,13 @@ def create_app(db, tracker, printer) -> Flask:
     def cover(print_id):
         return send_from_directory(tracker.covers, f"{print_id}.png", max_age=86400)
 
+    updates = Updates(os.path.dirname(tracker.covers))
+
     @app.get("/api/state")
     def state():
         s = db.settings()
+        version = updates.waiting()
+        actions = [a for a in (printer.action(), version and f"La version {version} de l'application est disponible.") if a]
         month = db.one("""SELECT COALESCE(SUM(u.used_g), 0) grams,
               COALESCE(SUM(u.used_g * sp.price / sp.initial_g), 0) cost
             FROM usages u JOIN prints p ON p.id = u.print_id LEFT JOIN spools sp ON sp.id = u.spool_id
@@ -143,7 +147,7 @@ def create_app(db, tracker, printer) -> Flask:
         return jsonify(
             printer={"status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, **tracker.view()},
             spools=[{**s, "color_code": catalog.code(s)} for s in db.spools()], active=active[0] if active else None, month=month, todo=todo,
-            low_g=float(s["low_g"]))
+            low_g=float(s["low_g"]), actions=actions)
 
     # ---------------------------------------------------------------- bobines
 
@@ -283,8 +287,6 @@ def create_app(db, tracker, printer) -> Flask:
 
     # ---------------------------------------------------------------- mises à jour et sauvegarde
 
-    updates = Updates(os.path.dirname(tracker.covers))
-
     @app.route("/paquets", methods=["GET", "POST"])
     def packages():
         return jsonify(updates.feed())
@@ -342,6 +344,7 @@ def create_app(db, tracker, printer) -> Flask:
         if any(str(new.get(k, old[k])) != old[k] for k in ("host", "serial", "access_code", "verify_tls")):
             if new.get("serial", old["serial"]) != old["serial"]:
                 tracker.reset()
+            db.set_settings({"seen": ""})
             printer.configure()
         return jsonify(ok=True)
 

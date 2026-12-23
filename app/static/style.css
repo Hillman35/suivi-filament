@@ -26,7 +26,12 @@ button.danger { color: var(--warn); }
 .small { font-size: .875rem; }
 .num { font-variant-numeric: tabular-nums; }
 .warn { color: var(--warn); }
-.status { border-radius: 99px; display: flex; align-items: center; gap: 9px; font-size: .9rem; }
+.status { display: flex; align-items: center; gap: 9px; font-size: .9rem; }
+#gear { position: relative; border-radius: 50%; width: 46px; height: 46px; padding: 0; display: grid; place-items: center; flex: none; }
+#alert, .bang { width: 22px; height: 22px; border-radius: 50%; background: var(--warn); color: var(--bg); font-size: .9rem; font-weight: 800; line-height: 22px; text-align: center; flex: none; }
+#alert { position: absolute; top: -6px; right: -6px; }
+#actions .notice { display: flex; gap: 10px; align-items: flex-start; }
+#actions:not(:empty) { margin-bottom: 24px; }
 .status i { width: 9px; height: 9px; border-radius: 50%; background: var(--soft); flex: none; }
 .status.online i { background: var(--ok); }
 .status.offline i, .status.refused i { background: var(--warn); }

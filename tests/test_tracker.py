@@ -217,6 +217,9 @@ class FakePrinter:
     status, detail, files_ok = "online", "", None
     calls = 0
 
+    def action(self):
+        return ""
+
     def configure(self):
         self.calls += 1
 
