@@ -1,7 +1,7 @@
 {
-  "version": "1.24.0-0035",
-  "file": "SuiviFilament-1.24.0-0035.spk",
-  "md5": "1a6634d326605426cdb1b2bb66fb19b7",
+  "version": "1.26.0-0037",
+  "file": "SuiviFilament-1.26.0-0037.spk",
+  "md5": "89731854814a206ec01e6fc41373233c",
   "size": 1003520,
-  "changelog": "Nouvel onglet Fichiers : rangez vos fichiers 3MF dans des dossiers (Figurines, Bureau, Garage...), à choisir pendant l'import. Un fichier rangé n'est jamais effacé tout seul."
+  "changelog": "À la désinstallation, le Centre de paquets affiche un avertissement et propose de tout supprimer ou de garder le dossier de l'application."
 }

@@ -128,14 +128,16 @@ class Library:
             raise ValueError("Ce fichier n'est plus à cet endroit. Actualisez la page.")
         return path
 
-    def move(self, folder, name, to) -> dict:
+    def move(self, folder, name, to, title=None) -> dict:
+        """Range un fichier dans un autre dossier, sous un autre nom si title est donné. Le nom reçoit un numéro s'il est pris."""
         with self.lock:
             path, folder, to = self.path(folder, name), folder or "", to or ""
             if to:
                 self._known(to)
-            new = name
-            if to != folder:
-                new = self.archive.free_name(self.archive.place(to), name)
+            new = self.archive.renamed(name, title) if title is not None else name
+            if to != folder or new != name:
+                if to != folder or new.lower() != name.lower():
+                    new = self.archive.free_name(self.archive.place(to), new)
                 os.rename(path, os.path.join(self.archive.place(to), new))
             self.db.run("UPDATE files SET folder = ?, name = ?, category = ?, pinned = 1 WHERE folder = ? AND name = ?",
                         (self.archive.place(to), new, to, self.archive.place(folder), name))

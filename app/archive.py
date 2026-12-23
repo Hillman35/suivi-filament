@@ -177,6 +177,12 @@ class Archive:
         self.db.run("DELETE FROM files WHERE key = ?", (row["key"],))
         return True
 
+    def renamed(self, name: str, title) -> str:
+        """Nouveau nom donné par la personne ; l'extension dit si le fichier est découpé, elle ne change pas."""
+        if not re.sub(r"(\.gcode)?\.3mf$", "", str(title), flags=re.I).strip(" ."):
+            raise ValueError("Donnez un nom au fichier.")
+        return readable(str(title), not name.lower().endswith(".gcode.3mf"))
+
     def free_name(self, folder: str, name: str) -> str:
         stem = name[:-4]
         tries = (f"{stem}.3mf" if n == 1 else f"{re.sub(r'[.]gcode$', '', stem)} ({n}){'.gcode' if stem.endswith('.gcode') else ''}.3mf" for n in range(1, 10000))
@@ -272,14 +278,15 @@ class Archive:
         done = self.db.one("SELECT name, file_model FROM prints WHERE file_key = ?", (row["key"],))
         return readable(done["name"], done["file_model"]) if done else row["name"]
 
-    def _store(self, source: str, name: str, need_model=False, category: str = "") -> tuple[str, int, bool]:
-        """Range une copie, sans limite de place si la personne lui a choisi un dossier. Lève ValueError, avec un message pour la personne, si elle ne peut pas être gardée."""
+    def _store(self, source: str, name: str, need_model=False, category: str | None = None) -> tuple[str, int, bool]:
+        """Range une copie. category : dossier choisi par la personne, « "" » pour aucun ; le fichier est alors gardé sans
+        limite de place. None : copie faite d'office. Lève ValueError, avec un message pour la personne, si elle ne peut pas être gardée."""
         size = os.path.getsize(source)
         if category and category not in self.library.names():
             raise ValueError("Ce dossier n'existe plus. Choisissez-en un autre.")
-        if not category and not self.limit():
+        if category is None and not self.limit():
             raise ValueError(f"Les réglages demandent de ne garder aucun fichier 3MF sur le {MACHINE}.")
-        if not category and size > self.limit():
+        if category is None and size > self.limit():
             raise ValueError(f"Ce fichier dépasse la place prévue sur le {MACHINE}. Augmentez-la dans les réglages.")
         try:
             model = has_model(source)
@@ -294,15 +301,15 @@ class Archive:
         key = digest.hexdigest()
         if not self.path(key):
             try:
-                self._write(source, key, self.place(category), readable(name, model))
+                self._write(source, key, self.place(category or ""), readable(name, model))
             except OSError as error:
                 log.warning("Copie impossible : %s", error)
                 raise ValueError("Le dossier des fichiers 3MF n'est pas accessible. Vérifiez-le dans les réglages.") from None
-            self.db.run("UPDATE files SET category = ?, pinned = ? WHERE key = ?", (category, int(bool(category)), key))
-        elif category:
+            self.db.run("UPDATE files SET category = ?, pinned = ? WHERE key = ?", (category or "", int(category is not None), key))
+        elif category is not None:
             row = self._row(key)
             if row["folder"] == self.place(row["category"]):
-                self.library.move(row["category"], row["name"], category)
+                self.library.move(row["category"], row["name"], category, name)
             else:                    # un changement de dossier est en cours : la copie ira directement au bon endroit
                 self.db.run("UPDATE files SET category = ?, pinned = 1 WHERE key = ?", (category, key))
                 self.move()
@@ -320,11 +327,11 @@ class Archive:
 
     # ---------------------------------------------------------------- projets d'origine
 
-    def add_import(self, source: str, name: str, category: str = "") -> dict:
-        """Garde un fichier importé. Un fichier déjà découpé n'est gardé que si la personne lui choisit un dossier,
+    def add_import(self, source: str, name: str, category: str | None = None) -> dict:
+        """Garde un fichier importé. Un fichier déjà découpé n'est gardé que si la personne le demande,
         et ne sert pas d'original dans l'historique."""
         with self.lock:
-            with_model = has_model(source) if category and zipfile.is_zipfile(source) else True
+            with_model = has_model(source) if category is not None and zipfile.is_zipfile(source) else True
             project = self.add_project(source, name, category) if with_model else None
             if with_model:
                 key = self.db.one("SELECT file_key FROM projects WHERE id = ?", (project,))["file_key"]
@@ -333,7 +340,7 @@ class Archive:
             row = self._row(key)
             return {"project_id": project, "file": row and {"folder": row["category"], "name": row["name"]}}
 
-    def add_project(self, source: str, name: str, category: str = "") -> int:
+    def add_project(self, source: str, name: str, category: str | None = None) -> int:
         """Garde un projet modifiable. L'imprimante ne le reçoit jamais : il vient du navigateur."""
         with self.lock:
             name = os.path.basename(name.replace("\\", "/")).strip()[:200] or "projet.3mf"

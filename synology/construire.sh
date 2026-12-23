@@ -28,8 +28,12 @@ open(f"{out}/install_uifile", "w", encoding="utf-8").write(new + "\n")
 page = page.replace("@NOTE@", "Gardez ce nom pour ne rien changer. Avec un autre nom, les fichiers 3MF sont déplacés dans le nouveau dossier. L'ancien dossier reste en place, avec ses sauvegardes de la base.")
 script = open(f"{source}/upgrade_uifile.sh", encoding="utf-8").read().replace("@PAGE@", page)
 open(f"{out}/upgrade_uifile.sh", "w", encoding="utf-8").write(script)
+page = open(f"{source}/uninstall.json", encoding="utf-8").read().strip()
+json.loads(page)
+script = open(f"{source}/uninstall_uifile.sh", encoding="utf-8").read().replace("@PAGE@", page)
+open(f"{out}/uninstall_uifile.sh", "w", encoding="utf-8").write(script)
 P
-chmod 755 "$W/s/WIZARD_UIFILES" "$W/s/WIZARD_UIFILES/upgrade_uifile.sh"; chmod 644 "$W/s/WIZARD_UIFILES/install_uifile"
+chmod 755 "$W/s/WIZARD_UIFILES" "$W/s/WIZARD_UIFILES/upgrade_uifile.sh" "$W/s/WIZARD_UIFILES/uninstall_uifile.sh"; chmod 644 "$W/s/WIZARD_UIFILES/install_uifile"
 chmod 644 "$W/s/INFO" "$W/s/conf/privilege" "$W/s/conf/resource"
 tar -C "$W/s" --owner=0 --group=0 -cf "$OUT/SuiviFilament-$VERSION.spk" INFO package.tgz scripts conf WIZARD_UIFILES PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG
 rm -rf "$W"

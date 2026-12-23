@@ -22,7 +22,7 @@ Pour mettre à jour, installez de la même façon le nouveau `.spk` : les donné
 
 Le Centre de paquets garde en mémoire la réponse de ses sources. Si une version publiée n’apparaît pas, utilisez le bouton **Proposer la mise à jour dans le Centre de paquets** des **Réglages** (version 1.6 et suivantes), ou supprimez puis rajoutez la source.
 
-Avant de désinstaller le paquet, faites une sauvegarde dans **Réglages**, **Base de données** : DSM peut effacer les données à la désinstallation. Cette sauvegarde se restaure au même endroit. Le code d'accès de l'imprimante est à ressaisir.
+À la désinstallation, le Centre de paquets affiche un avertissement et propose de tout supprimer ou de garder le dossier partagé. **Tout supprimer** efface les bobines, l'historique, les réglages, les fichiers 3MF et les sauvegardes écrites par l'application. Les fichiers que vous avez ajoutés ou modifiés vous-même restent. DSM ne laisse pas un paquet retirer un dossier partagé : supprimez-le ensuite dans **Panneau de configuration**, **Dossier partagé**. Pour garder une copie, faites d'abord une sauvegarde dans **Réglages**, **Base de données**, et rangez-la ailleurs. Elle s'importe au même endroit. Le code d'accès de l'imprimante est à ressaisir.
 
 Pour publier une version : `sh synology/publier.sh 1.4.1-0007 "Ce qui change"`, puis commit et push.
 
@@ -84,13 +84,13 @@ Les copies occupent 5 Go au maximum, à changer dans les **Réglages**. Au-delà
 
 ### Ranger par dossier
 
-Pendant l'import d'un fichier 3MF, **Ranger dans** le place dans un dossier (Figurines, Bureau, Garage...), à créer sur place si besoin. L'onglet **Fichiers** montre ces dossiers : créer, renommer, supprimer, déplacer un fichier, le rouvrir, l'enregistrer ou l'effacer. Supprimer un dossier n'efface aucun fichier 3MF, ils passent dans **Sans dossier**.
+Après la vérification d'un fichier 3MF, **Importer** et **Envoyer vers Bambu Studio** demandent le dossier de destination (Figurines, Bureau, Garage..., à créer sur place si besoin) et le nom du fichier. Fermer sans choisir n'enregistre rien. L'onglet **Fichiers** montre ces dossiers : créer, renommer, supprimer, déplacer ou renommer un fichier, le rouvrir, l'enregistrer ou l'effacer. Supprimer un dossier n'efface aucun fichier 3MF, ils passent dans **Sans dossier**.
 
-Ce sont de vrais sous-dossiers du dossier des copies : vous pouvez aussi les gérer dans File Station ou l'Explorateur, l'application suit. Un fichier rangé ne compte pas dans la place maximale et n'est jamais effacé tout seul, même par une purge. Un même contenu importé deux fois n'est gardé qu'une fois, dans le dernier dossier choisi.
+Ce sont de vrais sous-dossiers du dossier des copies : vous pouvez aussi les gérer dans File Station ou l'Explorateur, l'application suit. Un fichier importé ou rangé ne compte pas dans la place maximale et n'est jamais effacé tout seul, même par une purge. Un même contenu importé deux fois n'est gardé qu'une fois, dans le dernier dossier choisi.
 
 ### Choisir le dossier
 
-Sur le NAS, l'assistant d'installation demande le nom d'un dossier partagé, **SuiviFilament** au départ. DSM le crée s'il n'existe pas, et l'application y range les copies. Chaque mise à jour repropose le nom actuel : gardez-le pour ne rien changer, ou donnez-en un autre pour y déplacer les copies. Le dossier reste en place si vous désinstallez l'application. La base de données reste dans le dossier interne du paquet. Un dossier choisi dans l'application est conservé tant que vous gardez le même nom.
+Sur le NAS, l'assistant d'installation demande le nom d'un dossier partagé, **SuiviFilament** au départ. DSM le crée s'il n'existe pas, et l'application y range les copies. Chaque mise à jour repropose le nom actuel : gardez-le pour ne rien changer, ou donnez-en un autre pour y déplacer les copies. À la désinstallation, vous choisissez de le vider ou de le garder. La base de données reste dans le dossier interne du paquet. Un dossier choisi dans l'application est conservé tant que vous gardez le même nom.
 
 Dans les **Réglages**, onglet **Fichiers 3MF**, **Changer** permet de choisir un dossier partagé ou un de ses sous-dossiers. DSM doit y autoriser l'application : **Panneau de configuration**, **Dossier partagé**, sélectionnez le dossier, **Modifier**, onglet **Permissions**, choisissez **Utilisateur du système interne** dans la liste déroulante, puis **Lecture/écriture** pour **SuiviFilament**.
 
@@ -120,7 +120,7 @@ Bambu Lab ne publie pas ses codes-barres. La liste livrée vient de l'[Open Fila
 
 ## Importer un fichier 3MF
 
-Dans l'onglet **Importer un fichier**, choisissez votre 3MF ou déposez-le. Vous pouvez aussi le déposer sur n'importe quelle page de l'application. L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur. S'il contient le modèle modifiable, une copie est aussi gardée sur le NAS pour l'historique, sauf si les réglages demandent de ne rien garder. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées, plateau par plateau.
+Dans l'onglet **Importer un fichier**, choisissez votre 3MF ou déposez-le. Vous pouvez aussi le déposer sur n'importe quelle page de l'application. L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur. Rien n'est enregistré tant que vous n'avez pas choisi **Importer** ou **Envoyer vers Bambu Studio**. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées, plateau par plateau.
 
 L'image de l'objet est celle que Bambu Studio enregistre dans le fichier. S'il n'y en a pas, l'application le dit.
 

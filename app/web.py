@@ -376,7 +376,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
             bad(str(error))
         if done["path"] and data.get("keep"):
             try:
-                done.update(tracker.archive.add_import(handoff.source(token), str(data.get("name") or ""), str(data.get("folder") or "")))
+                done.update(tracker.archive.add_import(handoff.source(token), str(data.get("name") or ""), str(data["folder"] or "") if "folder" in data else None))
             except (OSError, ValueError) as error:
                 app.logger.warning("Projet non gardé : %s", error)
                 done["refused"] = str(error) if isinstance(error, ValueError) else f"Le {MACHINE} n'a pas pu enregistrer ce fichier."
@@ -442,7 +442,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
 
     @app.patch("/api/library/file")
     def library_move():
-        return jsonify(in_library(lambda: library.move(body().get("folder"), body().get("name"), body().get("to"))))
+        return jsonify(in_library(lambda: library.move(body().get("folder"), body().get("name"), body().get("to"), body().get("as"))))
 
     @app.delete("/api/library/file")
     def library_delete():
