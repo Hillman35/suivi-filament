@@ -99,6 +99,22 @@ class Handoff:
             self._later()
         return {"path": f"/envoi/{token}/{item['name']}" if done else ""}
 
+    def offer(self, path: str, name: str) -> str:
+        """Même chose pour un fichier déjà sur la machine. Une copie est servie : l'original peut être déplacé entre-temps."""
+        token = self.create(name, os.path.getsize(path))
+        with self.lock:
+            item = self.items[token]
+        try:
+            shutil.copyfile(path, item["file"])
+        except OSError:
+            item["until"] = 0
+            self._expire()
+            raise
+        with self.lock:
+            item.update(size=os.path.getsize(item["file"]), have=os.path.getsize(item["file"]), until=time.time() + KEEP)
+        self._later()
+        return f"/envoi/{token}/{item['name']}"
+
     def source(self, token: str) -> str | None:
         with self.lock:
             item = self.items.get(token)

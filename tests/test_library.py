@@ -194,3 +194,20 @@ def test_scan_ignores_links(lib, tmp_path):
     os.symlink(out.parent, os.path.join(root, "Bureau", "lien")), os.symlink(out.parent, os.path.join(root, "lien"))
     assert c.post("/api/library/scan", json={}).json["found"] == 0
     assert c.get("/api/library/file", query_string={"folder": "Bureau/lien/x", "name": "secret.3mf"}).status_code == 400
+
+
+def test_open_in_studio(lib):
+    """Un fichier rangé est servi à Bambu Studio sans repasser par le navigateur ; l'original ne bouge pas."""
+    db, t, c, send, new, root = lib
+    new("Été")
+    f = send(1, "Été", name="Vase é.3mf")["file"]
+    r = c.post("/api/library/open", json=f)
+    assert r.status_code == 200 and r.json["path"].endswith("/Vase_e.3mf")
+    with open(os.path.join(root, "Été", "Vase é.3mf"), "rb") as file:
+        original = file.read()
+    c.delete("/api/library/file", json=f)
+    got = c.get(r.json["path"])
+    assert got.data == original and where(c) == []
+    got.close()
+    assert c.post("/api/library/open", json=f).status_code == 400
+    assert c.post("/api/library/open", json={"folder": "..", "name": "x.3mf"}).status_code == 400

@@ -445,6 +445,12 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
     def library_remove():
         return jsonify(moved=in_library(lambda: library.remove(body().get("name"))))
 
+    @app.post("/api/library/open")
+    def library_open():
+        name = str(body().get("name") or "")
+        path = in_library(lambda: handoff.offer(library.path(body().get("folder"), name), name))
+        return jsonify(path=path, host=lan_address(db.settings()["host"]), port=PORT)
+
     @app.patch("/api/library/file")
     def library_move():
         return jsonify(in_library(lambda: library.move(body().get("folder"), body().get("name"), body().get("to"), body().get("as"))))
