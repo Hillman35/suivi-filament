@@ -1,0 +1,112 @@
+"""Liens d'achat vers la boutique européenne de Bambu Lab.
+
+La boutique n'accepte pas de panier préparé par un lien : chaque lien ouvre la page du filament, sur la bonne
+couleur. L'application lit seulement la fiche publique de la gamme (JSON-LD) et n'achète jamais rien."""
+from __future__ import annotations
+
+import json
+import logging
+import re
+import threading
+import time
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+log = logging.getLogger("shop")
+
+STORE = "https://eu.store.bambulab.com"
+STAY = "skr=yes"       # sans cela, la boutique renvoie vers celle du pays où se trouve le visiteur
+FRESH = 6 * 3600
+RETRY = 600
+MAX_SIZE = 8 * 1024 * 1024
+
+# Page de la boutique pour chaque gamme du catalogue. Une gamme absente passe par la recherche.
+PAGES = {
+    "PLA Basic": "pla-basic-filament", "PLA Matte": "pla-matte", "PLA Glow": "pla-glow", "PLA Marble": "pla-marble",
+    "PLA Aero": "pla-aero", "PLA Sparkle": "pla-sparkle", "PLA Metal": "pla-metal", "PLA Translucent": "pla-translucent",
+    "PLA Silk+": "pla-silk-upgrade", "PLA Silk": "pla-silk-multi-color", "PLA Galaxy": "pla-galaxy", "PLA Wood": "pla-wood",
+    "PLA-CF": "pla-cf", "PLA Tough+": "pla-tough-upgrade", "PETG Basic": "petg-basic", "PETG HF": "petg-hf",
+    "PETG Translucent": "petg-translucent", "PETG-CF": "petg-cf", "ABS": "abs-filament", "ABS-GF": "abs-gf",
+    "ASA": "asa-filament", "ASA Aero": "asa-aero", "ASA-CF": "asa-cf", "PC": "pc-filament", "PC FR": "pc-fr",
+    "TPU for AMS": "tpu-for-ams", "TPU 95A HF": "tpu-95a-hf", "TPU 90A": "tpu-85a-tpu-90a", "TPU 85A": "tpu-85a-tpu-90a",
+    "PAHT-CF": "paht-cf", "PA6-GF": "pa6-gf", "PA6-CF": "pa6-cf", "PET-CF": "pet-cf", "PPA-CF": "ppa-cf", "PVA": "pva",
+    "PETG Matte": "petg-matte", "PLA Palette": "pla-palette", "PLA Pure": "pla-pure", "PPS-CF": "pps-cf",
+    "Support for ABS": "support-for-abs", "Support for PLA": "support-for-pla-new", "Support for PLA/PETG": "support-for-pla-petg",
+}
+GRADIENT = "pla-basic-gradient"       # couleurs dégradées du PLA Basic, vendues sur une page à part
+
+
+def page_of(item: dict) -> str:
+    return GRADIENT if item["range"] == "PLA Basic" and len(item["colors"]) > 1 else PAGES.get(item["range"], "")
+
+
+def variants(html: str) -> dict[str, list[dict]]:
+    """Offres par code couleur, d'après la fiche publique : « PLA Basic - Orange (10300) / Refill / 1kg »."""
+    out: dict[str, list[dict]] = {}
+    for block in re.findall(r"<script[^>]*application/ld\+json[^>]*>(.*?)</script>", html, re.S):
+        try:
+            data = json.loads(block)
+        except ValueError:
+            continue
+        for group in data if isinstance(data, list) else [data]:
+            for v in (group.get("hasVariant") or []) if isinstance(group, dict) else []:
+                offer = v.get("offers") or {}
+                offer = offer[0] if isinstance(offer, list) and offer else offer
+                code = re.search(r"\((\d{5})\)", str(v.get("name")))
+                number = re.search(r"[?&]id=(\d+)", str(offer.get("url")))
+                if not code or not number:
+                    continue
+                name = str(v["name"])
+                price = offer.get("price")
+                out.setdefault(code[1], []).append({
+                    "id": number[1], "refill": bool(re.search(r"/\s*refill", name, re.I)),
+                    "weight": name.rsplit("/", 1)[-1].strip(), "currency": str(offer.get("priceCurrency") or ""),
+                    "price": float(price) if re.fullmatch(r"\d+(\.\d+)?", str(price)) else None,
+                    "stock": str(offer.get("availability", "")).endswith("InStock")})
+    return out
+
+
+class Shop:
+    def __init__(self, store: str = STORE):
+        self.store = store
+        self.lock = threading.Lock()
+        self.pages: dict[str, tuple[float, dict]] = {}      # page -> (à relire après, offres)
+
+    def _read_url(self, page: str) -> str:
+        return f"{self.store}/products/{page}" + (f"?{STAY}" if self.store.startswith("http") else "")
+
+    def _page(self, page: str) -> dict:
+        with self.lock:
+            until, offers = self.pages.get(page, (0.0, {}))
+        if time.monotonic() < until:
+            return offers
+        try:
+            request = urllib.request.Request(self._read_url(page), headers={
+                "User-Agent": "suivi-filament", "Accept": "text/html", "Accept-Language": "en"})
+            with urllib.request.urlopen(request, timeout=12) as reply:
+                offers = variants(reply.read(MAX_SIZE).decode("utf-8", "replace"))
+        except Exception as error:
+            log.warning("Boutique Bambu Lab, page %s : %s", page, error)
+            offers = {}
+        with self.lock:
+            self.pages[page] = (time.monotonic() + (FRESH if offers else RETRY), offers)
+        return offers
+
+    def link(self, item: dict, number: str = "") -> str:
+        page = page_of(item)
+        if not page:
+            return f"{self.store}/fr/search?" + urllib.parse.urlencode({"q": item["range"]}) + f"&{STAY}"
+        return f"{self.store}/fr/products/{page}" + (f"?id={number}&{STAY}" if number else f"?{STAY}")
+
+    def offers(self, items: list[dict]) -> dict[str, dict]:
+        pages = sorted({p for p in map(page_of, items) if p})
+        with ThreadPoolExecutor(4) as pool:
+            known = dict(zip(pages, pool.map(self._page, pages)))
+        out = {}
+        for item in items:
+            page = known.get(page_of(item), {})
+            found = page.get(item["code"], [])
+            out[item["code"]] = {"url": self.link(item), "read": bool(page),      # page lue : une couleur absente n'est pas en vente
+                                 "offers": [{**o, "url": self.link(item, o["id"])} for o in found]}
+        return out

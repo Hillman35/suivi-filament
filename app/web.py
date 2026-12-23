@@ -13,6 +13,7 @@ from . import backup
 from .catalog import Catalog
 from .db import now
 from .dsm import Sessions
+from .shop import Shop
 from .update import Updates
 
 PRINT_FIELDS = "id, name, started_at, ended_at, status, progress, has_data, note, has_cover"
@@ -272,6 +273,13 @@ def create_app(db, tracker, printer) -> Flask:
         except Exception as error:
             app.logger.warning("Catalogue : %s", error)
             return bad("Le NAS n'a pas pu joindre le catalogue Bambu Lab. La copie enregistrée reste utilisable.")
+
+    shop = Shop()
+
+    @app.get("/api/shop")
+    def shop_get():
+        wanted = set(request.args.get("codes", "").split(",")[:20])
+        return jsonify(shop.offers([i for i in catalog.current["items"] if i["code"] in wanted]))
 
     # ---------------------------------------------------------------- mises à jour et sauvegarde
 

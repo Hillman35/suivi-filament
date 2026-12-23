@@ -410,6 +410,36 @@ const checkFile = file => guard(async () => {
   } catch (e) { $('#dialog').close(); throw e; }
 })();
 
+/* Bobines à acheter. La boutique Bambu n'accepte pas de panier préparé : un lien par couleur, l'achat reste manuel. */
+const shopOffers = {};
+async function showShopping(needs, res) {
+  const turn = showShopping.turn = (showShopping.turn || 0) + 1;
+  if (!res.some((r, i) => !needs[i].maybe && ['none', 'short'].includes(r.status))) { $('#buy').innerHTML = ''; return; }
+  const items = (await loadCatalog().catch(() => ({ items: [] }))).items;
+  if (turn !== showShopping.turn) return;
+  const { list, unknown } = ThreeMF.shopping(needs, res, items);
+  const draw = () => {
+    const box = $('#buy');
+    if (!box) return;
+    box.innerHTML = `<h3>À acheter chez Bambu Lab</h3>${list.map(p => {
+      const shop = shopOffers[p.item.code], best = shop && shop.offers;
+      const buttons = !shop ? '<span class="small soft">Recherche dans la boutique…</span>'
+        : best.length ? best.map(o => `<a class="button ${o.stock ? 'main' : ''}" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${o.refill ? 'Recharge' : 'Avec bobine'}${o.weight ? ` ${esc(o.weight)}` : ''}${o.price && o.currency === 'EUR' ? `, ${euros(o.price)}` : ''}${o.stock ? '' : ', en rupture'}</a>`).join('')
+          : `${shop.read ? '<span class="small warn">Cette couleur n\'est pas en vente sur la boutique européenne en ce moment.</span>' : ''}<a class="button ${shop.read ? '' : 'main'}" href="${esc(shop.url)}" target="_blank" rel="noopener noreferrer">${shop.read ? 'Voir la gamme' : 'Acheter sur Bambu'}</a>`;
+      return `<div class="need"><i class="dot" style="background:${swatch(p.item.colors)}"></i><div>
+        <div class="needhead"><strong>${esc(`${p.item.range} ${p.item.name} (${p.item.code})`)}</strong><span class="num">${p.count} bobine${p.count > 1 ? 's' : ''}</span></div>
+        ${p.exact ? '' : '<span class="small warn">Couleur Bambu la plus proche de celle du fichier.</span>'}<div class="row">${buttons}</div></div></div>`;
+    }).join('')}${unknown.length ? `<p class="small soft">Pas d'équivalent Bambu trouvé pour : ${esc(unknown.map(n => n.label || n.material).join(', '))}.</p>` : ''}
+    ${list.length ? '<p class="small soft">Chaque bouton ouvre la page de la couleur dans la boutique. Vous l\'ajoutez vous-même au panier.</p>' : ''}`;
+  };
+  draw();
+  const missing = list.map(p => p.item.code).filter(c => !shopOffers[c]);
+  if (!missing.length) return;
+  try { Object.assign(shopOffers, await api('GET', `/api/shop?codes=${missing.join(',')}`)); }
+  catch (e) { if (turn === showShopping.turn && $('#buy')) $('#buy').innerHTML = `<p class="small warn">${esc(e.message)}</p>`; return; }
+  if (turn === showShopping.turn) draw();      // la liste a pu changer pendant l'attente
+}
+
 function fileDialog(name, data) {
   let plate = 'all', picks = {}, needs = [];
   const typed = {};
@@ -438,6 +468,7 @@ function fileDialog(name, data) {
       const [tone, title, text] = line(n, res[i]);
       $(`#need-${i}`).innerHTML = `<strong class="${tone}">${esc(title)}</strong><span class="small soft">${esc(text)}</span>`;
     });
+    showShopping(full, res);
   };
   const build = () => {
     $('#needs').innerHTML = needs.map((n, i) => `<div class="need"><i class="dot" style="background:${color(n.color)}"></i><div>
@@ -454,7 +485,7 @@ function fileDialog(name, data) {
     <p id="verdict" role="status"></p>
     ${data.sliced ? '' : '<p class="small soft">Ce fichier n\'est pas découpé, il n\'indique donc aucun poids. Découpez-le dans Bambu Studio et exportez le plateau découpé pour l\'avoir, ou saisissez le poids ci-dessous.</p>'}
     ${data.sliced && data.total > data.plates.length ? `<p class="small warn">Seulement ${data.plates.length} plateau(x) sur ${data.total} sont découpés dans ce fichier. Les autres ne sont pas comptés.</p>` : ''}
-    <div id="needs"></div><div class="actions"><button type="button" data-act="check-file">Autre fichier</button><button type="button" class="push" data-act="close">Fermer</button></div>`);
+    <div id="needs"></div><div id="buy"></div><div class="actions"><button type="button" data-act="check-file">Autre fichier</button><button type="button" class="push" data-act="close">Fermer</button></div>`);
   if ($('#plate')) $('#plate').onchange = e => { plate = e.target.value; load(); build(); };
   $('#needs').oninput = e => {
     const { need, grams: g } = e.target.dataset;

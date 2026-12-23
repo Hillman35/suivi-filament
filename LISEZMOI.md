@@ -51,6 +51,10 @@ La fiche d'une bobine propose les gammes et couleurs publiées par Bambu Lab ave
 
 Dans **Bobines**, choisissez **Vérifier un fichier 3MF** (ou déposez le fichier sur la page). L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur, il n'est pas envoyé au NAS. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées.
 
+## Acheter les bobines manquantes
+
+Après la vérification d'un 3MF, l'application liste les couleurs Bambu à acheter, avec un lien vers chaque page de la boutique européenne. Elle n'ajoute rien au panier et ne commande rien : la boutique n'accepte pas de panier préparé par un lien. Pour afficher les prix et la disponibilité, le NAS lit la page publique de la gamme, au plus une fois toutes les 6 heures.
+
 ## Bon à savoir
 
 - Le poids est celui calculé à la découpe, ce n'est pas une mesure. Pour une impression arrêtée, il est estimé selon l'avancement. Tout se corrige dans **Historique**, ou en pesant la bobine.

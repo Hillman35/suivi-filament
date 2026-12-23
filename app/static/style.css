@@ -121,3 +121,6 @@ summary { cursor: pointer; padding: 11px 0; font-weight: 600; }
 @media (max-width: 520px) { .pair { grid-template-columns: 1fr; } }
 a.button { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 8px 14px; text-decoration: none; }
 code { background: var(--bg); padding: 4px 8px; border-radius: 6px; user-select: all; overflow-wrap: anywhere; }
+a.button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+#buy h3 { margin: 22px 0 10px; }
+#buy .row { gap: 8px; margin-top: 8px; }

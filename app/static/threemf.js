@@ -137,6 +137,34 @@ const ThreeMF = (() => {
     }
     return result;
   }
-  return { read, merge, compare };
+  /* Couleur Bambu à acheter pour un filament du fichier : dans la gamme écrite dans le fichier si elle existe,
+     sinon dans la gamme courante de la même matière. */
+  const USUAL = { PLA: 'PLA Basic', PETG: 'PETG Basic', ABS: 'ABS', ASA: 'ASA', TPU: 'TPU 95A HF', PC: 'PC' };
+  function product(need, items) {
+    const said = String(need.label || '').replace(/^bambu\s+(lab\s+)?/i, '').toLowerCase();
+    const range = items.some(i => i.range.toLowerCase() === said) ? said : (USUAL[family(need.material)] || need.material || '').toLowerCase();
+    const best = items.filter(i => i.range.toLowerCase() === range).map(i => ({ i, d: distance(i.colors[0], need.color) + (i.colors.length > 1 ? SAME : 0) }))
+      .sort((a, b) => a.d - b.d)[0];
+    return best && best.d < Infinity ? { item: best.i, exact: best.d <= SAME } : null;
+  }
+
+  /* Liste d'achats : ce qui manque, réuni par couleur Bambu, en bobines de 1 kg. */
+  function shopping(needs, result, items) {
+    const all = new Map(), unknown = [];
+    needs.forEach((n, i) => {
+      const r = result[i];
+      if (n.maybe || (r.status !== 'none' && r.status !== 'short')) return;
+      // Une bobine Bambu entamée se rachète à l'identique.
+      const same = r.use.map(s => items.find(x => x.code === s.color_code)).find(Boolean);
+      const p = same ? { item: same, exact: !r.close } : product(n, items);
+      if (!p) return unknown.push(n);
+      const old = all.get(p.item.code) || { ...p, grams: 0 };
+      old.grams += r.status === 'short' ? r.missing : n.grams || 0;
+      old.exact = old.exact && p.exact;
+      all.set(p.item.code, old);
+    });
+    return { list: [...all.values()].map(p => ({ ...p, count: Math.max(1, Math.ceil(p.grams / 1000)) })), unknown };
+  }
+  return { read, merge, compare, shopping };
 })();
 if (typeof module !== 'undefined') module.exports = ThreeMF;

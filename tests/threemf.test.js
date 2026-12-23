@@ -1,6 +1,6 @@
 // node tests/threemf.test.js
 const assert = require('node:assert');
-const { merge, compare } = require('../app/static/threemf.js');
+const { merge, compare, shopping } = require('../app/static/threemf.js');
 const spool = (id, material, color_hex, remaining_g, more) => ({ id, material, color_hex, remaining_g, reserved_g: 0, archived: 0, ...more });
 const need = (material, color, grams) => ({ material, color, label: '', grams });
 const st = (needs, spools, picks) => compare(needs, spools, picks).map(r => r.status + (r.close ? '~' : ''));
@@ -20,4 +20,17 @@ assert.equal(compare([need('PLA', '0A2989', 50)], [blue, spool(3, 'PLA', '0A2989
 assert.deepEqual(st([need('PLA', '0A2989', null)], [blue]), ['ok']);
 assert.deepEqual(st([need('PLA', 'FFFFFF', 50)], [blue], { 0: 1 }), ['ok']);
 assert.deepEqual(merge([{ needs: [need('PLA', 'FFFFFF', 5)] }, { needs: [need('PLA', 'FFFFFF', 7), need('PLA', '000000', 1)] }]).map(n => n.grams), [12, 1]);
+
+// Liste d'achats
+const items = require('../app/catalogue.json').items;
+const buy = (needs, spools = []) => shopping(needs, compare(needs, spools), items);
+const named = (label, color, grams, material = 'PLA') => ({ material, color, label, grams });
+const codes = (...a) => buy(...a).list.map(p => `${p.item.code} x${p.count}${p.exact ? '' : ' ~'}`);
+assert.deepEqual(codes([named('Bambu PLA Matte', '000000', 1200)]), ['11101 x2']);
+assert.deepEqual(codes([named('', 'FF6A13', 20)]), ['10300 x1']);                        // sans gamme : PLA Basic
+assert.deepEqual(codes([named('Generic PLA', 'FF6A13', 600), named('Bambu PLA Basic', 'FF6A13', 600)]), ['10300 x2']);
+assert.deepEqual(codes([named('', 'FF00FF', null)]).map(c => c.endsWith('~')), [true]);
+assert.deepEqual(codes([named('', '000000', 50)], [spool(1, 'PLA', '000000', 10, { color_code: '11101' })]), ['11101 x1']);
+assert.deepEqual(codes([named('', '0A2989', 10)], [blue]), []);
+assert.equal(buy([named('Autre', '000000', 5, 'HIPS')]).unknown.length, 1);
 console.log('3MF ok');

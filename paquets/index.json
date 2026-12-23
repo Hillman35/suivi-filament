@@ -1,7 +1,7 @@
 {
-  "version": "1.6.0-0008",
-  "file": "SuiviFilament-1.6.0-0008.spk",
-  "md5": "e8abf53852338b8c45c2052e3e0285e5",
+  "version": "1.7.0-0009",
+  "file": "SuiviFilament-1.7.0-0009.spk",
+  "md5": "8ac5cc8e85a6adc788dc922ccb35e86a",
   "size": 808960,
-  "changelog": "Un bouton dans Réglages fait relire ses sources au Centre de paquets, pour proposer la mise à jour tout de suite."
+  "changelog": "Après la vérification d'un 3MF, des boutons d'achat ouvrent les bobines manquantes sur la boutique Bambu Lab."
 }
