@@ -61,6 +61,13 @@ input, select { width: 100%; background: var(--panel); border: 1px solid var(--l
 .spool { display: flex; gap: 14px; text-align: left; align-items: center; padding: 14px; border-radius: 12px; }
 .spool svg { width: 72px; height: 72px; flex: none; }
 .spool span { display: block; }
+.spool { position: relative; }
+.level { position: absolute; top: 14px; right: 14px; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .2); }
+.level.high { background: #2fa866; }
+.level.half { background: #f2cc2e; }
+.level.low { background: #ef8a22; }
+.level.end { background: #d93a3a; }
+.level ~ span:last-child strong { padding-right: 26px; }
 .spool > span { min-width: 0; overflow-wrap: anywhere; }
 .grams { font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .archived { opacity: .6; }

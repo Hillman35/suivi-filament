@@ -8,6 +8,7 @@ const percent = s => {
   const p = Math.min(Math.max(s.remaining_g / s.initial_g * 100, 0), 100);
   return `${p > 0 && p < 1 ? 'moins de 1' : p > 99 && p < 100 ? 99 : Math.round(p)} %`;
 };
+const level = s => { const p = Math.round(s.remaining_g / s.initial_g * 100); return p > 50 ? 'high' : p >= 25 ? 'half' : p >= 10 ? 'low' : 'end'; };
 const euros = v => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 const color = v => /^[0-9A-Fa-f]{6}$/.test(v || '') ? `#${v}` : '#888888';
 const slotName = s => s === 254 ? 'Bobine externe' : s < 4 ? `Emplacement ${s + 1}` : `AMS ${(s >> 2) + 1}, emplacement ${s % 4 + 1}`;
@@ -158,10 +159,10 @@ function renderSpools() {
   const live = S.spools.filter(s => !s.archived);
   const cards = list.map(s => {
     const where = s.slot !== null ? slotName(s.slot) : s.location;
-    return `<button class="spool ${s.archived ? 'archived' : ''}" data-act="spool" data-id="${s.id}">${spoolArt(s)}<span>
+    return `<button class="spool ${s.archived ? 'archived' : ''}" data-act="spool" data-id="${s.id}"><i class="level ${level(s)}"></i>${spoolArt(s)}<span>
       <strong>${esc(spoolKind(s))}</strong>${spoolColor(s) ? `<span class="small">${esc(spoolColor(s))}</span>` : ''}<span class="small soft">${esc([s.brand, where].filter(Boolean).join(', '))}</span>
-      <span class="grams ${s.remaining_g < S.low_g && !s.archived ? 'warn' : ''}">${percent(s)}</span>
-      <span class="small soft num">${grams(s.remaining_g)} sur ${grams(s.initial_g)}${s.archived ? ', archivée' : s.remaining_g < S.low_g ? ', bientôt vide' : ''}</span></span></button>`;
+      <span class="grams">${percent(s)}</span>
+      <span class="small soft num">${grams(s.remaining_g)} sur ${grams(s.initial_g)}${s.archived ? ', archivée' : s.remaining_g < S.low_g ? ', <b class="warn">bientôt vide</b>' : ''}</span></span></button>`;
   }).join('');
   if (!$('#cards')) {
     setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, un code, une marque" aria-label="Chercher une bobine" value="${esc(filter)}">

@@ -1,7 +1,7 @@
 {
-  "version": "1.10.1-0016",
-  "file": "SuiviFilament-1.10.1-0016.spk",
-  "md5": "fda8690e0c0f76460a9a652e732c495c",
+  "version": "1.10.2-0017",
+  "file": "SuiviFilament-1.10.2-0017.spk",
+  "md5": "35c01c99830f78e47eb96d1bc0d4dbd1",
   "size": 921600,
-  "changelog": "Le filament restant s'affiche aussi en pourcentage sur chaque bobine."
+  "changelog": "Pastille de couleur sur chaque bobine selon le filament restant : vert, jaune, orange ou rouge."
 }
