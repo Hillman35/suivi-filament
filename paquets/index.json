@@ -1,7 +1,7 @@
 {
-  "version": "1.10.0-0015",
-  "file": "SuiviFilament-1.10.0-0015.spk",
-  "md5": "20e9567a24ce82c080636a0b02a801fe",
+  "version": "1.10.1-0016",
+  "file": "SuiviFilament-1.10.1-0016.spk",
+  "md5": "fda8690e0c0f76460a9a652e732c495c",
   "size": 921600,
-  "changelog": "Bouton Scanner : ajoutez une bobine avec une photo de son code-barres. Lecteur de code-barres USB ou Bluetooth dans les réglages. L'application retient les codes qu'elle ne connaît pas."
+  "changelog": "Le filament restant s'affiche aussi en pourcentage sur chaque bobine."
 }

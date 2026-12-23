@@ -3,6 +3,11 @@ const $ = (q, root = document) => root.querySelector(q);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const grams = v => `${Math.round(v).toLocaleString('fr-FR')} g`;
 const grams1 = v => `${(+v).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} g`;
+/* Part restante. Une bobine entamée n'affiche ni 100 % ni 0 % par simple arrondi. */
+const percent = s => {
+  const p = Math.min(Math.max(s.remaining_g / s.initial_g * 100, 0), 100);
+  return `${p > 0 && p < 1 ? 'moins de 1' : p > 99 && p < 100 ? 99 : Math.round(p)} %`;
+};
 const euros = v => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 const color = v => /^[0-9A-Fa-f]{6}$/.test(v || '') ? `#${v}` : '#888888';
 const slotName = s => s === 254 ? 'Bobine externe' : s < 4 ? `Emplacement ${s + 1}` : `AMS ${(s >> 2) + 1}, emplacement ${s % 4 + 1}`;
@@ -116,7 +121,7 @@ function renderPrinter() {
     let title, sub = '', art;
     if (s) {
       art = spoolArt(s); title = spoolName(s);
-      sub = `<span class="num ${s.remaining_g < S.low_g ? 'warn' : 'soft'}">${grams(s.remaining_g)}</span>`;
+      sub = `<span class="num ${s.remaining_g < S.low_g ? 'warn' : 'soft'}">${percent(s)}, ${grams(s.remaining_g)}</span>`;
     } else if (sl.present) {
       art = disc(sl.color, 1); title = sl.variant || sl.material || 'Bobine inconnue';
       sub = `<span class="warn small">${sl.tag ? 'Nouvelle bobine Bambu' : 'Quelle bobine ?'}</span>`;
@@ -155,8 +160,8 @@ function renderSpools() {
     const where = s.slot !== null ? slotName(s.slot) : s.location;
     return `<button class="spool ${s.archived ? 'archived' : ''}" data-act="spool" data-id="${s.id}">${spoolArt(s)}<span>
       <strong>${esc(spoolKind(s))}</strong>${spoolColor(s) ? `<span class="small">${esc(spoolColor(s))}</span>` : ''}<span class="small soft">${esc([s.brand, where].filter(Boolean).join(', '))}</span>
-      <span class="grams ${s.remaining_g < S.low_g && !s.archived ? 'warn' : ''}">${grams(s.remaining_g)}</span>
-      <span class="small soft num">sur ${grams(s.initial_g)}${s.archived ? ', archivée' : s.remaining_g < S.low_g ? ', bientôt vide' : ''}</span></span></button>`;
+      <span class="grams ${s.remaining_g < S.low_g && !s.archived ? 'warn' : ''}">${percent(s)}</span>
+      <span class="small soft num">${grams(s.remaining_g)} sur ${grams(s.initial_g)}${s.archived ? ', archivée' : s.remaining_g < S.low_g ? ', bientôt vide' : ''}</span></span></button>`;
   }).join('');
   if (!$('#cards')) {
     setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, un code, une marque" aria-label="Chercher une bobine" value="${esc(filter)}">
@@ -388,7 +393,7 @@ function spoolForm(s, preset = {}) {
 
 function spoolDetail(s) {
   open(`<h2>${esc(spoolName(s))}</h2><div class="row" style="align-items:center;margin-bottom:16px"><span class="big">${spoolArt(s)}</span>
-    <div><div class="grams">${grams1(s.remaining_g)}</div><div class="small soft">sur ${grams(s.initial_g)}${s.tag ? ', reconnue par sa puce' : ''}</div></div></div>
+    <div><div class="grams">${percent(s)}</div><div class="small soft">${grams1(s.remaining_g)} sur ${grams(s.initial_g)}${s.tag ? ', reconnue par sa puce' : ''}</div></div></div>
     <form><label>Filament restant (g)<input name="remaining_g" inputmode="decimal" value="${Math.round(s.remaining_g)}"></label>
     <label>Ou poids sur la balance (g)<input name="gross" inputmode="decimal"><small>Bobine comprise. ${grams(s.core_g)} seront déduits.</small></label>
     <div class="actions"><button class="main">Corriger le restant</button><button type="button" data-act="edit-spool" data-id="${s.id}">Modifier</button>
