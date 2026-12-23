@@ -175,7 +175,7 @@ function renderSpools() {
   }).join('');
   if (!$('#cards')) {
     setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, un code, une marque" aria-label="Chercher une bobine" value="${esc(filter)}">
-      <button data-act="check-file">Vérifier un fichier 3MF</button><button data-act="scan">Scanner</button><button class="main" data-act="new-spool">Ajouter une bobine</button></div><p id="summary" class="soft num"></p><div id="cards"></div>
+      <button data-act="scan">Scanner</button><button class="main" data-act="new-spool">Ajouter une bobine</button></div><p id="summary" class="soft num"></p><div id="cards"></div>
       <p id="arch" style="margin-top:16px"></p>`);
   }
   $('#summary').textContent = live.length
@@ -184,6 +184,13 @@ function renderSpools() {
     : `<div class="empty"><p>${S.spools.length ? 'Aucune bobine ne correspond.' : 'Aucune bobine enregistrée pour le moment.'}</p>${S.spools.length ? '' : '<p class="soft">Ajoutez celles que vous avez, avec le poids qu\'il leur reste.</p>'}</div>`;
   if ($('#cards').dataset.html !== body) { $('#cards').innerHTML = body; $('#cards').dataset.html = body; }
   $('#arch').innerHTML = S.spools.some(s => s.archived) ? `<button class="link" data-act="archived">${showArchived ? 'Masquer' : 'Afficher'} les bobines archivées</button>` : '';
+}
+
+function renderImport() {
+  setHtml(`<div class="empty drop"><p><strong>Importez un fichier 3MF${Scan.phone ? '' : ' ou déposez-le ici'}</strong></p>
+    <p><button class="main" data-act="check-file">Choisir un fichier</button></p>
+    <p class="soft">Vous voyez l'objet, les filaments nécessaires et ce qu'il vous manque.${Scan.phone ? '' : ' Vous pouvez ensuite l\'ouvrir dans Bambu Studio.'}</p>
+    ${S.keep_files ? '<p class="soft">L\'original est gardé sur le NAS et relié à son impression dans l\'historique.</p>' : ''}</div>`);
 }
 
 function renderHistory() {
@@ -227,7 +234,7 @@ async function renderSettings() {
     <h3 style="margin:22px 0 10px">Carte SD</h3>
     <p><button data-act="sd" ${s.host && s.has_code ? '' : 'disabled'}>Voir et libérer la carte SD</button></p>
     <label class="check"><input type="checkbox" id="sd-auto" ${s.sd_auto === '1' ? 'checked' : ''} ${s.host && s.has_code ? '' : 'disabled'}><span>Supprimer le fichier de la carte après chaque impression réussie<small>Seulement une fois son poids enregistré, dans les minutes qui suivent. Les fichiers présents au moment où vous cochez sont conservés. Un modèle copié ensuite à la main puis imprimé sera supprimé aussi. Pour relancer une impression supprimée, il faut la renvoyer depuis Bambu Studio.</small></span></label></div>
-    <div><h2>Fichiers 3MF</h2><p>Le NAS garde le fichier découpé de chaque impression et l'original des fichiers que vous vérifiez. Vous les enregistrez depuis l'historique.</p>
+    <div><h2>Fichiers 3MF</h2><p>Le NAS garde le fichier découpé de chaque impression et l'original des fichiers que vous importez. Vous les enregistrez depuis l'historique.</p>
     <label>Place maximale sur le NAS<select id="files-gb">${s.files_choices.map(g => `<option value="${g}" ${g === +s.files_gb ? 'selected' : ''}>${g ? `${g} Go` : 'Ne rien garder'}</option>`).join('')}</select></label>
     <p class="small soft" style="margin-top:8px">${s.files.count ? `Utilisé : ${megas(s.files.size)} pour ${s.files.count} fichier${s.files.count > 1 ? 's' : ''}.` : 'Aucune copie pour le moment.'} Quand la limite est atteinte, les copies les plus anciennes sont effacées. L'historique et les poids restent.</p></div>
     <div><h2>Lecteur de code-barres</h2>
@@ -324,6 +331,7 @@ async function refresh() {
   renderPrinter();
   if (tab === 'spools') renderSpools();
   if (tab === 'catalog') renderCatalog();
+  if (tab === 'import') renderImport();
   if (tab === 'history') renderHistory();
 }
 async function loadHistory(more) {
@@ -337,6 +345,7 @@ async function show(name) {
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
   if (name === 'history') { await loadHistory(); renderHistory(); }
   else if (name === 'settings') await renderSettings();
+  else if (name === 'import') renderImport();
   else if (name === 'catalog') { await loadCatalog(); if (tab === 'catalog') renderCatalog(); }
   else renderSpools();
 }
@@ -539,7 +548,7 @@ async function projectDialog(p) {
   const set = async id => { await api('PUT', `/api/prints/${p.id}/project`, { project_id: id }); await changed(id === null ? 'Original détaché' : 'Original joint'); };
   open(`<h2>Original de « ${esc(p.name)} »</h2><form>
     ${list.length ? `<label class="wide">Originaux déjà sur le NAS<select name="id"><option value="">Aucun</option>${list.map(x => `<option value="${x.id}" ${p.project && p.project.id === x.id ? 'selected' : ''}>${esc(x.name)}, ${new Date(x.created_at * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</option>`).join('')}</select></label>` : '<p class="wide">Aucun original sur le NAS pour le moment.</p>'}
-    <p class="wide small soft">L'original est le projet .3mf que vous enregistrez dans Bambu Studio. Les fichiers passés par « Vérifier un fichier 3MF » sont gardés tout seuls.</p>
+    <p class="wide small soft">L'original est le projet .3mf que vous enregistrez dans Bambu Studio. Les fichiers passés par « Importer un fichier » sont gardés tout seuls.</p>
     <p id="project-state" class="wide small" role="status"></p>
     <div class="actions">${list.length ? '<button class="main">Enregistrer</button>' : ''}<button type="button" id="project-file" class="${list.length ? '' : 'main'}">Choisir un fichier</button>${cancel}</div></form>`,
   f => set(f.id ? +f.id : null));

@@ -1,7 +1,7 @@
 {
-  "version": "1.14.0-0023",
-  "file": "SuiviFilament-1.14.0-0023.spk",
-  "md5": "50391425b3587bfec161a13e35109f36",
+  "version": "1.14.1-0024",
+  "file": "SuiviFilament-1.14.1-0024.spk",
+  "md5": "44384d35ee76407d8e20ab072401fcec",
   "size": 942080,
-  "changelog": "Historique : choisir entre l'original et le fichier découpé. L'original est gardé quand vous vérifiez un fichier 3MF, ou vous le joignez vous-même."
+  "changelog": "Nouvel onglet « Importer un fichier », avant l'historique. Il remplace le bouton « Vérifier un fichier 3MF »."
 }

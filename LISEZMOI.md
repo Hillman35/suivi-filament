@@ -47,7 +47,7 @@ Si le port 8484 est déjà pris, changez le nombre de gauche dans `docker-compos
 
 Dans l'**Historique**, chaque impression suivie propose jusqu'à deux fichiers :
 
-- **L'original** est le projet modifiable. L'imprimante ne le reçoit pas. L'application le garde quand vous passez par **Vérifier un fichier 3MF**, puis le relie à l'impression qui porte le même nom. **Joindre l'original** ou **Changer l'original** permet de choisir vous-même.
+- **L'original** est le projet modifiable. L'imprimante ne le reçoit pas. L'application le garde quand vous passez par **Importer un fichier**, puis le relie à l'impression qui porte le même nom. **Joindre l'original** ou **Changer l'original** permet de choisir vous-même.
 - **Le découpé** est le fichier envoyé à l'imprimante. Bambu Studio peut l'ouvrir pour l'aperçu et l'impression, sans pouvoir modifier l'objet ni redécouper.
 
 Avec Chrome ou Edge et une adresse en https (QuickConnect), la fenêtre « Enregistrer sous » permet de choisir le nom et le dossier. Sinon, c'est un téléchargement classique, dont vous choisissez le nom.
@@ -76,9 +76,9 @@ Dans **Bobines**, **Scanner** ouvre l'appareil photo du téléphone (ou un choix
 
 Bambu Lab ne publie pas ses codes-barres. La liste livrée vient de l'[Open Filament Database](https://github.com/SimplyPrint/open-filament-database) (licence MIT) et ne couvre pas toutes les couleurs. Un code inconnu est retenu dès la première bobine enregistrée avec lui, quelle que soit la marque. `python3 outils/codes_barres.py` prépare une liste à jour. Les licences des éléments d'autres auteurs sont dans `app/LICENCES.md`.
 
-## Vérifier un fichier 3MF
+## Importer un fichier 3MF
 
-Dans **Bobines**, choisissez **Vérifier un fichier 3MF** (ou déposez le fichier sur la page). L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur. S'il contient le modèle modifiable, une copie est aussi gardée sur le NAS pour l'historique, sauf si les réglages demandent de ne rien garder. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées, plateau par plateau.
+Dans l'onglet **Importer un fichier**, choisissez votre 3MF ou déposez-le. Vous pouvez aussi le déposer sur n'importe quelle page de l'application. L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur. S'il contient le modèle modifiable, une copie est aussi gardée sur le NAS pour l'historique, sauf si les réglages demandent de ne rien garder. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées, plateau par plateau.
 
 L'image de l'objet est celle que Bambu Studio enregistre dans le fichier. S'il n'y en a pas, l'application le dit.
 

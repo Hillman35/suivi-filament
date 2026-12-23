@@ -71,6 +71,8 @@ input, select { width: 100%; background: var(--panel); border: 1px solid var(--l
 .spool > span { min-width: 0; overflow-wrap: anywhere; }
 .grams { font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .archived { opacity: .6; }
+.drop p:last-child { margin-bottom: 0; }
+@media (max-width: 560px) { nav { gap: 10px; justify-content: space-between; overflow-x: auto; } nav button { font-size: .94rem; white-space: nowrap; flex: none; padding-inline: 0; } nav .long { display: none; } }
 .empty { text-align: center; padding: 46px 20px; border: 1px dashed var(--line); border-radius: 12px; }
 
 .print { display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
