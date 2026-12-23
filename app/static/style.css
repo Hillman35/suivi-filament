@@ -83,6 +83,10 @@ input, select { width: 100%; background: var(--panel); border: 1px solid var(--l
 .row { display: flex; gap: 14px; flex-wrap: wrap; }
 
 dialog { border: 0; border-radius: 14px; padding: 24px; width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); background: var(--panel); color: var(--ink); }
+.crossbar { position: sticky; top: 0; z-index: 3; height: 0; display: flex; justify-content: flex-end; }
+.cross { flex: none; width: 40px; height: 40px; min-height: 0; margin: -10px -10px 0 0; padding: 0; display: grid; place-items: center; border-radius: 50%; background: var(--panel); }
+.cross svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.crossbar + h2, .crossbar + form > h2:first-child { padding-right: 40px; overflow-wrap: anywhere; }
 dialog::backdrop { background: rgb(10 20 17 / .5); }
 form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 form .wide, .actions { grid-column: 1 / -1; }

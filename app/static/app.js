@@ -326,10 +326,16 @@ async function changed(text) {
 
 /* ------------------------------------------------------------ fenêtres */
 let onSubmit = null;
+/* Croix de fermeture. Ajoutée après l'ouverture, pour que le premier champ garde le curseur. */
+function addCross(d) {
+  d.insertAdjacentHTML('afterbegin', '<div class="crossbar"><button type="button" class="cross" aria-label="Fermer" title="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>');
+  d.querySelector('.cross').onclick = () => d.close();
+}
 function open(html, submit) {
   onSubmit = submit;
   const d = $('#dialog'); d.innerHTML = html;
   if (!d.open) d.showModal();
+  addCross(d);
 }
 const cancel = '<button type="button" data-act="close">Annuler</button>';
 
@@ -724,7 +730,7 @@ function warnMissing(lines, go) {
     <div class="actions"><button type="button" class="main" id="send-anyway">Envoyer quand même</button><button type="button" id="send-not">Annuler</button></div>`;
   $('#send-anyway').onclick = () => { d.close(); go(); };
   $('#send-not').onclick = () => d.close();
-  d.showModal(); $('#send-not').focus();
+  d.showModal(); addCross(d); $('#send-not').focus();
 }
 
 function fileDialog(file, data) {

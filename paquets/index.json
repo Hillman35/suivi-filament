@@ -1,7 +1,7 @@
 {
-  "version": "1.12.1-0020",
-  "file": "SuiviFilament-1.12.1-0020.spk",
-  "md5": "866f1cb47874d6ba92390be611719f3b",
+  "version": "1.12.2-0021",
+  "file": "SuiviFilament-1.12.2-0021.spk",
+  "md5": "0f388b4879f2acaed6c529ac1063ee26",
   "size": 931840,
-  "changelog": "Fichier 3MF non découpé : filaments de chaque plateau, image de l'objet terminé et image des plateaux."
+  "changelog": "Une croix en haut à droite ferme chaque fenêtre, même après défilement."
 }
