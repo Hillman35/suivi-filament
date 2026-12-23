@@ -1,0 +1,1 @@
+Première version pour Windows, avec les fonctions de la version 1.19 du NAS.

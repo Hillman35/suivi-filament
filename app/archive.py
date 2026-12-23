@@ -18,9 +18,14 @@ import threading
 import zipfile
 from xml.etree import ElementTree
 
-from . import folders
 from .db import now
 from .handoff import safe_name
+from .system import MACHINE, WINDOWS
+
+if WINDOWS:
+    from . import folders_windows as folders
+else:
+    from . import folders
 
 log = logging.getLogger("archive")
 
@@ -149,7 +154,7 @@ class Archive:
     def _write(self, source: str, key: str, folder: str, name: str):
         """Copie source dans folder sous un nom libre, puis l'inscrit."""
         if shutil.disk_usage(folder).free < os.path.getsize(source) + SPARE:
-            raise ValueError("Le NAS est presque plein, la copie n'a pas été gardée.")
+            raise ValueError(f"Le {MACHINE} est presque plein, la copie n'a pas été gardée.")
         part = os.path.join(folder, f".{key[:16]}{PART}")
         try:
             shutil.copyfile(source, part)
@@ -223,9 +228,9 @@ class Archive:
         """Range une copie. Lève ValueError, avec un message pour la personne, si elle ne peut pas être gardée."""
         size = os.path.getsize(source)
         if not self.limit():
-            raise ValueError("Les réglages demandent de ne garder aucun fichier 3MF sur le NAS.")
+            raise ValueError(f"Les réglages demandent de ne garder aucun fichier 3MF sur le {MACHINE}.")
         if size > self.limit():
-            raise ValueError("Ce fichier dépasse la place prévue sur le NAS. Augmentez-la dans les réglages.")
+            raise ValueError(f"Ce fichier dépasse la place prévue sur le {MACHINE}. Augmentez-la dans les réglages.")
         try:
             model = has_model(source)
         except zipfile.BadZipFile:

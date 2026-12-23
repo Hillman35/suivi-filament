@@ -15,6 +15,8 @@ import threading
 import time
 import unicodedata
 
+from .system import MACHINE
+
 KEEP = 15 * 60
 MAX_SIZE = 500 * 1024 * 1024        # limite de Bambu Studio
 PORT = int(os.environ.get("PORT", 8080))
@@ -54,7 +56,12 @@ class Handoff:
     def _expire(self):
         with self.lock:
             for token in [t for t, i in self.items.items() if time.time() > i["until"]]:
-                os.path.exists(self.items[token]["file"]) and os.unlink(self.items[token]["file"])
+                try:
+                    os.unlink(self.items[token]["file"])
+                except FileNotFoundError:
+                    pass
+                except OSError:         # Windows garde un fichier encore en lecture : effacé la fois suivante
+                    continue
                 del self.items[token]
 
     def _later(self):
@@ -68,7 +75,7 @@ class Handoff:
             raise ValueError("Bambu Studio n'accepte pas les fichiers de plus de 500 Mo par ce moyen.")
         os.makedirs(self.root, exist_ok=True)
         if shutil.disk_usage(self.root).free < size + 200 * 1024 * 1024:
-            raise ValueError("Il n'y a pas assez de place sur le NAS pour préparer ce fichier.")
+            raise ValueError(f"Il n'y a pas assez de place sur le {MACHINE} pour préparer ce fichier.")
         token = secrets.token_hex(16)
         with self.lock:
             if len(self.items) >= 10:

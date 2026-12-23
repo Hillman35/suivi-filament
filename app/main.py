@@ -11,14 +11,18 @@ from .tracker import Tracker
 from .web import create_app
 
 
-def build():
-    data_dir = os.environ.get("DATA_DIR", "./data")
+def parts(data_dir: str):
+    """Base, suivi et imprimante, prêts à servir."""
     os.makedirs(data_dir, exist_ok=True)
     db = DB(os.path.join(data_dir, "filaments.db"))
     tracker = Tracker(db, data_dir)
     printer = Printer(db, tracker)
     printer.configure()
-    return create_app(db, tracker, printer)
+    return db, tracker, printer
+
+
+def build():
+    return create_app(*parts(os.environ.get("DATA_DIR", "./data")))
 
 
 if __name__ == "__main__":

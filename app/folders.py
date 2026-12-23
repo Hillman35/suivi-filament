@@ -4,8 +4,12 @@ Le paquet a son propre utilisateur, sans droit sur les dossiers partagés tant q
 from __future__ import annotations
 
 import os
-import pwd
 import re
+
+try:
+    import pwd
+except ImportError:       # Windows : voir folders_windows.py
+    pwd = None
 
 ROOT = "/"           # les volumes de DSM sont à la racine ; changé par les tests
 VOLUME = re.compile(r"volume(USB|SATA)?\d+$")
