@@ -47,7 +47,7 @@ Si le port 8484 est déjà pris, changez le nombre de gauche dans `docker-compos
 
 La fiche d'une bobine propose les gammes et couleurs publiées par Bambu Lab avec Bambu Studio, sur GitHub. Le NAS cherche une nouvelle version au plus une fois par semaine, ou avec **Actualiser**. Sans accès à Internet, la copie livrée avec l'application est utilisée.
 
-L'onglet **Catalogue Bambu** montre toutes les couleurs, celles que vous avez en stock, et un lien vers leur page dans la boutique européenne.
+L'onglet **Catalogue Bambu** montre toutes les couleurs, celles que vous avez en stock, et un lien vers leur page dans la boutique européenne. Le stock en ligne est affiché séparément pour la recharge et la version avec bobine. **Vérifier le stock en ligne** le relit tout de suite, au plus une fois par minute.
 
 ## Vérifier un fichier 3MF
 

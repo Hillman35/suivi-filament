@@ -408,14 +408,18 @@ function confirmBox(title, text, action, run) {
 /* ------------------------------------------------------------ catalogue Bambu et stock */
 const browse = { range: 'PLA Basic', words: '', stock: '' };
 
-/* Une ligne d'achat par couleur : l'offre disponible, sinon la première. */
+/* Stock en ligne d'une couleur, séparé entre la recharge et la version avec bobine. */
 function storeLink(code) {
   const shop = shopOffers[code];
   if (!shop) return '<span class="small soft">Boutique…</span>';
-  const o = shop.offers.find(x => x.stock) || shop.offers[0];
-  const text = !o ? (shop.read ? 'Plus en vente' : '') : o.stock ? (o.price && o.currency === 'EUR' ? euros(o.price) : '') : 'En rupture';
-  return `<span class="small ${o && o.stock ? '' : 'soft'}">${text}</span>
-    <a class="button" href="${esc((o || shop).url)}" target="_blank" rel="noopener noreferrer">${!o && shop.read ? 'Voir la gamme' : 'Boutique'}</a>`;
+  const out = (url, text) => `<a class="button" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+  if (!shop.offers.length) return `<div class="offer"><span class="small soft">${shop.read ? 'Plus en vente' : 'Stock en ligne inconnu'}</span>${out(shop.url, shop.read ? 'Voir la gamme' : 'Boutique')}</div>`;
+  return [[true, 'Recharge'], [false, 'Avec bobine']].map(([refill, label]) => {
+    const list = shop.offers.filter(o => o.refill === refill);
+    if (!list.length) return `<div class="offer"><span class="small soft">${label} : non proposé</span></div>`;
+    return list.map(o => `<div class="offer"><span class="small"><strong>${label}</strong>${/^1\s*kg$/i.test(o.weight) ? '' : ` ${esc(o.weight)}`}${o.price && o.currency === 'EUR' ? `, ${euros(o.price)}` : ''}<br>
+      <span class="${o.stock ? 'ok' : 'warn'}">${o.stock ? 'En stock en ligne' : `En rupture${o.back ? `, retour prévu le ${new Date(o.back * 1000).toLocaleDateString('fr-FR')}` : ''}`}</span></span>${out(o.url, 'Boutique')}</div>`).join('');
+  }).join('');
 }
 
 function renderCatalog() {
@@ -429,22 +433,37 @@ function renderCatalog() {
     const ranges = [...new Set(catalog.items.map(i => i.range))].sort((a, b) => a.localeCompare(b, 'fr'));
     setHtml(`<div class="bar"><input id="browse-words" class="grow" type="search" placeholder="Chercher une couleur ou un code dans tout le catalogue" aria-label="Chercher dans le catalogue" value="${esc(browse.words)}">
       <select id="browse-range" aria-label="Gamme"><option value="">Toutes les gammes</option>${ranges.map(r => `<option ${r === browse.range ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
-      <select id="browse-stock" aria-label="Stock"><option value="">Tout afficher</option><option value="yes" ${browse.stock === 'yes' ? 'selected' : ''}>En stock chez moi</option><option value="no" ${browse.stock === 'no' ? 'selected' : ''}>Pas en stock</option></select></div>
-      <p id="browse-sum" class="soft num"></p><div id="cat-list"></div>`);
+      <select id="browse-stock" aria-label="Stock"><option value="">Tout afficher</option><option value="yes" ${browse.stock === 'yes' ? 'selected' : ''}>Chez moi</option><option value="no" ${browse.stock === 'no' ? 'selected' : ''}>Pas chez moi</option></select></div>
+      <div class="bar"><p id="browse-sum" class="soft num grow"></p><button id="browse-check">Vérifier le stock en ligne</button></div><div id="cat-list"></div>`);
     $('#browse-words').oninput = e => { browse.words = e.target.value; renderCatalog(); };
     $('#browse-range').onchange = e => { browse.range = e.target.value; browse.words = $('#browse-words').value = ''; renderCatalog(); };
+    $('#browse-check').onclick = guard(async e => {
+      e.target.disabled = true; e.target.textContent = 'Vérification…';
+      try {
+        // Les prix se relisent gamme par gamme, celles à l'écran d'abord.
+        checkedAt = Date.now();
+        Object.keys(shopOffers).forEach(c => delete shopOffers[c]);
+        const colors = api('POST', '/api/catalog/refresh').then(c => { catalog = c; }, () => toast('Liste des couleurs non actualisée. Le stock est vérifié quand même.'));
+        const first = [...document.querySelectorAll('.range')].find(x => x.getBoundingClientRect().bottom > 0);
+        await Promise.all([colors, first && askOffers(first.dataset.codes.split(','))]);
+        if (tab !== 'catalog') return;
+        delete $('#cat-list').dataset.html; renderCatalog();
+        const known = first && shopOffers[first.dataset.codes.split(',')[0]];
+        toast(known && known.read && known.at * 1000 > checkedAt - 65000 ? 'Stock en ligne vérifié' : 'La boutique n\'a pas répondu. Réessayez plus tard.');
+      } finally { e.target.disabled = false; e.target.textContent = 'Vérifier le stock en ligne'; }
+    });
     $('#browse-stock').onchange = e => { browse.stock = e.target.value; renderCatalog(); };
   }
   const want = plain(browse.words).split(/\s+/).filter(Boolean);
   const base = catalog.items.filter(i => want.length ? want.every(w => plain(`${i.range} ${i.name} ${i.code}`).includes(w)) : !browse.range || i.range === browse.range);
   const found = base.filter(i => !browse.stock || stock.has(i.code) === (browse.stock === 'yes'));
-  $('#browse-sum').textContent = `${base.filter(i => stock.has(i.code)).length} couleur(s) en stock sur ${base.length}.`;
+  $('#browse-sum').textContent = `${base.filter(i => stock.has(i.code)).length} couleur(s) chez moi sur ${base.length}.`;
   const groups = new Map();
   for (const i of found) groups.set(i.range, [...(groups.get(i.range) || []), i]);
-  const html = [...groups].map(([range, items]) => `<section class="range" data-codes="${items.map(i => esc(i.code)).join(',')}"><h2>${esc(range)}</h2><div class="spools">${items.map(i => {
+  const html = [...groups].map(([range, items]) => `<section class="range" data-codes="${items.map(i => esc(i.code)).join(',')}"><h2>${esc(range)}</h2><p class="small soft" data-at="${esc(items[0].code)}">${readAt(items[0].code)}</p><div class="spools">${items.map(i => {
     const have = stock.get(i.code);
     return `<div class="color ${have ? 'have' : ''}"><i class="dot" style="background:${swatch(i.colors)}"></i><div><strong>${esc(i.name || i.code)}</strong> <span class="small soft">(${esc(i.code)})</span>
-      <div class="small ${have ? 'ok' : 'soft'}">${have ? `En stock : ${have.n} bobine${have.n > 1 ? 's' : ''}, ${grams(have.g)}` : 'Pas en stock'}</div></div><div class="shop" data-shop="${esc(i.code)}">${storeLink(i.code)}</div></div>`;
+      <div class="small ${have ? 'ok' : 'soft'}">${have ? `Chez moi : ${have.n} bobine${have.n > 1 ? 's' : ''}, ${grams(have.g)}` : 'Pas chez moi'}</div></div><div class="shop" data-shop="${esc(i.code)}">${storeLink(i.code)}</div></div>`;
   }).join('')}</div></section>`).join('') || '<div class="empty"><p>Aucune couleur ne correspond.</p></div>';
   const list = $('#cat-list');
   if (list.dataset.html === html) return;
@@ -454,16 +473,20 @@ function renderCatalog() {
   rangeWatch = new IntersectionObserver(seen => seen.filter(x => x.isIntersecting).forEach(x => { rangeWatch.unobserve(x.target); askOffers(x.target.dataset.codes.split(',')); }), { rootMargin: '200px' });
   list.querySelectorAll('.range').forEach(x => rangeWatch.observe(x));
 }
+const readAt = code => { const s = shopOffers[code]; return s && s.read ? `Stock en ligne lu le ${new Date(s.at * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : ''; };
+let checkedAt = 0;
 let rangeWatch = null;
 const asked = new Set();
 async function askOffers(codes) {
   codes = codes.filter(c => !shopOffers[c] && !asked.has(c));
   if (!codes.length) return;
   codes.forEach(c => asked.add(c));
-  try { Object.assign(shopOffers, await api('GET', `/api/shop?codes=${codes.join(',')}`)); }
+  const age = checkedAt ? `&max_age=${Math.round((Date.now() - checkedAt) / 1000)}` : '';
+  try { Object.assign(shopOffers, await api('GET', `/api/shop?codes=${codes.join(',')}${age}`)); }
   catch { document.querySelectorAll('[data-shop]').forEach(x => { if (codes.includes(x.dataset.shop)) x.innerHTML = '<span class="small soft">Boutique injoignable</span>'; }); return; }
   finally { codes.forEach(c => asked.delete(c)); }
   document.querySelectorAll('[data-shop]').forEach(x => { if (codes.includes(x.dataset.shop)) x.innerHTML = storeLink(x.dataset.shop); });
+  document.querySelectorAll('[data-at]').forEach(x => { x.textContent = readAt(x.dataset.at); });
 }
 
 /* ------------------------------------------------------------ fichier 3MF */

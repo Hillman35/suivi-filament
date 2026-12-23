@@ -131,10 +131,11 @@ a.button.main { background: var(--accent); border-color: var(--accent); color: v
 #buy .row { gap: 8px; margin-top: 8px; }
 .range { margin-bottom: 26px; }
 .bar select { width: auto; }
-.color { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.range h2 { margin-bottom: 2px; }
+.color { display: grid; grid-template-columns: 34px 1fr; align-items: center; align-content: start; gap: 4px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
 .color.have { border-color: var(--ok); }
 .color .dot { width: 34px; height: 34px; }
 .color > div { min-width: 0; }
-.color .shop { margin-left: auto; text-align: right; flex: none; }
-.color .shop span { display: block; margin-bottom: 4px; }
-.color .shop .button { display: inline-block; padding: 5px 11px; }
+.color .shop { grid-column: 1 / -1; }
+.offer { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+.offer .button { padding: 5px 11px; flex: none; }

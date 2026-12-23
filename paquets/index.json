@@ -1,7 +1,7 @@
 {
-  "version": "1.9.0-0012",
-  "file": "SuiviFilament-1.9.0-0012.spk",
-  "md5": "1227bbcff8fae739d3603d46d7da223c",
+  "version": "1.9.1-0013",
+  "file": "SuiviFilament-1.9.1-0013.spk",
+  "md5": "4b6fb71eb190b6cdc107ea3ceabe87c8",
   "size": 819200,
-  "changelog": "Un onglet Catalogue Bambu montre toutes les couleurs, celles en stock chez vous et un lien vers la boutique."
+  "changelog": "Le catalogue Bambu montre le stock en ligne, séparé entre recharge et avec bobine, avec un bouton pour le vérifier."
 }

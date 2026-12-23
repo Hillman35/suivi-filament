@@ -19,6 +19,7 @@ STORE = "https://eu.store.bambulab.com"
 STAY = "skr=yes"       # sans cela, la boutique renvoie vers celle du pays où se trouve le visiteur
 FRESH = 6 * 3600
 RETRY = 600
+SOONEST = 60            # secondes entre deux lectures d'une même page, même sur demande
 MAX_SIZE = 8 * 1024 * 1024
 
 # Page de la boutique pour chaque gamme du catalogue. Une gamme absente passe par la recherche.
@@ -44,6 +45,9 @@ def page_of(item: dict) -> str:
 def variants(html: str) -> dict[str, list[dict]]:
     """Offres par code couleur, d'après la fiche publique : « PLA Basic - Orange (10300) / Refill / 1kg »."""
     out: dict[str, list[dict]] = {}
+    # Le retour prévu d'un article en rupture n'est que dans les données internes de la page, coupées en morceaux.
+    inner = re.sub(r'"\]\)</script><script>self\.__next_f\.push\(\[1,"', "", html).replace('\\"', '"')
+    back = dict(re.findall(r'\{"id":"(\d+)","price":[^{}]*?"isSoldOut":true,"eta":"(\d{13})"', inner))
     for block in re.findall(r"<script[^>]*application/ld\+json[^>]*>(.*?)</script>", html, re.S):
         try:
             data = json.loads(block)
@@ -63,7 +67,8 @@ def variants(html: str) -> dict[str, list[dict]]:
                     "id": number[1], "refill": bool(re.search(r"/\s*refill", name, re.I)),
                     "weight": name.rsplit("/", 1)[-1].strip(), "currency": str(offer.get("priceCurrency") or ""),
                     "price": float(price) if re.fullmatch(r"\d+(\.\d+)?", str(price)) else None,
-                    "stock": str(offer.get("availability", "")).endswith("InStock")})
+                    "stock": str(offer.get("availability", "")).endswith("InStock"),
+                    "back": int(back[number[1]]) // 1000 if number[1] in back else None})
     return out
 
 
@@ -71,16 +76,19 @@ class Shop:
     def __init__(self, store: str = STORE):
         self.store = store
         self.lock = threading.Lock()
-        self.pages: dict[str, tuple[float, dict]] = {}      # page -> (à relire après, offres)
+        self.pages: dict[str, tuple[float, dict]] = {}      # page -> (heure de lecture, offres)
+        self.failed: dict[str, float] = {}
 
     def _read_url(self, page: str) -> str:
         return f"{self.store}/products/{page}" + (f"?{STAY}" if self.store.startswith("http") else "")
 
-    def _page(self, page: str) -> dict:
+    def _page(self, page: str, max_age: float) -> tuple[float, dict]:
         with self.lock:
-            until, offers = self.pages.get(page, (0.0, {}))
-        if time.monotonic() < until:
-            return offers
+            at, offers = self.pages.get(page, (0.0, {}))
+        if time.time() - at < max(SOONEST, min(max_age, FRESH if offers else RETRY)):
+            return at, offers
+        if offers and time.time() - self.failed.get(page, 0) < SOONEST:
+            return at, offers
         try:
             request = urllib.request.Request(self._read_url(page), headers={
                 "User-Agent": "suivi-filament", "Accept": "text/html", "Accept-Language": "en"})
@@ -88,10 +96,12 @@ class Shop:
                 offers = variants(reply.read(MAX_SIZE).decode("utf-8", "replace"))
         except Exception as error:
             log.warning("Boutique Bambu Lab, page %s : %s", page, error)
-            offers = {}
+            self.failed[page] = time.time()
+            if offers:              # garde les prix déjà lus, avec leur heure
+                return at, offers
         with self.lock:
-            self.pages[page] = (time.monotonic() + (FRESH if offers else RETRY), offers)
-        return offers
+            self.pages[page] = (time.time(), offers)
+        return time.time(), offers
 
     def link(self, item: dict, number: str = "") -> str:
         page = page_of(item)
@@ -99,14 +109,14 @@ class Shop:
             return f"{self.store}/fr/search?" + urllib.parse.urlencode({"q": item["range"]}) + f"&{STAY}"
         return f"{self.store}/fr/products/{page}" + (f"?id={number}&{STAY}" if number else f"?{STAY}")
 
-    def offers(self, items: list[dict]) -> dict[str, dict]:
+    def offers(self, items: list[dict], max_age: float = FRESH) -> dict[str, dict]:
         pages = sorted({p for p in map(page_of, items) if p})
         with ThreadPoolExecutor(4) as pool:
-            known = dict(zip(pages, pool.map(self._page, pages)))
+            known = dict(zip(pages, pool.map(lambda p: self._page(p, max_age), pages)))
         out = {}
         for item in items:
-            page = known.get(page_of(item), {})
+            at, page = known.get(page_of(item), (0, {}))
             found = page.get(item["code"], [])
-            out[item["code"]] = {"url": self.link(item), "read": bool(page),      # page lue : une couleur absente n'est pas en vente
+            out[item["code"]] = {"url": self.link(item), "read": bool(page), "at": int(at),      # page lue : une couleur absente n'est pas en vente
                                  "offers": [{**o, "url": self.link(item, o["id"])} for o in found]}
         return out
