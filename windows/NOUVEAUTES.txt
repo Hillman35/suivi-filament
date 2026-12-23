@@ -1,1 +1,2 @@
-Première version pour Windows, avec les fonctions de la version 1.19 du NAS.
+Les réglages sont rangés en onglets, avec un ! sur celui qui demande une action.
+Nouvel onglet Base de données : sauvegarder, importer une sauvegarde, et purger l'historique, les bobines ou tout, avec une copie de sécurité juste avant.
