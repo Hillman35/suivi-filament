@@ -1,7 +1,7 @@
 {
-  "version": "1.12.0-0019",
-  "file": "SuiviFilament-1.12.0-0019.spk",
-  "md5": "2db58f2bdfb04ba9b34ce98d2488e71a",
+  "version": "1.12.1-0020",
+  "file": "SuiviFilament-1.12.1-0020.spk",
+  "md5": "866f1cb47874d6ba92390be611719f3b",
   "size": 931840,
-  "changelog": "Fichier 3MF : image de l'objet, bouton pour l'ouvrir dans Bambu Studio, et avertissement s'il vous manque du filament."
+  "changelog": "Fichier 3MF non découpé : filaments de chaque plateau, image de l'objet terminé et image des plateaux."
 }

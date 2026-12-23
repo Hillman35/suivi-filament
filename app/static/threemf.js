@@ -34,10 +34,10 @@ const ThreeMF = (() => {
     return entries;
   }
 
-  async function open(file, entries, name) {
+  async function open(file, entries, name, max = MAX) {
     const e = entries.get(name.toLowerCase());
     if (!e) return null;
-    if (e.size > MAX || (e.method !== 0 && e.method !== 8)) throw new Error('Ce fichier 3MF est dans un format inattendu.');
+    if (e.size > max || (e.method !== 0 && e.method !== 8)) throw new Error('Ce fichier 3MF est dans un format inattendu.');
     const head = await view(file, e.at, e.at + 30), from = e.at + 30 + u16(head, 26) + u16(head, 28);
     const raw = file.slice(from, from + e.packed);
     const stream = e.method === 8 ? raw.stream().pipeThrough(new DecompressionStream('deflate-raw')) : raw.stream();
@@ -45,11 +45,10 @@ const ThreeMF = (() => {
   }
   const readText = async (...a) => { const r = await open(...a); return r && r.text(); };
 
-  /* Images que Bambu Studio range dans le fichier : une par plateau, sinon celle du projet. [{ no, blob }] */
+  /* Images rangées dans le fichier : celle du projet (no vide) et une par plateau. [{ no, blob }] */
   async function covers(file, entries) {
     const plates = [...entries.keys()].map(n => /^metadata\/plate_(\d+)\.png$/.exec(n)).filter(Boolean).sort((a, b) => a[1] - b[1]);
-    const names = plates.length ? plates.map(m => [m[1], m[0]])
-      : ['auxiliaries/.thumbnails/thumbnail_3mf.png', 'auxiliaries/.thumbnails/thumbnail_middle.png', 'metadata/thumbnail.png'].filter(n => entries.has(n)).slice(0, 1).map(n => ['', n]);
+    const names = ['auxiliaries/.thumbnails/thumbnail_middle.png', 'auxiliaries/.thumbnails/thumbnail_3mf.png', 'metadata/thumbnail.png'].filter(n => entries.has(n)).slice(0, 1).map(n => ['', n]).concat(plates.map(m => [m[1], m[0]]));
     const found = await Promise.all(names.map(async ([no, name]) => {
       try { return { no, blob: new Blob([await (await open(file, entries, name)).arrayBuffer()], { type: 'image/png' }) }; }
       catch { return null; }          // une image abîmée n'empêche pas la vérification
@@ -69,7 +68,50 @@ const ThreeMF = (() => {
   };
   const meta = (node, key) => [...node.children].find(c => c.tagName === 'metadata' && c.getAttribute('key') === key)?.getAttribute('value');
 
-  /* { sliced, plates: [{ no, name, needs: [{ material, color, label, grams|null, maybe }] }], covers: [{ no, blob }] } */
+  /* Un modèle peint au pinceau utilise des couleurs que les fiches ne citent pas. On cherche la marque sans garder le modèle. */
+  async function painted(file, entries) {
+    for (const [name] of [...entries].filter(([n]) => /^3d\/.*\.model$/.test(n)).sort((a, b) => a[1].size - b[1].size)) {
+      const response = await open(file, entries, name, Infinity), reader = response.body.getReader(), text = new TextDecoder('latin1');
+      for (let rest = '', part; !(part = await reader.read()).done;) {
+        rest += text.decode(part.value, { stream: true });
+        if (/paint_color=|mmu_segmentation=/.test(rest)) { reader.cancel(); return true; }
+        rest = rest.slice(-32);
+      }
+    }
+    return false;
+  }
+
+  /* Fichier non découpé : filaments demandés par chaque plateau, d'après les réglages de ses objets. */
+  const SLOT = /^(extruder|(wall|sparse_infill|solid_infill|support|support_interface)_filament)$/;
+  function slots(model, settings, layers) {
+    const own = node => [...node.children].filter(c => c.tagName === 'metadata' && SLOT.test(c.getAttribute('key')) && Number(c.getAttribute('value')) > 0)
+      .map(c => [c.getAttribute('key'), Number(c.getAttribute('value'))]);
+    const objects = new Map();
+    for (const o of model.querySelectorAll('config > object')) {
+      const mine = own(o), main = (mine.find(([k]) => k === 'extruder') || [0, 1])[1], used = new Set(mine.filter(([k]) => k !== 'extruder').map(([, v]) => v));
+      const parts = [...o.children].filter(c => c.tagName === 'part');
+      if (!parts.length) used.add(main);
+      for (const p of parts) {
+        const theirs = own(p);
+        if (!theirs.some(([k]) => k === 'extruder')) used.add(main);
+        theirs.forEach(([, v]) => used.add(v));
+      }
+      objects.set(o.getAttribute('id'), used);
+    }
+    const common = Object.keys(settings).filter(k => SLOT.test(k) && k !== 'extruder' && (!k.startsWith('support') || String(settings.enable_support) === '1'))
+      .map(k => Number(settings[k])).filter(v => v > 0);
+    const changes = no => layers ? [...layers.querySelectorAll('plate')].filter(p => p.querySelector('plate_info')?.getAttribute('id') === no)
+      .flatMap(p => [...p.querySelectorAll('layer[type="2"]')].map(l => Number(l.getAttribute('extruder')))) : [];
+    const plates = [...model.querySelectorAll('config > plate')].map(p => {
+      const no = meta(p, 'plater_id') || '1', used = [...p.querySelectorAll('model_instance')].flatMap(i => [...objects.get(meta(i, 'object_id')) || []]);
+      return { no, name: meta(p, 'plater_name') || '', used: new Set(used.length ? [...used, ...common, ...changes(no)] : []) };
+    }).filter(p => p.used.size);
+    if (plates.length) return plates;
+    const used = new Set([...objects.values()].flatMap(o => [...o]));
+    return used.size ? [{ no: '1', name: '', used: new Set([...used, ...common, ...changes('1')]) }] : [];
+  }
+
+  /* { sliced, plates: [{ no, name, needs: [{ material, color, label, slot, grams|null, maybe }] }], covers: [{ no, blob }] } */
   async function read(file) {
     const entries = await zipIndex(file);
     const [slice, project, model] = await Promise.all(['slice_info', 'project_settings', 'model_settings']
@@ -87,7 +129,7 @@ const ThreeMF = (() => {
     for (const p of slice ? xml(slice).querySelectorAll('plate') : []) {
       const needs = [...p.children].filter(c => c.tagName === 'filament').map(f => {
         const i = Number(f.getAttribute('id')) - 1;
-        return { material: f.getAttribute('type') || types[i] || '', color: hex(f.getAttribute('color')) || hex(colors[i]), label: label(i),
+        return { material: f.getAttribute('type') || types[i] || '', color: hex(f.getAttribute('color')) || hex(colors[i]), label: label(i), slot: i + 1,
           grams: Number(f.getAttribute('used_g')) || 0 };
       }).filter(n => n.grams > 0);
       const no = meta(p, 'index') || String(plates.length + 1);
@@ -96,21 +138,29 @@ const ThreeMF = (() => {
     if (plates.length) return { sliced: true, plates, total: Math.max(plates.length, Object.keys(plateNames).length), covers: pictures };
 
     if (!types.length) throw new Error('Ce 3MF n\'indique aucun filament. Ouvrez-le dans Bambu Studio, découpez-le, puis exportez le plateau découpé.');
-    const used = new Set();
-    for (const m of modelDoc ? modelDoc.querySelectorAll('object metadata[key="extruder"]') : []) used.add(Number(m.getAttribute('value')) || 1);
-    const needs = types.map((t, i) => ({ material: t, color: hex(colors[i]), label: label(i), grams: null, maybe: used.size > 0 && !used.has(i + 1) }));
-    return { sliced: false, plates: [{ no: '1', name: '', needs }], total: 1, covers: pictures };
+    const layers = await readText(file, entries, 'Metadata/custom_gcode_per_layer.xml');
+    let found = modelDoc ? slots(modelDoc, settings, layers ? xml(layers) : null) : [];
+    const known = found.length > 0;
+    if (!known) found = [{ no: '1', name: '', used: new Set(types.map((t, i) => i + 1)) }];
+    // Un modèle illisible ou peint laisse un doute : les autres filaments du projet restent affichés comme possibles.
+    const doubt = known && types.length > 1 && await painted(file, entries).catch(() => true);
+    const listed = found.map(p => ({ no: p.no, name: p.name, needs: types.map((t, i) => ({ material: t, color: hex(colors[i]), label: label(i), slot: i + 1, grams: null, maybe: !p.used.has(i + 1) }))
+      .filter(n => doubt || !n.maybe) })).filter(p => p.needs.length);
+    return { sliced: false, plates: listed, total: listed.length, covers: pictures };
   }
 
-  /* Réunit les plateaux choisis : le même filament sur deux plateaux ne compte qu'une fois, avec son poids total. */
+  /* Réunit les plateaux choisis : le même filament sur deux plateaux ne compte qu'une fois, avec son poids total.
+     Sans poids, c'est l'emplacement dans le projet qui dit s'il s'agit du même filament. */
   function merge(plates) {
     const all = new Map();
     for (const n of plates.flatMap(p => p.needs)) {
-      const key = [n.material, n.color, n.label].join('|'), old = all.get(key);
-      if (!old || n.grams === null) all.set(old ? `${key}|${all.size}` : key, { ...n });
+      const key = n.grams === null ? n.slot : [n.material, n.color, n.label].join('|'), old = all.get(key);
+      if (!old) all.set(key, { ...n });
+      else if (n.grams === null) old.maybe = old.maybe && n.maybe;
       else old.grams += n.grams;
     }
-    return [...all.values()];
+    const merged = [...all.values()];
+    return merged.some(n => n.grams === null) ? merged.sort((a, b) => a.slot - b.slot) : merged;
   }
 
   const family = m => String(m || '').trim().toUpperCase().split(/\s+/)[0];

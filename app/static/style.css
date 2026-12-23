@@ -129,7 +129,8 @@ summary { cursor: pointer; padding: 11px 0; font-weight: 600; }
 #pictures { margin-bottom: 14px; }
 #pictures figure { margin: 0; text-align: center; }
 #pictures img { display: block; width: 100%; height: 240px; object-fit: contain; border-radius: 10px; background: #dfe4e1; }
-#pictures.many { display: flex; gap: 10px; overflow-x: auto; }
+#pictures.many .whole { height: 240px; margin-bottom: 10px; }
+#pictures.many > div { display: flex; gap: 10px; overflow-x: auto; }
 #pictures.many figure { flex: 0 0 180px; }
 #pictures.many img { height: 150px; }
 #studio:not(:empty) { margin-top: 16px; }

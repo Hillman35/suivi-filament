@@ -67,7 +67,7 @@ Bambu Lab ne publie pas ses codes-barres. La liste livrée vient de l'[Open Fila
 
 ## Vérifier un fichier 3MF
 
-Dans **Bobines**, choisissez **Vérifier un fichier 3MF** (ou déposez le fichier sur la page). L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur, il n'est pas envoyé au NAS pour cette comparaison. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées.
+Dans **Bobines**, choisissez **Vérifier un fichier 3MF** (ou déposez le fichier sur la page). L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur, il n'est pas envoyé au NAS pour cette comparaison. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées, plateau par plateau.
 
 L'image de l'objet est celle que Bambu Studio enregistre dans le fichier. S'il n'y en a pas, l'application le dit.
 

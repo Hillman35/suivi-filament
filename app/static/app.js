@@ -729,12 +729,11 @@ function warnMissing(lines, go) {
 
 function fileDialog(file, data) {
   const pictures = data.covers.map(c => ({ no: c.no, url: URL.createObjectURL(c.blob) }));
-  let plate = 'all', picks = {}, needs = [], missing = [];
-  const typed = {};
+  let plate = 'all', picks = {}, needs = [], missing = [], typed = {};
   // Deux filaments de la même gamme ne se distinguent que par leur couleur : on donne son nom Bambu quand il est sûr.
-  const colorName = m => { const p = catalog && ThreeMF.product(m.need, catalog.items); return p && p.exact ? `${m.name} ${p.item.name} (${p.item.code})` : m.name; };
+  const colorName = m => { const p = catalog && /^(bambu|$)/i.test(m.need.label || '') && ThreeMF.product(m.need, catalog.items); return p && p.exact ? `${m.name} ${p.item.name} (${p.item.code})` : m.name; };
   const stock = S.spools.filter(s => !s.archived);
-  const load = () => { picks = {}; needs = ThreeMF.merge(plate === 'all' ? data.plates : data.plates.filter(p => p.no === plate)); };
+  const load = () => { picks = {}; typed = {}; needs = ThreeMF.merge(plate === 'all' ? data.plates : data.plates.filter(p => p.no === plate)); };
   const line = (n, r) => {
     const names = r.use.map(s => spoolName(s)).join(' + ');
     const close = r.close ? ' La couleur est proche, pas identique.' : '';
@@ -763,9 +762,11 @@ function fileDialog(file, data) {
     showShopping(full, res);
   };
   const build = () => {
-    const shown = pictures.filter(p => !p.no || (plate === 'all' ? !data.sliced || data.plates.some(x => x.no === p.no) : p.no === plate));
-    $('#pictures').innerHTML = shown.map(p => `<figure><img src="${p.url}" alt="${p.no ? `Aperçu du plateau ${esc(p.no)}` : 'Aperçu du projet'}">${shown.length > 1 ? `<figcaption class="small soft">Plateau ${esc(p.no)}</figcaption>` : ''}</figure>`).join('')
-      || '<p class="small soft">Ce fichier ne contient pas d\'image de l\'objet.</p>';
+    const project = pictures.filter(p => !p.no), plates = pictures.filter(p => p.no && (plate === 'all' ? data.plates.some(x => x.no === p.no) : p.no === plate));
+    // Un seul plateau : son image suffit. Plusieurs : l'objet terminé, puis les plateaux.
+    const shown = plates.length ? plates : project, whole = plates.length > 1 ? project : [];
+    $('#pictures').innerHTML = whole.map(p => `<img class="whole" src="${p.url}" alt="Aperçu du projet">`).join('') + '<div>' + (shown.map(p => `<figure><img src="${p.url}" alt="${p.no ? `Aperçu du plateau ${esc(p.no)}` : 'Aperçu du projet'}">${shown.length > 1 ? `<figcaption class="small soft">Plateau ${esc(p.no)}</figcaption>` : ''}</figure>`).join('')
+      || '<p class="small soft">Ce fichier ne contient pas d\'image de l\'objet.</p>') + '</div>';
     $('#pictures').className = shown.length > 1 ? 'many' : '';
     $('#needs').innerHTML = needs.map((n, i) => `<div class="need"><i class="dot" style="background:${color(n.color)}"></i><div>
       <div class="needhead"><strong>${esc(n.label || n.material)}</strong>${data.sliced ? `<span class="num">${grams1(n.grams)}</span>` : ''}</div>

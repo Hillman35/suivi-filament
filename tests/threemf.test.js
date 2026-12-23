@@ -21,6 +21,10 @@ assert.deepEqual(st([need('PLA', '0A2989', null)], [blue]), ['ok']);
 assert.deepEqual(st([need('PLA', 'FFFFFF', 50)], [blue], { 0: 1 }), ['ok']);
 assert.deepEqual(merge([{ needs: [need('PLA', 'FFFFFF', 5)] }, { needs: [need('PLA', 'FFFFFF', 7), need('PLA', '000000', 1)] }]).map(n => n.grams), [12, 1]);
 
+// Sans poids : même emplacement sur deux plateaux = un seul filament ; deux emplacements identiques restent distincts
+const slot = (n, maybe) => ({ ...need('PETG', 'FFFFFF', null), slot: n, maybe });
+assert.deepEqual(merge([{ needs: [slot(2, true)] }, { needs: [slot(1, false), slot(2, false)] }]).map(n => [n.slot, n.maybe]), [[1, false], [2, false]]);
+
 // Liste d'achats
 const items = require('../app/catalogue.json').items;
 const buy = (needs, spools = []) => shopping(needs, compare(needs, spools), items);
