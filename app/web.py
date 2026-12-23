@@ -141,7 +141,7 @@ def create_app(db, tracker, printer) -> Flask:
         active = with_usages(db.all(f"SELECT {PRINT_FIELDS} FROM prints WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1"))
         return jsonify(
             printer={"status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, **tracker.view()},
-            spools=db.spools(), active=active[0] if active else None, month=month, todo=todo,
+            spools=[{**s, "color_code": catalog.code(s)} for s in db.spools()], active=active[0] if active else None, month=month, todo=todo,
             low_g=float(s["low_g"]))
 
     # ---------------------------------------------------------------- bobines
@@ -363,8 +363,8 @@ def create_app(db, tracker, printer) -> Flask:
     @app.get("/api/export/<kind>.csv")
     def export(kind):
         if kind == "bobines":
-            head = ["Marque", "Matière", "Variante", "Couleur", "Hex", "Départ (g)", "Restant (g)", "Prix", "Rangement", "Archivée"]
-            rows = [[s["brand"], s["material"], s["variant"], s["color_name"], "#" + s["color_hex"], s["initial_g"],
+            head = ["Marque", "Matière", "Variante", "Couleur", "Code Bambu", "Hex", "Départ (g)", "Restant (g)", "Prix", "Rangement", "Archivée"]
+            rows = [[s["brand"], s["material"], s["variant"], s["color_name"], catalog.code(s), "#" + s["color_hex"], s["initial_g"],
                      round(s["remaining_g"], 1), s["price"], s["location"], "oui" if s["archived"] else "non"] for s in db.spools()]
         elif kind == "impressions":
             head = ["Début", "Impression", "État", "Marque", "Matière", "Couleur", "Utilisé (g)"]

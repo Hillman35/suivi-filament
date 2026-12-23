@@ -33,3 +33,18 @@ def test_refresh_keeps_old_copy_when_it_fails(tmp_path):
     with pytest.raises(ValueError):
         c.refresh()
     assert len(c.current["items"]) == 120
+
+
+def test_code_of_spool(tmp_path):
+    c = Catalog(str(tmp_path))
+
+    def code(**over):
+        return c.code({"brand": "Bambu Lab", "tag": None, "material": "PLA", "variant": "Basic",
+                       "color_name": "Noir", "color_hex": "000000", **over})
+    assert code() == "10101"
+    assert code(color_name="mon noir") == "10101"                      # retrouvé par la teinte
+    assert code(color_hex="0A0A0A") == "10101"                         # retrouvé par le nom
+    assert code(color_name="", color_hex="123456") == ""
+    assert code(brand="Autre") == "" and code(brand="", tag="AB12") == "10101"
+    silk = dict(variant="Silk", color_hex="0047BB")                    # deux bicolores commencent par la même teinte
+    assert code(color_name="Ville de Néon", **silk) == "13903" and code(color_name="", **silk) == ""

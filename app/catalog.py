@@ -72,6 +72,19 @@ class Catalog:
             threading.Thread(target=self._quiet_refresh, daemon=True).start()
         return self.current
 
+    def code(self, spool: dict) -> str:
+        """Code couleur Bambu d'une bobine, d'après son nom ou à défaut sa teinte. Vide si on ne peut pas trancher."""
+        if not spool["tag"] and "bambu" not in spool["brand"].lower():
+            return ""
+        same = [i for i in self.current["items"]
+                if (i["material"], i["variant"]) == (spool["material"], spool["variant"])]
+        name = spool["color_name"].strip().lower()
+        for found in ([i for i in same if name and i["name"].lower() == name],
+                      [i for i in same if i["colors"][0] == spool["color_hex"]]):
+            if len(found) == 1:
+                return found[0]["code"]
+        return ""
+
     def _quiet_refresh(self):
         try:
             self.refresh()

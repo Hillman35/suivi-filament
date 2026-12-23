@@ -6,7 +6,9 @@ const grams1 = v => `${(+v).toLocaleString('fr-FR', { maximumFractionDigits: 1 }
 const euros = v => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 const color = v => /^[0-9A-Fa-f]{6}$/.test(v || '') ? `#${v}` : '#888888';
 const slotName = s => s === 254 ? 'Bobine externe' : s < 4 ? `Emplacement ${s + 1}` : `AMS ${(s >> 2) + 1}, emplacement ${s % 4 + 1}`;
-const spoolName = s => [s.material, s.variant, s.color_name].filter(Boolean).join(' ');
+const spoolKind = s => [s.material, s.variant].filter(Boolean).join(' ');
+const spoolColor = s => [s.color_name, s.color_code && `(${s.color_code})`].filter(Boolean).join(' ');
+const spoolName = s => [spoolKind(s), spoolColor(s)].filter(Boolean).join(' ');
 const PRINT_STATUS = { done: 'Terminée', failed: 'Arrêtée ou ratée', unknown: 'Fin non observée', manual: 'Ajout manuel' };
 const MATERIALS = ['PLA', 'PLA-CF', 'PETG', 'PETG-CF', 'TPU', 'ABS', 'ASA', 'PVA', 'PA', 'PC'];
 
@@ -120,12 +122,12 @@ function renderSpools() {
   const cards = list.map(s => {
     const where = s.slot !== null ? slotName(s.slot) : s.location;
     return `<button class="spool ${s.archived ? 'archived' : ''}" data-act="spool" data-id="${s.id}">${spoolDisc(s)}<span>
-      <strong>${esc(spoolName(s))}</strong><span class="small soft">${esc([s.brand, where].filter(Boolean).join(', '))}</span>
+      <strong>${esc(spoolKind(s))}</strong>${spoolColor(s) ? `<span class="small">${esc(spoolColor(s))}</span>` : ''}<span class="small soft">${esc([s.brand, where].filter(Boolean).join(', '))}</span>
       <span class="grams ${s.remaining_g < S.low_g && !s.archived ? 'warn' : ''}">${grams(s.remaining_g)}</span>
       <span class="small soft num">sur ${grams(s.initial_g)}${s.archived ? ', archivée' : s.remaining_g < S.low_g ? ', bientôt vide' : ''}</span></span></button>`;
   }).join('');
   if (!$('#cards')) {
-    setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, une marque" aria-label="Chercher une bobine" value="${esc(filter)}">
+    setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, un code, une marque" aria-label="Chercher une bobine" value="${esc(filter)}">
       <button data-act="check-file">Vérifier un fichier 3MF</button><button class="main" data-act="new-spool">Ajouter une bobine</button></div><p id="summary" class="soft num"></p><div id="cards"></div>
       <p id="arch" style="margin-top:16px"></p>`);
   }
@@ -248,7 +250,7 @@ function catalogPicker(start) {
   const draw = () => {
     const want = plain(words).split(/\s+/).filter(Boolean);
     const found = catalog.items.filter(i => want.length ? want.every(w => plain(`${i.range} ${i.name} ${i.code}`).includes(w)) : i.range === range);
-    $('#cat-colors').innerHTML = found.slice(0, 60).map(i => `<button type="button" data-code="${esc(i.code)}" title="${esc(`${i.range}, ${i.name}, ${i.code}`)}"><i class="dot" style="background:${swatch(i.colors)}"></i><span>${esc(i.name || i.code)}${want.length ? `<small class="soft">${esc(i.range)}</small>` : ''}</span></button>`).join('')
+    $('#cat-colors').innerHTML = found.slice(0, 60).map(i => `<button type="button" data-code="${esc(i.code)}" title="${esc(`${i.range}, ${i.name}, ${i.code}`)}"><i class="dot" style="background:${swatch(i.colors)}"></i><span>${esc([i.name, `(${i.code})`].filter(Boolean).join(' '))}${want.length ? `<small class="soft">${esc(i.range)}</small>` : ''}</span></button>`).join('')
       || '<p class="small soft">Aucune couleur trouvée.</p>';
   };
   $('#cat-range').onchange = e => { range = e.target.value; words = $('#cat-find').value = ''; draw(); };

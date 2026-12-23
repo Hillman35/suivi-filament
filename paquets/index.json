@@ -1,7 +1,7 @@
 {
-  "version": "1.4.0-0006",
-  "file": "SuiviFilament-1.4.0-0006.spk",
-  "md5": "7e805cd995f0da894751d6d69188b20b",
+  "version": "1.5.0-0007",
+  "file": "SuiviFilament-1.5.0-0007.spk",
+  "md5": "b924a6545e7308f6d718599f234c3dff",
   "size": 798720,
-  "changelog": "Mises à jour depuis le Centre de paquets, sauvegarde et restauration des bobines."
+  "changelog": "Le code couleur Bambu s'affiche sous chaque bobine, par exemple Noir (10101)."
 }
