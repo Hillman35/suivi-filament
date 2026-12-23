@@ -111,6 +111,8 @@ class Tracker:
             self.has_ams = False
             self.dual = False           # deux buses, donc deux bobines externes
             self.outside = False
+            self.units: dict[int, dict] = {}         # type d'AMS et buse alimentée, par numéro d'unité
+            self.loaded: dict[int, int | None] = {}  # emplacement engagé dans chaque buse
             self.emptied: tuple | None = None
             self.start_cmd: dict | None = None
             self.need_sync = True
@@ -192,6 +194,7 @@ class Tracker:
                     self.state[key] = value
             for unit in ams.get("ams") or []:
                 uid = to_int(unit.get("id"))
+                self._read_unit(uid, unit.get("info"))
                 for tray in unit.get("tray") or []:
                     tid = to_int(tray.get("id"))
                     slot = unit_slot(uid, tid)
@@ -217,6 +220,9 @@ class Tracker:
                             self.trays[slot]["_exists"] = bool(mask >> slot & 1)
                             touched.add(slot)
         extruders = ((msg.get("device") or {}).get("extruder") or {}).get("info") if isinstance(msg.get("device"), dict) else None
+        for e in extruders or []:
+            if isinstance(e, dict) and "snow" in e:
+                self.loaded[to_int(e.get("id"), 0)] = to_int(e["snow"])
         outside = [v for v in msg.get("vir_slot") or [] if isinstance(v, dict) and to_int(v.get("id")) in EXTERNALS]
         self.dual = self.dual or len(extruders or []) > 1 or len(outside) > 1
         if outside:                 # modèles récents ; ils envoient aussi « vt_tray », moins précis
@@ -228,6 +234,34 @@ class Tracker:
             self.trays.setdefault(slot, {}).update(tray)
         for slot in touched:
             self._sync_slot(slot)
+
+    def _read_unit(self, uid, info):
+        """« info », en hexadécimal : type d'AMS dans les bits 0 à 3, buse alimentée dans les bits 8 à 11."""
+        try:
+            value = int(str(info), 16)
+        except ValueError:
+            return
+        nozzle = value >> 8 & 0xF
+        self.units[uid] = {"type": value & 0xF, "nozzle": nozzle if nozzle in (0, 1) else None}
+
+    def active(self) -> list[int]:
+        """Emplacements dont le filament est engagé dans une buse."""
+        if self.loaded:             # modèles récents : « tray_now » n'y dit pas de quelle unité il s'agit
+            found = [packed_slot(v, self.dual) for v in self.loaded.values()]
+        elif self.dual:
+            found = []
+        else:
+            now_slot = to_int(self.state.get("tray_now"))
+            found = [None if now_slot == 255 else flat_slot(now_slot)]
+        return sorted({s for s in found if s is not None})
+
+    def _view_units(self, slots) -> list[dict]:
+        groups: dict[int, list[int]] = {}
+        for s in slots:
+            unit = s // 4 if s < 16 else 112 + s if s < 24 else 16 if s < 28 else 32 if s < 37 else 33
+            groups.setdefault(unit, []).append(s)
+        return [{"id": u, "slots": group, "type": self.units.get(u, {}).get("type"),
+                 "nozzle": self.units.get(u, {}).get("nozzle") if self.dual else None} for u, group in groups.items()]
 
     def _really_empty(self, ams):
         """En s'éteignant, l'imprimante annonce parfois tous ses emplacements vides. Les bobines y sont encore : on
@@ -440,7 +474,7 @@ class Tracker:
             return {
                 "gcode_state": self.state.get("gcode_state"),
                 "remaining_min": to_int(self.state.get("mc_remaining_time")),
-                "active_slot": to_int(self.state.get("tray_now")),
+                "active": self.active(), "units": self._view_units([s for s in slots if s < AMS_SLOTS]),
                 "has_ams": self.has_ams, "dual": self.dual,
                 "slots": [{
                     "slot": s, "spool_id": assigned.get(s),

@@ -37,11 +37,51 @@ button.danger { color: var(--warn); }
 .status.offline i, .status.refused i { background: var(--warn); }
 
 #printer { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-.rack { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
-.slot { border: 0; background: none; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 10px 6px; min-width: 0; }
-.slot:hover { background: var(--bg); }
-.slot svg { width: 92px; height: 92px; margin-bottom: 6px; }
-.slot strong { max-width: 100%; overflow-wrap: anywhere; }
+.machine { display: flex; gap: 16px; align-items: center; }
+.machine > div { min-width: 0; }
+.machine strong { font-size: 1.15rem; }
+.machine p { margin: 2px 0 0; }
+.machine button { margin-top: 10px; }
+.machine-art { width: 68px; height: 68px; flex: none; fill: none; stroke: var(--soft); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.machine-art .head { fill: var(--accent); stroke: var(--accent); }
+
+.diagram { position: relative; margin-top: 16px; padding-right: 12px; }
+.paths { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.paths .thin { stroke: var(--soft); stroke-width: 1.6; opacity: .55; }
+.paths .edge { stroke: var(--soft); stroke-width: 8; }
+.paths .full { stroke-width: 5; }
+.units { display: flex; flex-wrap: wrap; gap: 18px 12px; }
+.unit { flex: 4 1 330px; min-width: 0; background: var(--bg); border-radius: 12px; padding: 12px 20px 22px 12px; }
+.unit.single, .unit.pairs { flex: 1 1 130px; padding-right: 12px; }
+.unit.pairs { flex: 2 1 220px; padding-right: 20px; }
+.unit.many { flex-basis: 480px; }
+.unit h3 { font-size: .875rem; color: var(--soft); font-weight: 600; margin-bottom: 8px; }
+.reels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px 4px; }
+.single .reels { grid-template-columns: minmax(0, 150px); justify-content: center; }
+.pairs .reels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.many .reels { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* AMS lite : deux bobines de chaque côté du pied, dans l'ordre où elles sont sur l'appareil. */
+.lite .reels { grid-template-columns: 1fr 1fr; position: relative; column-gap: 34px; }
+.lite .reels::before { content: ""; position: absolute; left: 50%; top: 70px; bottom: 20px; width: 14px; margin-left: -7px; border-radius: 7px; background: var(--flange); }
+.lite .slot:nth-child(1) { grid-area: 1 / 1; } .lite .slot:nth-child(2) { grid-area: 2 / 1; }
+.lite .slot:nth-child(3) { grid-area: 2 / 2; } .lite .slot:nth-child(4) { grid-area: 1 / 2; }
+.slot { position: relative; z-index: 2; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; text-align: center; padding: 4px 2px 0; min-width: 0; font-size: .85rem; line-height: 1.35; }
+.slot:hover .side { fill: var(--accent); }
+.slot strong, .slot .line { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code { border: 1px solid var(--line); border-radius: 99px; padding: 0 9px; font-size: .78rem; margin-bottom: 4px; color: var(--soft); }
+.on .code { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.reel { width: 64px; height: 76px; margin-top: 7px; display: block; }
+.reel .side { fill: #d9dfdc; stroke: #7f8b87; stroke-width: 1; }
+.reel .hub { fill: var(--flange); }
+.reel .wound { stroke: rgb(128 140 136 / .7); stroke-width: 1; }
+.reel text { font-size: 13px; font-weight: 700; text-anchor: middle; }
+.reel.none { fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-dasharray: 5 5; opacity: .7; }
+.nozzles { display: flex; justify-content: center; gap: 56px; padding-top: 34px; }
+.nozzle { display: flex; flex-direction: column; align-items: center; min-width: 74px; color: var(--soft); }
+.nozzle svg { width: 34px; height: 40px; position: relative; z-index: 2; }
+.nozzle rect, .nozzle path { fill: var(--flange); stroke: var(--soft); stroke-width: 1.5; stroke-linejoin: round; }
+.nozzle circle { fill: currentColor; stroke: var(--panel); stroke-width: 1.5; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .job { display: flex; gap: 16px; align-items: center; border-top: 1px solid var(--line); margin-top: 14px; padding-top: 16px; }
 .job img, .print img, .nocover { width: 64px; height: 64px; object-fit: contain; border-radius: 8px; background: var(--bg); flex: none; }
 .job > div { flex: 1; min-width: 0; }
@@ -126,13 +166,11 @@ input[type=color] { padding: 4px; }
 @media (max-width: 520px) {
   header, main { padding-left: 14px; padding-right: 14px; }
   #printer { padding: 12px; }
-  .rack { grid-template-columns: repeat(2, 1fr); }
   .spools { grid-template-columns: 1fr; }
   form { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 a { color: var(--accent); text-underline-offset: 3px; }
-@media (max-width: 520px) { .rack { grid-template-columns: repeat(3, 1fr); } .slot { padding: 8px 2px; } .slot svg { width: 72px; height: 72px; } }
 .ok { color: var(--ok); }
 .verdict { font-size: 1.1rem; font-weight: 650; }
 .need { display: flex; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
@@ -187,9 +225,8 @@ a.button.main { background: var(--accent); border-color: var(--accent); color: v
 .art i:not(.dot) { display: none; }
 .art[data-level] i { display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--level), var(--line) var(--level)); }
 .spool .art { --size: 76px; }
-.slot .art { --size: 92px; margin-bottom: 6px; }
-.slot .art svg { margin: 0; }
 .big .art, .big svg { --size: 104px; width: 104px; height: 104px; }
 .colors .art { --size: 38px; }
 .need .art { --size: 48px; }
 [data-pick] .art { --size: 38px; }
+@media (max-width: 520px) { .many .reels { grid-template-columns: repeat(3, minmax(0, 1fr)); } .unit { padding-left: 8px; } .slot { font-size: .8rem; } .unit:not(.lite) .reel { width: 56px; height: 67px; } }

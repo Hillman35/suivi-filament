@@ -12,16 +12,15 @@ const level = s => { const p = Math.round(s.remaining_g / s.initial_g * 100); re
 const euros = v => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 const color = v => /^[0-9A-Fa-f]{6}$/.test(v || '') ? `#${v}` : '#888888';
 const cap = t => t[0].toUpperCase() + t.slice(1);
-// Numéros d'emplacement : voir tracker.py. Le nom de l'AMS n'est écrit que s'il y a de quoi hésiter.
+// Numéros d'emplacement : voir tracker.py. Lettre de l'AMS et position, comme sur l'écran de l'imprimante.
 function slotName(s) {
   const p = S.printer, rack = p.slots.some(x => x.slot >= 28 && x.slot < 44);
   if (s >= 247) return !p.dual ? 'Bobine externe' : rack ? `Bobine externe, buse ${256 - s}` : `Bobine externe ${p.nozzles[s]}`;
-  if (s >= 37) return `AMS 3P, emplacement ${s - 36}`;
-  if (s >= 28) return `AMS 3H, emplacement ${s - 27}`;
-  if (s >= 24) return `AMS lite, emplacement ${s - 23}`;
-  if (s >= 16) return `AMS HT ${s - 15}`;
-  return s < 4 && !p.slots.some(x => x.slot >= 4 && x.slot < 247) ? `Emplacement ${s + 1}` : `AMS ${(s >> 2) + 1}, emplacement ${s % 4 + 1}`;
+  if (s >= 28) return `${s >= 37 ? 'AMS 3P' : 'AMS 3H'}, emplacement ${slotCode(s)}`;
+  if (s >= 24) return `AMS lite, emplacement ${slotCode(s)}`;
+  return s >= 16 ? `AMS HT ${s - 15}` : `Emplacement ${slotCode(s)}`;
 }
+const slotCode = s => s >= 247 ? S.printer.dual && s >= 254 && !S.printer.units.some(u => u.id === 32 || u.id === 33) ? `Ext ${cap(S.printer.nozzles[s])[0]}` : 'Ext' : s >= 37 ? s - 36 : s >= 28 ? s - 27 : s >= 24 ? s - 23 : s >= 16 ? `HT${s - 15}` : 'ABCD'[s >> 2] + (s % 4 + 1);
 const spoolKind = s => [s.material, s.variant].filter(Boolean).join(' ');
 const spoolColor = s => [s.color_name, s.color_code && `(${s.color_code})`].filter(Boolean).join(' ');
 const spoolName = s => [spoolKind(s), spoolColor(s)].filter(Boolean).join(' ');
@@ -134,20 +133,12 @@ function renderPrinter() {
   $('#todo').title = 'Impressions à compléter';
 
   const state = `<p class="status ${p.status}"><i></i><span>${label}</span></p>`;
-  // Sans imprimante ni bobine en place, il n'y a rien à montrer ici : tout se règle derrière la roue dentée.
-  box.hidden = tab === 'settings' || (p.status === 'unconfigured' && !p.slots.some(sl => sl.spool_id));
-  let html = `${p.status === 'unconfigured' ? '' : state}<div class="rack">${p.slots.map(sl => {
-    const s = byId(sl.spool_id);
-    let title, sub = '', art;
-    if (s) {
-      art = spoolArt(s); title = spoolName(s);
-      sub = `<span class="num ${s.remaining_g < S.low_g ? 'warn' : 'soft'}">${percent(s)}, ${grams(s.remaining_g)}</span>`;
-    } else if (sl.present) {
-      art = disc(sl.color, 1); title = sl.variant || sl.material || 'Bobine inconnue';
-      sub = `<span class="warn small">${sl.tag ? 'Nouvelle bobine Bambu' : 'Quelle bobine ?'}</span>`;
-    } else { art = disc('', null); title = sl.slot >= 247 ? 'Aucune' : 'Vide'; }
-    return `<button class="slot" data-act="slot" data-slot="${sl.slot}">${art}<span class="small soft">${slotName(sl.slot)}</span><strong>${esc(title)}</strong>${sub}</button>`;
-  }).join('')}</div>`;
+  const nobody = p.status === 'unconfigured';
+  $('h1').textContent = tab === 'settings' ? 'Réglages' : 'Statut de l\'imprimante';
+  box.hidden = tab === 'settings';
+  let html = `<div class="machine">${machine(p.frame)}<div><strong>${p.model ? `Bambu Lab ${esc(p.model)}` : nobody ? 'Aucune imprimante connectée' : 'Imprimante Bambu Lab'}</strong>
+    ${nobody ? '<p class="small soft">Une fois connectée, son modèle, ses bobines et l\'impression en cours s\'affichent ici.</p><button class="main" data-act="settings">Connecter mon imprimante</button>' : state}</div></div>`;
+  if (!nobody || p.slots.some(sl => sl.spool_id)) html += diagram(p);
 
   const a = S.active;
   if (a) {
@@ -161,10 +152,92 @@ function renderPrinter() {
       html += `<p class="notice">Il reste ${grams(s.remaining_g)} de ${esc(spoolName(s))} et l'impression en demande ${grams(s.reserved_g)}.</p>`;
   }
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+  drawPaths();
   if ($('#need')) $('#need').textContent = p.need;
   if ($('#printer-state')) $('#printer-state').innerHTML = p.status === 'unconfigured' ? '' : `${state}${p.model ? `<p class="small soft">Modèle : ${esc(p.model)}. Les réglages ci-dessous lui sont adaptés.</p>` : ''}${p.detail && !S.actions.includes(p.detail) ? `<p class="small soft">${esc(p.detail)}</p>` : ''}`;
   if ($('#actions')) $('#actions').innerHTML = S.actions.map(a => `<p class="notice"><b class="bang">!</b><span>${esc(a)}</span></p>`).join('');
 }
+
+/* ------------------------------------------------------------ schéma : bobines, tracés et buses */
+const machine = frame => `<svg class="machine-art" viewBox="0 0 80 80" aria-hidden="true">${frame === 'open'
+  ? '<path d="M14 70h52M20 70v-7h40v7M18 57h44M40 57v6M24 57V14h32v43M24 30h32"/><rect class="head" x="34" y="25" width="12" height="13" rx="2"/><path d="m38 38 2 5 2-5"/>'
+  : '<rect x="13" y="9" width="54" height="62" rx="5"/><rect x="20" y="22" width="40" height="42" rx="3"/><path d="M20 15h14M24 56h32M20 32h40"/><rect class="head" x="34" y="27" width="12" height="13" rx="2"/><path d="m38 40 2 5 2-5"/>'}</svg>`;
+
+/* Bobine vue de côté : le filament enroulé diminue avec ce qu'il reste. */
+function reel(hex, ratio, text) {
+  if (ratio === null) return `<svg class="reel none" viewBox="0 0 64 76" aria-hidden="true"><rect x="8" y="4" width="48" height="68" rx="9"/></svg>`;
+  const c = color(hex), n = parseInt(c.slice(1), 16), light = (n >> 16) * .3 + (n >> 8 & 255) * .59 + (n & 255) * .11 > 140;
+  const h = 30 + 32 * Math.min(Math.max(ratio, 0), 1);
+  return `<svg class="reel" viewBox="0 0 64 76" aria-hidden="true"><rect class="hub" x="14" y="25" width="36" height="26"/>
+    <rect class="wound" x="13" y="${38 - h / 2}" width="38" height="${h}" rx="3" fill="${c}"/>
+    <rect class="side" x="5" y="3" width="10" height="70" rx="5"/><rect class="side" x="49" y="3" width="10" height="70" rx="5"/>
+    <text x="32" y="42" fill="${light ? '#14201c' : '#fff'}" ${text.length > 3 ? 'textLength="30" lengthAdjust="spacingAndGlyphs"' : ''}>${esc(text)}</text></svg>`;
+}
+
+const AMS_NAMES = { 1: 'AMS', 2: 'AMS lite', 3: 'AMS 2 Pro', 4: 'AMS HT', 5: 'AMS lite', 6: 'AMS 3H', 7: 'AMS 3P' };
+const amsType = (u, p) => u.id >= 128 ? 4 : u.id === 33 ? 7 : u.id === 32 ? 6 : u.id === 16 ? 5 : u.type || (p.lite ? 2 : 1);
+
+function diagram(p) {
+  const live = p.status === 'online' ? p.active : [];
+  const slot = (no, nozzle) => {
+    const sl = p.slots.find(x => x.slot === no), s = byId(sl.spool_id), on = live.includes(no);
+    let art, title, sub = '', line = '', full = '';
+    if (s) {
+      art = reel(s.color_hex, s.remaining_g / s.initial_g, s.material); title = spoolKind(s); line = s.color_name; full = spoolName(s);
+      sub = `<span class="num ${s.remaining_g < S.low_g ? 'warn' : 'soft'}">${`${percent(s)},|${grams(s.remaining_g)}`.replace(/ /g, '\u00a0').replace('|', ' ')}</span>`;
+    } else if (sl.present) {
+      art = reel(sl.color, 1, sl.material || '?'); title = sl.variant || sl.material || 'Bobine inconnue';
+      sub = `<span class="warn">${sl.tag ? 'Nouvelle bobine' : 'Quelle bobine ?'}</span>`;
+    } else { art = reel('', null); title = no >= 247 ? 'Aucune' : 'Vide'; }
+    const hex = s ? s.color_hex : sl.color;
+    return `<button class="slot${on ? ' on' : ''}" data-act="slot" data-slot="${no}" data-nozzle="${nozzle ?? ''}" data-color="${s || sl.present ? color(hex) : ''}" title="${esc(`${slotName(no)}${full ? ` : ${full}` : ''}${on ? ', engagée dans la buse' : ''}`)}">
+      <b class="code">${slotCode(no)}</b><strong>${esc(title)}</strong>${line ? `<span class="line">${esc(line)}</span>` : ''}${sub}${on ? '<span class="sr">Engagée dans la buse</span>' : ''}${art}</button>`;
+  };
+  const several = p.units.filter(u => u.id < 4).length > 1;
+  const panels = p.units.map(u => {
+    const type = amsType(u, p);
+    return `<div class="unit ${type === 2 || type === 5 ? 'lite' : type === 4 ? 'single' : type > 5 ? 'many' : ''}"><h3>${AMS_NAMES[type] || 'AMS'}${several && u.id < 4 ? ` ${'ABCD'[u.id]}` : ''}</h3><div class="reels">${u.slots.map(no => slot(no, u.nozzle)).join('')}</div></div>`;
+  });
+  const builtIn = p.units.some(u => u.id === 32 || u.id === 33), two = p.dual && !builtIn;
+  const outside = p.slots.filter(sl => sl.slot >= 247).map(sl => sl.slot);
+  if (outside.length) panels.push(`<div class="unit ${outside.length > 1 ? 'pairs' : 'single'}"><h3>${outside.length > 1 ? 'Bobines externes' : 'Bobine externe'}</h3><div class="reels">${outside.map(no => slot(no, two ? 255 - no : null)).join('')}</div></div>`);
+  const nozzle = (id, name) => `<div class="nozzle" data-id="${id}"><svg viewBox="0 0 34 40" aria-hidden="true"><rect x="4" y="2" width="26" height="24" rx="5"/><path d="M11 26h12l-4 10h-4z"/><circle cx="17" cy="14" r="5"/></svg><span class="small soft">${name}</span></div>`;
+  return `<div class="diagram"><svg class="paths" aria-hidden="true"></svg><div class="units">${panels.join('')}</div>
+    <div class="nozzles">${two ? nozzle(1, `Buse ${esc(p.nozzles[254])}`) + nozzle(0, `Buse ${esc(p.nozzles[255])}`) : nozzle(0, 'Buse')}</div></div>`;
+}
+
+/* Les tracés suivent la position réelle des bobines : la mise en page change avec le modèle et la largeur de l'écran. */
+function drawPaths() {
+  const root = $('.diagram');
+  if (!root || !root.offsetWidth) return;
+  const origin = root.getBoundingClientRect(), svg = $('.paths', root);
+  const at = el => { const r = el.getBoundingClientRect(); return { x: r.left - origin.left + r.width / 2, left: r.left - origin.left, right: r.right - origin.left, top: r.top - origin.top, bottom: r.bottom - origin.top }; };
+  const units = [...root.querySelectorAll('.unit')], heads = [...root.querySelectorAll('.nozzle')];
+  const floor = Math.max(...units.map(u => at(u).bottom)), first = at($('svg', heads[0]));
+  const thin = [], thick = [];
+  for (const h of heads) h.style.color = '';
+  for (const unit of units) {
+    const u = at(unit), slots = [...unit.querySelectorAll('.slot')];
+    for (const el of slots) {
+      const reelBox = at($('.reel', el)), id = el.dataset.nozzle, on = el.classList.contains('on');
+      const head = heads.find(h => h.dataset.id === id);
+      // Un AMS relié aux deux buses, ou dont on ignore la buse : le tracé s'arrête entre les deux.
+      const end = head || heads.length === 1 ? at($('svg', head || heads[0])) : { x: (first.x + at($('svg', heads[1])).x) / 2, top: first.top - 2 };
+      const bus = floor + (id === '0' && heads.length > 1 ? 20 : 12), trunk = slots.length > 1 ? u.right - 11 : reelBox.x;
+      const points = [[reelBox.x, reelBox.bottom - 4]];
+      if (slots.length > 1) points.push([reelBox.x, reelBox.bottom + 9], [trunk, reelBox.bottom + 9]);
+      if (u.bottom < floor - 4) points.push([trunk, u.bottom + 9], [origin.width - 5, u.bottom + 9], [origin.width - 5, bus]);
+      else points.push([trunk, bus]);
+      points.push([end.x, bus], [end.x, end.top + (heads.length === 1 || head ? 3 : 0)]);
+      const d = `M${points.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L')}`;
+      if (!on) { thin.push(`<path class="thin" d="${d}"/>`); continue; }
+      thick.push(`<path class="edge" d="${d}"/><path class="full" d="${d}" stroke="${el.dataset.color || 'currentColor'}"/>`);
+      if (head || heads.length === 1) (head || heads[0]).style.color = el.dataset.color;
+    }
+  }
+  svg.innerHTML = thin.join('') + thick.join('');
+}
+new ResizeObserver(drawPaths).observe($('#printer'));
 
 /* ------------------------------------------------------------ onglets */
 function setHtml(html) {
@@ -1017,6 +1090,7 @@ const ACTIONS = {
   'check-update': () => showUpdate(true),
   sd: () => sdDialog(),
   folder: () => folderDialog(),
+  settings: () => show('settings'),
   'find-printer': b => findPrinter(b),
   'save-file': b => saveFile(history.prints.find(p => p.id === +b.dataset.print), b.dataset.kind),
   project: b => projectDialog(history.prints.find(p => p.id === +b.dataset.print)),

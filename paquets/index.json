@@ -1,7 +1,7 @@
 {
-  "version": "1.17.0-0027",
-  "file": "SuiviFilament-1.17.0-0027.spk",
-  "md5": "e855729768eb480b933734b95912db56",
+  "version": "1.18.0-0028",
+  "file": "SuiviFilament-1.18.0-0028.spk",
+  "md5": "b1a40cbd6711883ec0166070f5adf79d",
   "size": 962560,
-  "changelog": "Tous les modèles Bambu Lab : les réglages, les emplacements et les conseils s'adaptent à votre imprimante, avec les AMS HT, les deux buses et les AMS intégrés. Vos bobines restent en place quand l'imprimante s'éteint."
+  "changelog": "Statut de l'imprimante : un schéma montre le modèle, les AMS, vos bobines et le chemin du filament jusqu'à la buse. Il s'adapte à votre imprimante."
 }

@@ -47,6 +47,10 @@ Pour changer d'imprimante, cherchez ou saisissez la nouvelle dans les **Réglage
 
 Si la recherche ne trouve rien, vérifiez que le pare-feu de DSM laisse entrer le port UDP 2021. Elle ne voit pas une imprimante placée sur un autre réseau : saisissez alors son adresse.
 
+## Statut de l'imprimante
+
+En haut de la page, un schéma montre l'imprimante reconnue, ses AMS, la bobine de chaque emplacement et le chemin du filament engagé jusqu'à la buse. Il se dessine d'après ce que l'imprimante annonce. Touchez une bobine pour dire laquelle c'est. L'application ne charge et ne décharge aucun filament.
+
 ## Premiers réglages
 
 1. Ouvrez les **Réglages** avec la roue dentée en haut à droite, puis choisissez **Chercher l'imprimante sur le réseau**, ou saisissez vous-même son adresse IP et son numéro de série. Le code d'accès, affiché sur l'écran de l'imprimante, est toujours à saisir.

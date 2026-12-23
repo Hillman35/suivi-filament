@@ -41,7 +41,9 @@ def profile(name: str) -> dict:
         need += f" et {OPTION} activée"
     else:
         need += f" et, si elle est proposée, {OPTION} activée"
-    return {"support": support or "mémoire externe", "need": f"Pour connaître le poids des impressions, {need}.",
+    # « open » : plateau mobile et portique ouvert ; « box » : caisson.
+    return {"frame": "open" if name.startswith("A") else "box" if name in _TABLE else "", "lite": name in ("A1", "A1 mini"),
+            "support": support or "mémoire externe", "need": f"Pour connaître le poids des impressions, {need}.",
             # Les deux buses de la X2D ne sont pas nommées par leur côté.
             "nozzles": {"254": "principale", "255": "auxiliaire"} if name == "X2D" else {"254": "gauche", "255": "droite"}}
 

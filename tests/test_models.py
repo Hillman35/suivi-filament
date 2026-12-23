@@ -185,3 +185,23 @@ def test_every_model_has_its_settings(env):  # noqa: F811
     assert seen["X2D"]["nozzles"]["254"] == "principale" and seen["H2C"]["nozzles"]["255"] == "droite"
     printer.model = lambda: "Z9"                                # modèle à venir : textes généraux
     assert c.get("/api/state").json["printer"]["support"] == "mémoire externe"
+
+
+def test_loaded_spool(env):  # noqa: F811
+    """Bobine engagée dans la buse, type d'AMS et buse qu'il alimente."""
+    db, t, *_ = env
+    t.handle(full())
+    assert t.view()["active"] == [] and [(u["id"], u["type"]) for u in t.view()["units"]] == [(0, None)]
+    t.handle({"ams": {"tray_now": "1"}})
+    assert t.view()["active"] == [1]
+    t.handle({"ams": {"tray_now": "254"}})
+    assert t.view()["active"] == [254]
+    t.reset()
+    msg = full(bits="1000f", device={"extruder": {"info": [{"id": 0, "snow": 0x8000}, {"id": 1, "snow": 0xFFFF}]}},
+               vir_slot=[{"id": "254"}, {"id": "255"}])
+    msg["ams"]["ams"][0]["info"] = "2103"
+    msg["ams"]["ams"].append({"id": "128", "info": "2004", "tray": [tray(0)]})
+    t.handle(msg)
+    t.handle({"device": {"fan": 1}, "ams": {"tray_now": "0"}})                        # message partiel : rien n'est oublié
+    assert t.view()["active"] == [16]
+    assert [(u["id"], u["type"], u["nozzle"], u["slots"]) for u in t.view()["units"]] == [(0, 3, 1, [0, 1, 2, 3]), (128, 4, 0, [16])]
