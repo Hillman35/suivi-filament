@@ -8,7 +8,7 @@ import re
 
 try:
     import pwd
-except ImportError:       # Windows : voir folders_windows.py
+except ImportError:       # Windows : voir folders_pc.py
     pwd = None
 
 ROOT = "/"           # les volumes de DSM sont à la racine ; changé par les tests

@@ -11,7 +11,7 @@ import re
 import threading
 
 from . import backup
-from . import folders_windows as folders
+from . import folders_pc as folders
 
 log = logging.getLogger("sauvegarde")
 KEEP = 30

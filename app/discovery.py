@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import threemf
 from .models import CODES, PREFIXES
-from .system import WINDOWS
+from .system import PERSONAL
 
 GROUP = "239.255.255.250"
 PORTS = (2021, 1990)
@@ -82,7 +82,7 @@ def networks(table: str = "/proc/net/route") -> list[tuple[str, ipaddress.IPv4Ne
     return list(found.values())
 
 
-def networks_windows() -> list[tuple[str, ipaddress.IPv4Network]]:
+def networks_pc() -> list[tuple[str, ipaddress.IPv4Network]]:
     """Même chose sur un PC, qui a souvent des cartes virtuelles : celle qui mène à Internet d'abord, quatre au plus."""
     try:
         known = socket.gethostbyname_ex(socket.gethostname())[2]
@@ -162,7 +162,7 @@ def _open(ip: str) -> bool:
 
 def sweep() -> dict[str, dict]:
     """Adresses du réseau du NAS qui répondent comme une imprimante Bambu Lab."""
-    reach = networks_windows() if WINDOWS else networks()
+    reach = networks_pc() if PERSONAL else networks()
     own = {ip for ip, _ in reach}
     hosts = [str(h) for _, network in reach for h in network.hosts() if str(h) not in own][:1024]
     found = {}
@@ -177,8 +177,8 @@ def sweep() -> dict[str, dict]:
 def search(seconds: float = 12) -> list[dict]:
     with LOCK, ThreadPoolExecutor(1) as pool:
         swept = pool.submit(sweep)
-        # Attendre des annonces ferait surgir une alerte du pare-feu de Windows : là, le balayage suffit.
-        heard = {} if WINDOWS else listen(seconds)
+        # Attendre des annonces ferait surgir une alerte du pare-feu sur un PC ou un Mac : là, le balayage suffit.
+        heard = {} if PERSONAL else listen(seconds)
         found = {**swept.result(), **heard}
     return sorted(found.values(), key=lambda p: (p["model"] != "A1", p["name"], p["ip"]))
 
@@ -186,11 +186,11 @@ def search(seconds: float = 12) -> list[dict]:
 def relocate(serial: str, old: str) -> str:
     """Nouvelle adresse d'une imprimante connue, d'après ses annonces seulement. Une annonce peut être imitée : le code
     d'accès n'y sera envoyé que si l'appareil présente un certificat Bambu Lab valide portant ce numéro de série.
-    Sous Windows, le balayage du réseau remplace les annonces."""
+    Sur un PC ou un Mac, le balayage du réseau remplace les annonces."""
     if not LOCK.acquire(blocking=False):
         return ""
     try:
-        printer = (sweep() if WINDOWS else listen(12, serial)).get(serial)
+        printer = (sweep() if PERSONAL else listen(12, serial)).get(serial)
     finally:
         LOCK.release()
     return printer["ip"] if printer and printer["ip"] != old and certificate(printer["ip"], True) == serial else ""

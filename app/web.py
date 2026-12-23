@@ -20,7 +20,7 @@ from .dsm import Sessions
 from .handoff import PORT, Handoff, lan_address
 from .printer import explain
 from .shop import FRESH, Shop, image_type
-from .system import MACHINE, WINDOWS
+from .system import MACHINE, PERSONAL, WINDOWS
 from .control import LOCKED, Control, Locked
 from .tracker import AMS_SLOTS, EXTERNALS
 from .update import Updates, installed
@@ -79,9 +79,9 @@ def create_app(db, tracker, printer) -> Flask:
 
     @app.before_request
     def guard():
-        # Sous Windows, l'application n'a pas de mot de passe et ne sert que ce PC. Un site malveillant pourrait
+        # Sur un PC ou un Mac, l'application n'a pas de mot de passe et ne sert que lui. Un site malveillant pourrait
         # faire pointer son propre nom vers 127.0.0.1 : on n'accepte que les noms de la machine elle-même.
-        if WINDOWS and request.host.rsplit(":", 1)[0] not in ("127.0.0.1", "localhost"):
+        if PERSONAL and request.host.rsplit(":", 1)[0] not in ("127.0.0.1", "localhost"):
             return Response("Adresse refusée.", 403)
         if request.path in ("/healthz", "/paquets") or (request.method == "GET" and request.path.startswith("/envoi/")):
             return None
@@ -409,7 +409,7 @@ def create_app(db, tracker, printer) -> Flask:
 
     @app.route("/paquets", methods=["GET", "POST"])
     def packages():
-        if WINDOWS:
+        if PERSONAL:
             abort(404)
         return jsonify(updates.feed())
 

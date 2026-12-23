@@ -20,10 +20,10 @@ from xml.etree import ElementTree
 
 from .db import now
 from .handoff import safe_name
-from .system import MACHINE, WINDOWS
+from .system import MACHINE, PERSONAL
 
-if WINDOWS:
-    from . import folders_windows as folders
+if PERSONAL:
+    from . import folders_pc as folders
 else:
     from . import folders
 

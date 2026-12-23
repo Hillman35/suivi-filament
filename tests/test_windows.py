@@ -8,7 +8,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from app import autobackup, folders_windows, update_windows, web
+from app import autobackup, folders_pc, update_windows, web
 from app.autobackup import AutoBackup
 from app.update_windows import WindowsUpdates
 from tests.test_tracker import FakePrinter, env  # noqa: F401
@@ -72,7 +72,7 @@ def test_update_install(feed, monkeypatch):
 
 def test_autobackup(env, tmp_path, monkeypatch):  # noqa: F811
     db, *_ = env
-    monkeypatch.setattr(folders_windows, "known", lambda name: str(tmp_path / "docs"))
+    monkeypatch.setattr(folders_pc, "known", lambda name: str(tmp_path / "docs"))
     auto = AutoBackup(db)
     folder = tmp_path / "docs" / "Suivi filament" / "Sauvegardes"
     db.set_settings({"access_code": "SECRET12"})
@@ -93,7 +93,8 @@ def test_autobackup(env, tmp_path, monkeypatch):  # noqa: F811
 def test_web(env, tmp_path, monkeypatch):  # noqa: F811
     db, t, *_ = env
     monkeypatch.setattr(web, "WINDOWS", True)
-    monkeypatch.setattr(folders_windows, "known", lambda name: str(tmp_path / "docs"))
+    monkeypatch.setattr(web, "PERSONAL", True)
+    monkeypatch.setattr(folders_pc, "known", lambda name: str(tmp_path / "docs"))
     monkeypatch.setattr(WindowsUpdates, "latest", lambda self, force=False: None)
     c = web.create_app(db, t, FakePrinter()).test_client()
     assert c.get("/api/version").status_code == 200
@@ -110,9 +111,10 @@ def test_folders(tmp_path, monkeypatch):
     (tmp_path / "b" / "c").mkdir(parents=True)
     (tmp_path / "A").mkdir()
     (tmp_path / ".cache").mkdir()
-    r = folders_windows.listing(str(tmp_path))
+    r = folders_pc.listing(str(tmp_path))
     assert [f["name"] for f in r["folders"]] == ["A", "b"] and r["parent"] == str(tmp_path.parent)
+    monkeypatch.setattr(folders_pc, "MAC", False)
     monkeypatch.setenv("ProgramFiles", str(tmp_path / "b"))
     for path in ("", "b", str(tmp_path / "rien"), str(tmp_path / "b"), str(tmp_path / "b" / "c")):
         with pytest.raises(ValueError):
-            folders_windows.check(path)
+            folders_pc.check(path)

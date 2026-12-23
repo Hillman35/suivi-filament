@@ -1,5 +1,9 @@
-"""Machine qui héberge l'application : un NAS (ou un conteneur), ou un PC sous Windows."""
+"""Machine qui héberge l'application : un NAS (ou un conteneur), un PC sous Windows ou un Mac."""
 import os
+import sys
 
-WINDOWS = os.environ.get("SUIVI_SYSTEME", os.name) == "nt"       # la variable sert aux essais
-MACHINE = "PC" if WINDOWS else "NAS"
+_name = os.environ.get("SUIVI_SYSTEME") or ("nt" if os.name == "nt" else sys.platform)       # la variable sert aux essais
+WINDOWS = _name == "nt"
+MAC = _name == "darwin"
+PERSONAL = WINDOWS or MAC           # l'application ne sert que l'ordinateur où elle tourne
+MACHINE = "PC" if WINDOWS else "Mac" if MAC else "NAS"

@@ -32,8 +32,8 @@ let filter = '', showArchived = false;
 
 /* Ouverte depuis DSM (et donc par QuickConnect), la page passe par api.cgi, qui vérifie la session DSM. */
 const DSM = location.pathname.startsWith('/webman/3rdparty/');
-/* Version Windows : la page est servie par le PC lui-même. */
-const onPC = () => S && S.machine === 'PC';
+/* Versions Windows et Mac : la page est servie par l'ordinateur lui-même. */
+const onPC = () => S && S.machine !== 'NAS', onMac = () => S && S.machine === 'Mac';
 let synoToken = '';
 const link = (url, method) => !DSM ? url
   : `api.cgi?p=${encodeURIComponent(url)}${method ? `&m=${method}` : ''}${synoToken ? `&SynoToken=${encodeURIComponent(synoToken)}` : ''}`;
@@ -457,7 +457,7 @@ function showFolder(f) {
     ${f.ready ? '' : '<br><span class="small warn">L\'application n\'a plus accès à ce dossier. Aucune nouvelle copie n\'est gardée. Choisissez-le à nouveau pour voir quoi faire.</span>'}`;
   if (f.moving) setTimeout(guard(async () => { if ($('#files-dir')) showFolder(await api('GET', '/api/files')); }), 2000);
 }
-const rightsHelp = (name, account) => onPC() ? `<div class="help"><p><strong>Windows ne laisse pas l'application écrire dans ${esc(name)}.</strong> Choisissez un autre dossier. Si c'est Documents ou le Bureau, la protection contre les ransomwares de Windows peut en être la cause.</p></div>` : `<div class="help"><p><strong>DSM ne laisse pas encore l'application écrire dans ${esc(name)}.</strong> Pour l'autoriser :</p>
+const rightsHelp = (name, account) => onPC() ? `<div class="help"><p><strong>Le ${S.machine} ne laisse pas l'application écrire dans ${esc(name)}.</strong> Choisissez un autre dossier.${onMac() ? '' : ' Si c\'est Documents ou le Bureau, la protection contre les ransomwares de Windows peut en être la cause.'}</p></div>` : `<div class="help"><p><strong>DSM ne laisse pas encore l'application écrire dans ${esc(name)}.</strong> Pour l'autoriser :</p>
   <ol><li>Dans DSM, ouvrez <strong>Panneau de configuration</strong>, puis <strong>Dossier partagé</strong>.</li><li>Sélectionnez <strong>${esc(name.split('/')[0])}</strong>, puis <strong>Modifier</strong>, onglet <strong>Permissions</strong>.</li>
   <li>Dans la liste déroulante en haut, choisissez <strong>Utilisateur du système interne</strong>.</li><li>Sur la ligne <strong>${esc(account)}</strong>, cochez <strong>Lecture/écriture</strong>, puis enregistrez.</li></ol>
   <p class="small soft">Revenez ensuite ici et réessayez. Si le refus continue, redémarrez l'application dans le Centre de paquets.</p></div>`;
@@ -481,7 +481,7 @@ async function folderDialog(path = '', kind = 'files') {
     <div id="folder-help" role="status">${r.denied ? rightsHelp(r.label, r.account) : ''}</div>
     <div class="folders">${r.parent !== null ? `<button type="button" data-path="${esc(r.parent)}">← ${r.parent ? 'Dossier parent' : onPC() ? 'Tous les disques' : 'Tous les dossiers partagés'}</button>` : ''}
       ${r.folders.map(f => `<button type="button" data-path="${esc(f.path)}">${esc(f.name)}</button>`).join('')}
-      ${r.folders.length || r.denied ? '' : `<p class="small soft">${r.path ? 'Aucun sous-dossier. Vous pouvez en créer dans ' + (onPC() ? 'l\'Explorateur de fichiers.' : 'File Station.') : 'Aucun dossier partagé trouvé sur ce NAS.'}</p>`}</div>
+      ${r.folders.length || r.denied ? '' : `<p class="small soft">${r.path ? 'Aucun sous-dossier. Vous pouvez en créer dans ' + (onMac() ? 'le Finder.' : onPC() ? 'l\'Explorateur de fichiers.' : 'File Station.') : 'Aucun dossier partagé trouvé sur ce NAS.'}</p>`}</div>
     <div class="actions">${r.path ? '<button type="button" class="main" id="folder-use">' + (r.denied ? 'Réessayer' : 'Utiliser ce dossier') + '</button>' : '<button type="button" id="folder-inner">' + FOLDERS[kind].inner + '</button>'}${cancel}</div>`);
   $('#dialog').scrollTop = 0;
   document.querySelectorAll('#dialog [data-path]').forEach(b => { b.onclick = guard(() => folderDialog(b.dataset.path, kind)); });
@@ -500,7 +500,7 @@ async function findPrinter(button) {
     box.innerHTML = printers.length ? `<ul class="printers">${printers.map((p, i) => `<li><span><strong>${esc(p.name || p.model || 'Imprimante Bambu Lab')}</strong><br><span class="small soft">${esc([p.name && p.model, p.ip, `n° ${p.serial}`].filter(Boolean).join(', '))}</span></span>
         ${p.serial === known && p.ip === host ? '<span class="small ok">Déjà enregistrée</span>' : `<button type="button" data-found="${i}">${p.serial === known ? 'Mettre à jour l\'adresse' : 'Choisir'}</button>`}</li>`).join('')}</ul>`
       : `<div class="help"><p><strong>Aucune imprimante trouvée.</strong> Vérifiez que :</p><ol><li>l'imprimante est allumée et connectée au Wi-Fi ;</li><li>elle est sur le même réseau que le ${S.machine}, pas sur un réseau invité ;</li>
-        ${onPC() ? '<li>aucun VPN n\'est actif sur ce PC.</li>' : '<li>le pare-feu de DSM, s\'il est activé, laisse entrer le port UDP 2021.</li>'}</ol><p>Vous pouvez aussi remplir les champs à la main.</p></div>`;
+        ${onPC() ? `<li>aucun VPN n'est actif sur ce ${S.machine}${onMac() ? ' ;</li><li>Suivi filament est autorisé dans <strong>Réglages Système</strong>, <strong>Confidentialité et sécurité</strong>, <strong>Réseau local</strong>' : ''}.</li>` : '<li>le pare-feu de DSM, s\'il est activé, laisse entrer le port UDP 2021.</li>'}</ol><p>Vous pouvez aussi remplir les champs à la main.</p></div>`;
     box.querySelectorAll('[data-found]').forEach(b => { b.onclick = () => {
       const p = printers[+b.dataset.found], code = form.elements.access_code;
       form.elements.host.value = p.ip; form.elements.serial.value = p.serial;
@@ -514,6 +514,7 @@ async function findPrinter(button) {
 }
 
 async function showUpdate(force) {
+  if (onMac()) { $('#update').innerHTML = '<p>Version d\'essai pour Mac, sans mise à jour intégrée.</p>'; return; }
   const u = await api('GET', `/api/update${force ? '?force=1' : ''}`), box = $('#update');
   if (!box) return;
   if (onPC()) {
