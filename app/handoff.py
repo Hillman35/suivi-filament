@@ -5,6 +5,7 @@ Le navigateur dépose donc le fichier ici, par morceaux, et le NAS le sert un co
 impossible à deviner. Le fichier est effacé ensuite."""
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import secrets
@@ -22,8 +23,12 @@ PORT = int(os.environ.get("PORT", 8080))
 def safe_name(name: str) -> str:
     """Nom sans espace, accent ni signe : il voyage dans deux adresses et sert de nom de fichier à Bambu Studio."""
     base = re.sub(r"\.3mf$", "", str(name), flags=re.I)
-    base = unicodedata.normalize("NFD", base).encode("ascii", "ignore").decode()
-    return (re.sub(r"[^A-Za-z0-9.-]+", "_", base).strip("._-")[:80] or "projet") + ".3mf"
+    base = "".join(c for c in unicodedata.normalize("NFD", base) if not unicodedata.combining(c))
+    short = re.sub(r"[^A-Za-z0-9.-]+", "_", base).strip("._-")[:80]
+    # D'un nom écrit en chinois, par exemple, il ne reste rien ou presque : l'empreinte évite de confondre ces projets.
+    if not short or any(c.isalnum() and not c.isascii() for c in base):
+        short = f"{short or 'projet'}_{hashlib.sha256(str(name).encode()).hexdigest()[:6]}"
+    return short + ".3mf"
 
 
 def lan_address(toward: str = "") -> str:
@@ -66,7 +71,7 @@ class Handoff:
             raise ValueError("Il n'y a pas assez de place sur le NAS pour préparer ce fichier.")
         token = secrets.token_hex(16)
         with self.lock:
-            if len(self.items) >= 5:
+            if len(self.items) >= 10:
                 raise ValueError("Plusieurs envois sont déjà en cours. Réessayez dans quelques minutes.")
             self.items[token] = {"name": safe_name(name), "size": size, "have": 0, "until": time.time() + KEEP,
                                  "file": os.path.join(self.root, token)}
@@ -86,6 +91,11 @@ class Handoff:
         if done:
             self._later()
         return {"path": f"/envoi/{token}/{item['name']}" if done else ""}
+
+    def source(self, token: str) -> str | None:
+        with self.lock:
+            item = self.items.get(token)
+            return item["file"] if item and item["have"] == item["size"] else None
 
     def file(self, token: str, name: str) -> str | None:
         self._expire()

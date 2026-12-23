@@ -19,6 +19,7 @@ def restore(db, backup: dict) -> int:
         raise ValueError("Ce fichier n'est pas une sauvegarde de Suivi filament.")
     data = backup.get("data")
     with db:
+        projects = {p["id"] for p in db.all("SELECT id FROM projects")}      # restent sur le NAS, hors sauvegarde
         for table in reversed(TABLES):
             db.run(f"DELETE FROM {table}")
         for table in TABLES:
@@ -26,6 +27,8 @@ def restore(db, backup: dict) -> int:
             for row in data.get(table, []) if table == "barcodes" else data[table]:   # absents des sauvegardes d'avant la 1.10
                 row = {k: v for k, v in row.items() if k in known}
                 if table == "prints":
+                    if row.get("project_id") not in projects:
+                        row.update(project_id=None, project_set=0)
                     row["has_cover"] = 0          # les images ne sont pas dans la sauvegarde
                     if row.get("ended_at") is None:
                         row.update(ended_at=row["started_at"], status="unknown")

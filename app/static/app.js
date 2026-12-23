@@ -197,8 +197,10 @@ function renderHistory() {
         <i class="dot" style="background:${color(s ? s.color_hex : u.color_hex)}"></i><span class="${s ? '' : 'warn'}">${s ? esc(spoolName(s)) : `${esc(u.material)} : choisir la bobine`}</span>
         <span class="num">${partial && !u.edited ? 'environ ' : ''}${grams1(u.used_g)}</span></button>`; }).join('')}
       ${missing ? `<p class="small warn">${esc(p.note || 'Poids inconnu.')}</p>` : p.note ? `<p class="small warn">${esc(p.note)}</p>` : ''}
-      ${p.has_file ? `<p><button data-act="save-file" data-print="${p.id}">Enregistrer le fichier 3MF</button> <span class="small soft">${megas(p.file_size)}${p.file_model ? '' : ', prêt à imprimer, sans le modèle modifiable'}</span></p>`
-        : p.status !== 'manual' && p.has_data ? '<p class="small soft">Fichier 3MF non conservé sur le NAS.</p>' : ''}
+      ${p.has_file || p.project || p.status !== 'manual' ? `<div class="files">
+        ${p.project ? `<button data-act="save-file" data-kind="original" data-print="${p.id}">Enregistrer l'original</button>` : ''}
+        ${p.has_file ? `<button data-act="save-file" data-kind="sliced" data-print="${p.id}">Enregistrer le ${p.file_model ? 'fichier imprimé' : 'découpé'}</button>` : ''}
+        <span class="small soft">${p.project ? `Original : ${esc(p.project.name)}, ${megas(p.project.size)}. ` : 'Pas d\'original. '}${p.has_file ? `${p.file_model ? 'Fichier imprimé' : 'Découpé'} : ${megas(p.file_size)}. ` : p.has_data ? 'Découpé non conservé. ' : ''}<button class="link" data-act="project" data-print="${p.id}">${p.project ? 'Changer l\'original' : 'Joindre l\'original'}</button></span></div>` : ''}
       <div class="row"><button class="link small" data-act="add-usage" data-print="${p.id}">Ajouter un filament</button>
       <button class="link small danger" data-act="del-print" data-print="${p.id}">Supprimer</button></div></div></article>`;
   }).join('');
@@ -225,9 +227,9 @@ async function renderSettings() {
     <h3 style="margin:22px 0 10px">Carte SD</h3>
     <p><button data-act="sd" ${s.host && s.has_code ? '' : 'disabled'}>Voir et libérer la carte SD</button></p>
     <label class="check"><input type="checkbox" id="sd-auto" ${s.sd_auto === '1' ? 'checked' : ''} ${s.host && s.has_code ? '' : 'disabled'}><span>Supprimer le fichier de la carte après chaque impression réussie<small>Seulement une fois son poids enregistré, dans les minutes qui suivent. Les fichiers présents au moment où vous cochez sont conservés. Un modèle copié ensuite à la main puis imprimé sera supprimé aussi. Pour relancer une impression supprimée, il faut la renvoyer depuis Bambu Studio.</small></span></label></div>
-    <div><h2>Fichiers 3MF imprimés</h2><p>Le NAS garde une copie du fichier de chaque impression, à enregistrer depuis l'historique.</p>
+    <div><h2>Fichiers 3MF</h2><p>Le NAS garde le fichier découpé de chaque impression et l'original des fichiers que vous vérifiez. Vous les enregistrez depuis l'historique.</p>
     <label>Place maximale sur le NAS<select id="files-gb">${s.files_choices.map(g => `<option value="${g}" ${g === +s.files_gb ? 'selected' : ''}>${g ? `${g} Go` : 'Ne rien garder'}</option>`).join('')}</select></label>
-    <p class="small soft" style="margin-top:8px">${s.files.count ? `Utilisé : ${megas(s.files.size)} pour ${s.files.count} fichier${s.files.count > 1 ? 's' : ''}.` : 'Aucune copie pour le moment.'} Quand la limite est atteinte, les copies des impressions les plus anciennes sont effacées. L'historique et les poids restent.</p></div>
+    <p class="small soft" style="margin-top:8px">${s.files.count ? `Utilisé : ${megas(s.files.size)} pour ${s.files.count} fichier${s.files.count > 1 ? 's' : ''}.` : 'Aucune copie pour le moment.'} Quand la limite est atteinte, les copies les plus anciennes sont effacées. L'historique et les poids restent.</p></div>
     <div><h2>Lecteur de code-barres</h2>
     <label class="check"><input type="checkbox" id="scanner" ${s.scanner === '1' ? 'checked' : ''}><span>J'utilise un lecteur de code-barres<small>Sur la page Bobines, scannez une étiquette sans rien ouvrir : la fiche s'affiche remplie.</small></span></label>
     <label style="margin-top:14px">Essayer le lecteur<input id="scan-test" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cliquez ici, puis scannez une étiquette"></label>
@@ -248,7 +250,7 @@ async function renderSettings() {
     const gb = +e.target.value, set = async () => { await api('PUT', '/api/settings', { files_gb: gb }); await renderSettings(); toast('Limite enregistrée'); };
     if (s.files.size <= gb * 1024 ** 3) return set();
     e.target.value = +s.files_gb;                  // reste sur l'ancienne limite tant que ce n'est pas confirmé
-    confirmBox('Effacer des copies ?', gb ? `Les copies occupent ${megas(s.files.size)}. Celles des impressions les plus anciennes seront effacées du NAS pour passer sous ${gb} Go.` : `Les ${s.files.count} copies de fichiers 3MF seront effacées du NAS.`, 'Effacer',
+    confirmBox('Effacer des copies ?', gb ? `Les copies occupent ${megas(s.files.size)}. Les plus anciennes seront effacées du NAS pour passer sous ${gb} Go.` : `Les ${s.files.count} copies de fichiers 3MF seront effacées du NAS.`, 'Effacer',
       async () => { $('#dialog').close(); await set(); });
   });
   $('#scanner').onchange = guard(async e => { await api('PUT', '/api/settings', { scanner: e.target.checked }); S.scanner = e.target.checked; toast(S.scanner ? 'Lecteur activé' : 'Lecteur désactivé'); });
@@ -499,8 +501,9 @@ function confirmBox(title, text, action, run) {
 const megas = n => `${(n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: n < 1e7 ? 1 : 0 })} Mo`;
 /* ------------------------------------------------------------ fichier 3MF d'une impression */
 const fileName = (name, model) => `${name.replace(/(\.gcode)?\.3mf$/i, '').replace(/[\x00-\x1f/\\:*?"<>|]+/g, ' ').trim().slice(0, 120) || 'impression'}${model ? '' : '.gcode'}.3mf`;
-async function saveFile(p) {
-  const url = name => `/api/prints/${p.id}/file?name=${encodeURIComponent(name)}`, name = fileName(p.name, p.file_model);
+async function saveFile(p, kind) {
+  const original = kind === 'original', size = original ? p.project.size : p.file_size, model = original || p.file_model;
+  const url = name => `/api/prints/${p.id}/file?kind=${kind}&name=${encodeURIComponent(name)}`, name = fileName(original ? p.project.name : p.name, model);
   // Chrome et Edge, en https : la fenêtre « Enregistrer sous » de l'ordinateur, avec le nom et le dossier.
   if (window.showSaveFilePicker) {
     let target;
@@ -511,7 +514,7 @@ async function saveFile(p) {
         toast('Enregistrement en cours…');
         const res = await fetchFile(url(name));
         await res.body.pipeTo(await target.createWritable());
-        if ((await target.getFile()).size !== p.file_size) throw new Error('Le fichier est arrivé incomplet. Recommencez.');
+        if ((await target.getFile()).size !== size) throw new Error('Le fichier est arrivé incomplet. Recommencez.');
       } catch (e) {
         try { await target.remove(); } catch { /* le navigateur ne sait pas retirer le fichier vide */ }
         throw e instanceof NoSession || !(e instanceof TypeError) ? e : new Error('Le transfert a été interrompu. Recommencez.');
@@ -519,15 +522,41 @@ async function saveFile(p) {
       return toast(`Fichier enregistré : ${target.name}`);
     }
   }
-  open(`<h2>Enregistrer le fichier 3MF</h2><form><label class="wide">Nom du fichier<input name="name" value="${esc(name)}" maxlength="140" autocomplete="off" required></label>
+  open(`<h2>Enregistrer ${original ? 'l\'original' : model ? 'le fichier imprimé' : 'le fichier découpé'}</h2><form><label class="wide">Nom du fichier<input name="name" value="${esc(name)}" maxlength="140" autocomplete="off" required></label>
     <p class="wide small soft">${Scan.phone ? 'Le fichier va dans les téléchargements. Sur iPhone, vous le retrouvez dans l\'app Fichiers.' : 'Le fichier va dans le dossier de téléchargement du navigateur. Pour choisir le dossier à chaque fois, activez l\'option qui demande où enregistrer les fichiers dans ses réglages. Avec Chrome ou Edge, ouvrez l\'application par QuickConnect pour avoir directement la fenêtre « Enregistrer sous ».'}</p>
-    <div class="actions"><button class="main">Télécharger (${megas(p.file_size)})</button>${cancel}</div></form>`, async f => {
+    <div class="actions"><button class="main">Télécharger (${megas(size)})</button>${cancel}</div></form>`, async f => {
     await api('GET', '/api/state');                 // une session terminée se voit ici, pas dans le fichier
     const a = document.createElement('a');
-    a.href = link(url(/\.3mf$/i.test(f.name.trim()) ? f.name.trim() : fileName(f.name, p.file_model))); a.download = '';
+    a.href = link(url(/\.3mf$/i.test(f.name.trim()) ? f.name.trim() : fileName(f.name, model))); a.download = '';
     document.body.append(a); a.click(); a.remove();
     $('#dialog').close(); toast('Téléchargement lancé');
   });
+}
+
+/* Original d'une impression : reconnu par son nom, ou choisi ici. */
+async function projectDialog(p) {
+  const list = await api('GET', '/api/projects');
+  const set = async id => { await api('PUT', `/api/prints/${p.id}/project`, { project_id: id }); await changed(id === null ? 'Original détaché' : 'Original joint'); };
+  open(`<h2>Original de « ${esc(p.name)} »</h2><form>
+    ${list.length ? `<label class="wide">Originaux déjà sur le NAS<select name="id"><option value="">Aucun</option>${list.map(x => `<option value="${x.id}" ${p.project && p.project.id === x.id ? 'selected' : ''}>${esc(x.name)}, ${new Date(x.created_at * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</option>`).join('')}</select></label>` : '<p class="wide">Aucun original sur le NAS pour le moment.</p>'}
+    <p class="wide small soft">L'original est le projet .3mf que vous enregistrez dans Bambu Studio. Les fichiers passés par « Vérifier un fichier 3MF » sont gardés tout seuls.</p>
+    <p id="project-state" class="wide small" role="status"></p>
+    <div class="actions">${list.length ? '<button class="main">Enregistrer</button>' : ''}<button type="button" id="project-file" class="${list.length ? '' : 'main'}">Choisir un fichier</button>${cancel}</div></form>`,
+  f => set(f.id ? +f.id : null));
+  $('#project-file').onclick = () => {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.3mf' });
+    input.onchange = async () => {
+      const file = input.files[0], state = $('#project-state'), button = $('#project-file');
+      if (!file || !state) return;
+      button.disabled = true;
+      try {
+        const r = await upload(file, true, n => { state.textContent = `Copie sur le NAS… ${n} %`; });
+        if (!r.project_id) throw new Error(r.refused);
+        if (state.isConnected) await set(r.project_id);
+      } catch (e) { uploads.delete(file); state.textContent = e.message; button.disabled = false; }
+    };
+    input.click();
+  };
 }
 
 async function sdDialog() {
@@ -756,18 +785,43 @@ function studioLink(file) {
   const url = encodeURIComponent(base + file.path);
   return /mac/i.test(navigator.userAgentData?.platform || navigator.platform) ? `bambustudioopen://${url}` : `bambustudio://open?file=${url}`;
 }
+/* Dépose un fichier sur le NAS, une seule fois même s'il sert à la fois à l'historique et à Bambu Studio.
+   keep : le garder comme original. Renvoie { path, host, port, project_id, refused }. */
+const uploads = new WeakMap();
+function upload(file, keep, progress = () => {}) {
+  let u = uploads.get(file);
+  if (!u || Date.now() - u.at > 10 * 60e3 || (keep && !u.keep)) {
+    u = { at: Date.now(), keep, watch: new Set(), done: 0 };
+    u.result = (async () => {
+      const { id } = await api('POST', '/api/envoi', { name: file.name, size: file.size });
+      let r;
+      for (let at = 0; at < file.size; at += CHUNK) {
+        r = await api('POST', `/api/envoi/${id}`, { at, data: await base64(file.slice(at, at + CHUNK)), ...(keep && { keep, name: file.name }) });
+        u.at = Date.now(); u.done = Math.min(100, Math.round((at + CHUNK) / file.size * 100));
+        u.watch.forEach(w => w(u.done));
+      }
+      return r;
+    })();
+    u.result.catch(() => uploads.delete(file));
+    uploads.set(file, u);
+  }
+  progress(u.done); u.watch.add(progress);
+  return u.result;
+}
+/* Pendant la vérification, garde l'original en arrière-plan : c'est le seul moment où l'application le voit. */
+async function keepOriginal(file, box) {
+  const say = text => { box.textContent = text; };
+  try {
+    const r = await upload(file, true, p => say(`Copie de l'original sur le NAS… ${p} %`));
+    say(r.project_id ? 'Original gardé sur le NAS. Vous le retrouverez dans l\'historique, avec son impression.' : `Original non gardé. ${r.refused}`);
+  } catch (e) { say(`Original non gardé. ${e.message}`); }
+}
 async function sendToStudio(file, button) {
   const box = $('#studio'), say = (text, tone = 'soft') => { box.innerHTML = `<p class="small ${tone}">${esc(text)}</p>`; };
   button.disabled = true;
   try {
-    say('Préparation du fichier…');
-    const { id } = await api('POST', '/api/envoi', { name: file.name, size: file.size });
-    let r;
-    for (let at = 0; at < file.size; at += CHUNK) {
-      r = await api('POST', `/api/envoi/${id}`, { at, data: await base64(file.slice(at, at + CHUNK)) });
-      if (!box.isConnected) return;
-      say(`Préparation du fichier… ${Math.min(100, Math.round((at + CHUNK) / file.size * 100))} %`);
-    }
+    const r = await upload(file, false, p => box.isConnected && !box.querySelector('a') && say(`Préparation du fichier… ${p} %`));
+    if (!box.isConnected) return;
     box.innerHTML = `<p><a class="button main" id="studio-open" href="${esc(studioLink(r))}" target="_blank" rel="noopener">Ouvrir Bambu Studio</a></p>
       <p class="small soft">Acceptez l'ouverture dans le navigateur. Bambu Studio demande ensuite si vous voulez ouvrir un fichier d'un site non reconnu : c'est votre NAS, répondez Oui. L'ordinateur doit être sur le même réseau que le NAS. Sinon, ouvrez le fichier d'origine par un double-clic.</p>`;
     // Un appui récent suffit au navigateur pour ouvrir le logiciel tout de suite ; sinon la personne clique.
@@ -842,10 +896,11 @@ function fileDialog(file, data) {
     <p id="verdict" role="status"></p>
     ${data.sliced ? '' : '<p class="small soft">Ce fichier n\'est pas découpé, il n\'indique donc aucun poids. Découpez-le dans Bambu Studio et exportez le plateau découpé pour l\'avoir, ou saisissez le poids ci-dessous.</p>'}
     ${data.sliced && data.total > data.plates.length ? `<p class="small warn">Seulement ${data.plates.length} plateau(x) sur ${data.total} sont découpés dans ce fichier. Les autres ne sont pas comptés.</p>` : ''}
-    <div id="needs"></div><div id="buy"></div><div id="studio" role="status"></div>
+    <div id="needs"></div><div id="buy"></div><div id="studio" role="status"></div>${S.keep_files && data.editable ? '<p id="kept" class="small soft"></p>' : ''}
     ${Scan.phone ? '<p class="small soft">Pour envoyer ce fichier vers Bambu Studio, ouvrez l\'application sur l\'ordinateur où il est installé.</p>' : ''}
     <div class="actions">${Scan.phone ? '' : '<button type="button" class="main" id="send">Envoyer vers Bambu Studio</button>'}<button type="button" data-act="check-file">Autre fichier</button><button type="button" class="push" data-act="close">Fermer</button></div>`);
   $('#dialog').addEventListener('close', () => pictures.forEach(p => URL.revokeObjectURL(p.url)), { once: true });
+  if ($('#kept')) keepOriginal(file, $('#kept'));
   if ($('#send')) $('#send').onclick = e => missing.length ? warnMissing(missing.map(m => ({ ...m, name: colorName(m) })), () => sendToStudio(file, e.target)) : sendToStudio(file, e.target);
   if ($('#plate')) $('#plate').onchange = e => { plate = e.target.value; load(); build(); };
   $('#needs').oninput = e => {
@@ -865,7 +920,7 @@ function restoreBackup() {
     if (!input.files[0]) return;
     let data;
     try { data = JSON.parse(await input.files[0].text()); } catch { throw new Error('Ce fichier n\'est pas une sauvegarde.'); }
-    confirmBox('Restaurer cette sauvegarde ?', 'Les bobines et l\'historique actuels seront remplacés par ceux du fichier. Les copies 3MF des impressions absentes de cette sauvegarde seront effacées.', 'Restaurer',
+    confirmBox('Restaurer cette sauvegarde ?', 'Les bobines et l\'historique actuels seront remplacés par ceux du fichier. Les fichiers découpés des impressions absentes de cette sauvegarde seront effacés du NAS.', 'Restaurer',
       async () => { const r = await api('POST', '/api/restore', data); await changed(`${r.spools} bobine(s) restaurée(s)`); await renderSettings(); });
   });
   input.click();
@@ -876,7 +931,8 @@ const ACTIONS = {
   'offer-update': b => offerUpdate(b),
   'check-update': () => showUpdate(true),
   sd: () => sdDialog(),
-  'save-file': b => saveFile(history.prints.find(p => p.id === +b.dataset.print)),
+  'save-file': b => saveFile(history.prints.find(p => p.id === +b.dataset.print), b.dataset.kind),
+  project: b => projectDialog(history.prints.find(p => p.id === +b.dataset.print)),
   scan: () => { scanDialog(); if (Scan.phone) scanPhoto(); },
   'check-file': () => pickFile(),
   close: () => $('#dialog').close(),
@@ -899,7 +955,7 @@ const ACTIONS = {
     });
   },
   'add-usage': b => usageForm('Ajouter un filament', {}, '', async f => { await api('POST', `/api/prints/${b.dataset.print}/usages`, f); await changed('Filament ajouté'); }),
-  'del-print': b => confirmBox('Supprimer cette impression ?', 'Le poids utilisé sera rendu aux bobines, et la copie du fichier 3MF sera effacée du NAS.', 'Supprimer',
+  'del-print': b => confirmBox('Supprimer cette impression ?', 'Le poids utilisé sera rendu aux bobines, et la copie de son fichier découpé sera effacée du NAS.', 'Supprimer',
     async () => { await api('DELETE', `/api/prints/${b.dataset.print}`); await changed('Impression supprimée'); }),
   'test-files': async b => {
     b.disabled = true; $('#test').textContent = 'Test en cours…';

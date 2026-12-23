@@ -75,6 +75,10 @@ input, select { width: 100%; background: var(--panel); border: 1px solid var(--l
 
 .print { display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .print > div:last-child { flex: 1; min-width: 0; }
+.files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.files > span { flex: 1 1 100%; overflow-wrap: anywhere; }
+.files .link { font-size: inherit; }
+#kept { margin-top: 14px; }
 .print h3 { overflow-wrap: anywhere; }
 .use { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; border: 0; background: none; padding: 4px 0; min-height: 34px; }
 .use:hover span { text-decoration: underline; }

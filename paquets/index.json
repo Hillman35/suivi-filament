@@ -1,7 +1,7 @@
 {
-  "version": "1.13.0-0022",
-  "file": "SuiviFilament-1.13.0-0022.spk",
-  "md5": "2073fcee98926de50011d195b6d57375",
+  "version": "1.14.0-0023",
+  "file": "SuiviFilament-1.14.0-0023.spk",
+  "md5": "50391425b3587bfec161a13e35109f36",
   "size": 942080,
-  "changelog": "Historique : enregistrer le fichier 3MF de chaque impression. Le NAS en garde une copie, avec une limite de place réglable (5 Go au départ)."
+  "changelog": "Historique : choisir entre l'original et le fichier découpé. L'original est gardé quand vous vérifiez un fichier 3MF, ou vous le joignez vous-même."
 }

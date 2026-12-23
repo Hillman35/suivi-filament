@@ -51,7 +51,18 @@ CREATE TABLE IF NOT EXISTS prints (
   file_path TEXT NOT NULL DEFAULT '',  -- fichier lu sur la carte SD, vide s'il n'y est plus
   file_key TEXT NOT NULL DEFAULT '',   -- copie gardée sur le NAS (archive.py), vide s'il n'y en a pas
   file_size INTEGER NOT NULL DEFAULT 0,
-  file_model INTEGER NOT NULL DEFAULT 0
+  file_model INTEGER NOT NULL DEFAULT 0,
+  project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+  project_set INTEGER NOT NULL DEFAULT 0   -- choisi par la personne, même s'il n'y en a aucun
+);
+CREATE TABLE IF NOT EXISTS projects (   -- projets d'origine gardés sur le NAS (archive.py)
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  file_key TEXT NOT NULL,
+  file_size INTEGER NOT NULL,
+  plates TEXT NOT NULL,          -- JSON : noms donnés aux plateaux
+  created_at INTEGER NOT NULL,
+  used_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS usages (
   id INTEGER PRIMARY KEY,
@@ -118,7 +129,9 @@ class DB:
         have = {r["name"] for r in self.conn.execute("PRAGMA table_info(prints)")}
         for name, kind in (("file_path", "TEXT NOT NULL DEFAULT ''"),       # avant la 1.11
                            ("file_key", "TEXT NOT NULL DEFAULT ''"),        # avant la 1.13
-                           ("file_size", "INTEGER NOT NULL DEFAULT 0"), ("file_model", "INTEGER NOT NULL DEFAULT 0")):
+                           ("file_size", "INTEGER NOT NULL DEFAULT 0"), ("file_model", "INTEGER NOT NULL DEFAULT 0"),
+                           ("project_id", "INTEGER REFERENCES projects(id) ON DELETE SET NULL"),   # avant la 1.14
+                           ("project_set", "INTEGER NOT NULL DEFAULT 0")):
             if name not in have:
                 self.conn.execute(f"ALTER TABLE prints ADD COLUMN {name} {kind}")
 

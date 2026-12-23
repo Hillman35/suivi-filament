@@ -43,13 +43,16 @@ Si le port 8484 est déjà pris, changez le nombre de gauche dans `docker-compos
 2. Appuyez sur **Tester l'accès aux fichiers**.
 3. En haut de la page, touchez chaque emplacement pour indiquer la bobine qui s'y trouve. Les bobines Bambu avec puce sont ensuite reconnues automatiquement.
 
-## Enregistrer un fichier imprimé
+## Enregistrer l'original ou le découpé
 
-Le NAS garde une copie du fichier de chaque impression suivie. Dans l'**Historique**, **Enregistrer le fichier 3MF** la copie sur votre ordinateur. Avec Chrome ou Edge et une adresse en https (QuickConnect), la fenêtre « Enregistrer sous » permet de choisir le nom et le dossier. Sinon, c'est un téléchargement classique, dont vous choisissez le nom.
+Dans l'**Historique**, chaque impression suivie propose jusqu'à deux fichiers :
 
-Bambu Studio n'envoie à l'imprimante que la version découpée : la copie permet de relancer l'impression à l'identique, pas de modifier l'objet. Gardez votre projet pour cela.
+- **L'original** est le projet modifiable. L'imprimante ne le reçoit pas. L'application le garde quand vous passez par **Vérifier un fichier 3MF**, puis le relie à l'impression qui porte le même nom. **Joindre l'original** ou **Changer l'original** permet de choisir vous-même.
+- **Le découpé** est le fichier envoyé à l'imprimante. Bambu Studio peut l'ouvrir pour l'aperçu et l'impression, sans pouvoir modifier l'objet ni redécouper.
 
-Les copies occupent 5 Go au maximum, à changer dans les **Réglages**. Au-delà, celles des impressions les plus anciennes sont effacées. Elles ne sont pas dans la sauvegarde.
+Avec Chrome ou Edge et une adresse en https (QuickConnect), la fenêtre « Enregistrer sous » permet de choisir le nom et le dossier. Sinon, c'est un téléchargement classique, dont vous choisissez le nom.
+
+Les copies occupent 5 Go au maximum, à changer dans les **Réglages**. Au-delà, les plus anciennes sont effacées. Elles ne sont pas dans la sauvegarde.
 
 ## Libérer la carte SD
 
@@ -75,7 +78,7 @@ Bambu Lab ne publie pas ses codes-barres. La liste livrée vient de l'[Open Fila
 
 ## Vérifier un fichier 3MF
 
-Dans **Bobines**, choisissez **Vérifier un fichier 3MF** (ou déposez le fichier sur la page). L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur, il n'est pas envoyé au NAS pour cette comparaison. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées, plateau par plateau.
+Dans **Bobines**, choisissez **Vérifier un fichier 3MF** (ou déposez le fichier sur la page). L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur. S'il contient le modèle modifiable, une copie est aussi gardée sur le NAS pour l'historique, sauf si les réglages demandent de ne rien garder. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées, plateau par plateau.
 
 L'image de l'objet est celle que Bambu Studio enregistre dans le fichier. S'il n'y en a pas, l'application le dit.
 

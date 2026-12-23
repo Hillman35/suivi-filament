@@ -117,6 +117,8 @@ const ThreeMF = (() => {
     const [slice, project, model] = await Promise.all(['slice_info', 'project_settings', 'model_settings']
       .map(n => readText(file, entries, `Metadata/${n}.config`)));
     const pictures = await covers(file, entries);
+    // Un fichier envoyé à l'imprimante n'a plus que la fiche du modèle, sans ses formes.
+    const editable = [...entries].some(([n, e]) => /^3d\/.*\.model$/.test(n) && e.size > 1000);
     let settings = {};
     try { settings = JSON.parse(project || '{}'); } catch { /* les poids suffisent */ }
     const types = list(settings.filament_type), colors = list(settings.filament_colour), names = list(settings.filament_settings_id);
@@ -135,7 +137,7 @@ const ThreeMF = (() => {
       const no = meta(p, 'index') || String(plates.length + 1);
       if (needs.length) plates.push({ no, name: plateNames[no] || '', needs });
     }
-    if (plates.length) return { sliced: true, plates, total: Math.max(plates.length, Object.keys(plateNames).length), covers: pictures };
+    if (plates.length) return { sliced: true, plates, total: Math.max(plates.length, Object.keys(plateNames).length), covers: pictures, editable };
 
     if (!types.length) throw new Error('Ce 3MF n\'indique aucun filament. Ouvrez-le dans Bambu Studio, découpez-le, puis exportez le plateau découpé.');
     const layers = await readText(file, entries, 'Metadata/custom_gcode_per_layer.xml');
@@ -146,7 +148,7 @@ const ThreeMF = (() => {
     const doubt = known && types.length > 1 && await painted(file, entries).catch(() => true);
     const listed = found.map(p => ({ no: p.no, name: p.name, needs: types.map((t, i) => ({ material: t, color: hex(colors[i]), label: label(i), slot: i + 1, grams: null, maybe: !p.used.has(i + 1) }))
       .filter(n => doubt || !n.maybe) })).filter(p => p.needs.length);
-    return { sliced: false, plates: listed, total: listed.length, covers: pictures };
+    return { sliced: false, plates: listed, total: listed.length, covers: pictures, editable };
   }
 
   /* Réunit les plateaux choisis : le même filament sur deux plateaux ne compte qu'une fois, avec son poids total.

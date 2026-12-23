@@ -22,7 +22,7 @@ from .printer import explain
 from .shop import FRESH, Shop, image_type
 from .update import Updates
 
-PRINT_FIELDS = "id, name, started_at, ended_at, status, progress, has_data, note, has_cover, file_key != '' AS has_file, file_size, file_model"
+PRINT_FIELDS = "id, name, started_at, ended_at, status, progress, has_data, note, has_cover, file_key != '' AS has_file, file_size, file_model, project_id, project_set"
 
 TYPE_3MF = "application/vnd.ms-package.3dmanufacturing-3dmodel+xml"
 
@@ -155,7 +155,7 @@ def create_app(db, tracker, printer) -> Flask:
         return jsonify(
             printer={"status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, **tracker.view()},
             spools=[{**s, "color_code": catalog.code(s)} for s in db.spools()], active=active[0] if active else None, month=month, todo=todo,
-            low_g=float(s["low_g"]), actions=actions, scanner=s["scanner"] == "1")
+            low_g=float(s["low_g"]), actions=actions, keep_files=s["files_gb"] != "0", scanner=s["scanner"] == "1")
 
     # ---------------------------------------------------------------- bobines
 
@@ -224,7 +224,7 @@ def create_app(db, tracker, printer) -> Flask:
         offset = max(request.args.get("offset", 0, int), 0)
         rows = db.all(f"SELECT {PRINT_FIELDS} FROM prints WHERE ended_at IS NOT NULL "
                       "ORDER BY started_at DESC, id DESC LIMIT 51 OFFSET ?", (offset,))
-        return jsonify(prints=with_usages(rows[:50]), more=len(rows) > 50)
+        return jsonify(prints=tracker.archive.attach(with_usages(rows[:50])), more=len(rows) > 50)
 
     @app.post("/api/prints")
     def print_add():
@@ -251,7 +251,11 @@ def create_app(db, tracker, printer) -> Flask:
 
     @app.get("/api/prints/<int:print_id>/file")
     def print_file(print_id):
-        path = tracker.archive.path(need("prints", print_id)["file_key"])
+        row = need("prints", print_id)
+        if request.args.get("kind") == "original":
+            project = tracker.archive.attach([row])[0]["project"]
+            row = need("projects", project["id"]) if project else {"file_key": ""}
+        path = tracker.archive.path(row["file_key"])
         if not path:
             bad("La copie de ce fichier n'est plus sur le NAS.")
         name = re.sub(r'[\x00-\x1f/\\:*?"<>|]+', " ", request.args.get("name", "")).strip()[:150] or "impression.3mf"
@@ -279,6 +283,19 @@ def create_app(db, tracker, printer) -> Flask:
             if "used_g" in data:
                 db.run("UPDATE usages SET used_g = ?, edited = 1 WHERE id = ?",
                        (number(data["used_g"], "Poids utilisé"), usage_id))
+        return jsonify(ok=True)
+
+    @app.get("/api/projects")
+    def projects():
+        return jsonify(db.all("SELECT id, name, file_size, created_at FROM projects ORDER BY used_at DESC, id DESC LIMIT 200"))
+
+    @app.put("/api/prints/<int:print_id>/project")
+    def print_project(print_id):
+        need("prints", print_id)
+        chosen = body().get("project_id")
+        if chosen is not None:
+            chosen = need("projects", int(number(chosen, "Fichier", high=1e12)))["id"]
+        db.run("UPDATE prints SET project_id = ?, project_set = 1 WHERE id = ?", (chosen, print_id))
         return jsonify(ok=True)
 
     # ---------------------------------------------------------------- catalogue Bambu Lab
@@ -341,6 +358,12 @@ def create_app(db, tracker, printer) -> Flask:
             bad("L'envoi du fichier a été interrompu. Recommencez.")
         except ValueError as error:
             bad(str(error))
+        if done["path"] and data.get("keep"):
+            try:
+                done["project_id"] = tracker.archive.add_project(handoff.source(token), str(data.get("name") or ""))
+            except (OSError, ValueError) as error:
+                app.logger.warning("Projet non gardé : %s", error)
+                done["refused"] = str(error) if isinstance(error, ValueError) else "Le NAS n'a pas pu enregistrer ce fichier."
         return jsonify({**done, "host": lan_address(db.settings()["host"]), "port": PORT})
 
     @app.get("/envoi/<token>/<name>")

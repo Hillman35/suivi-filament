@@ -1,3 +1,4 @@
+import base64
 import os
 import zipfile
 
@@ -75,3 +76,59 @@ def test_full_disk_and_bad_file(box, monkeypatch, tmp_path):
     (tmp_path / "x").write_bytes(b"abc")
     t.archive.keep(1, str(tmp_path / "x"))
     assert count() == 0
+
+
+def project(path, plates=(), seed=0):
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("3D/3dmodel.model", f'<model><triangle v1="{seed}"/></model>')
+        z.writestr("Metadata/model_settings.config", "<config>" + "".join(
+            f'<plate><metadata key="plater_name" value="{p}"/></plate>' for p in plates) + "</config>")
+    return str(path)
+
+
+def test_original_follows_its_print(box, tmp_path, monkeypatch):
+    db, t, add, count = box
+    clock = [100]
+    monkeypatch.setattr(archive, "now", lambda: clock[0])
+    old = t.archive.add_project(project(tmp_path / "a", ["Tête"]), "Été n°1.3mf")
+    clock[0] = 300
+    new = t.archive.add_project(project(tmp_path / "b", seed=1), "Été n°1.3mf")
+    cn = t.archive.add_project(project(tmp_path / "c", seed=2), "马里奥.3mf")
+    cn2 = t.archive.add_project(project(tmp_path / "d", seed=3), "日本の家.3mf")
+
+    def linked(name, at, status="done"):
+        p = t.archive.attach([{"name": name, "started_at": at, "status": status, "project_id": None, "project_set": 0}])[0]["project"]
+        return p and p["id"]
+    assert linked("Été n°1", 200) == old and linked("Été n°1_plate_2", 400) == new
+    assert linked("Été n°1_Tête", 400) == old and linked("Ete_n_1", 50) == old        # nom simplifié, vérifié après coup
+    assert linked("Été n°12", 400) is None and linked("Été n°1", 400, "manual") is None
+    from app.handoff import safe_name
+    assert linked(safe_name("马里奥.3mf")[:-4] + "_plate_3", 400) == cn and linked("日本の家", 400) == cn2
+
+
+def test_choose_and_download_original(box, tmp_path):
+    db, t, add, count = box
+    c = create_app(db, t, FakePrinter()).test_client()
+    pid = add(1)
+    raw = open(project(tmp_path / "a"), "rb").read()
+
+    def send(name, data):
+        token = c.post("/api/envoi", json={"name": name, "size": len(data)}).json["id"]
+        return c.post(f"/api/envoi/{token}", json={"at": 0, "data": base64.b64encode(data).decode(), "keep": True, "name": name}).json
+    r = send("Autre.3mf", raw)
+    assert c.get(r["path"]).data == raw and send("Autre.3mf", raw)["project_id"] == r["project_id"]
+    assert "déjà découpé" in send("x.3mf", (tmp_path / "in.3mf").read_bytes())["refused"]
+    assert c.get("/api/prints").json["prints"][0]["project"] is None
+    assert c.get(f"/api/prints/{pid}/file?kind=original").status_code == 400
+    c.put(f"/api/prints/{pid}/project", json={"project_id": r["project_id"]})
+    assert c.get(f"/api/prints/{pid}/file?kind=original&name=a.3mf").data == raw
+    saved = backup.dump(db)
+    backup.restore(db, saved)
+    t.archive.tidy()
+    assert c.get("/api/prints").json["prints"][0]["project"]["chosen"]
+    c.put(f"/api/prints/{pid}/project", json={"project_id": None})
+    assert c.get("/api/prints").json["prints"][0]["project"] is None and len(c.get("/api/projects").json) == 1
+    c.put("/api/settings", json={"files_gb": 0})
+    assert c.get("/api/projects").json == [] and count() == 0
+    backup.restore(db, saved)                                  # le projet n'est plus là : pas de lien mort
+    assert c.get("/api/prints").json["prints"][0]["project"] is None

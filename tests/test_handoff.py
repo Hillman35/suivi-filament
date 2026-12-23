@@ -11,7 +11,8 @@ from tests.test_tracker import FakePrinter, env  # noqa: F401
 
 def test_names():
     assert safe_name("Hase / Été \"1\".gcode.3mf") == "Hase_Ete_1_.gcode.3mf"
-    assert safe_name("../../é") == "e.3mf" and safe_name("日本.3mf") == "projet.3mf"
+    assert safe_name("../../é") == "e.3mf" and safe_name("日本.3mf").startswith("projet_")
+    assert safe_name("龙v2.3mf") != safe_name("马v2.3mf") and safe_name("龙v2.3mf").startswith("v2_")
 
 
 def test_upload_then_download_without_session(env, monkeypatch):  # noqa: F811
