@@ -53,6 +53,15 @@ async function api(method, url, body) {
   if (!res.ok) throw new Error((await res.text()).slice(0, 200) || 'Erreur du serveur');
   return res.json();
 }
+/* Même chose pour un fichier : renvoie son contenu, à lire au fur et à mesure. */
+async function fetchFile(url) {
+  const send = () => fetch(link(url), { cache: 'no-store' });
+  const problem = async r => DSM && /json/.test(r.headers.get('Content-Type') || '') ? r.json() : r.ok ? null : { _error: (await r.text()).slice(0, 200) };
+  let res = await send(), error = await problem(res);
+  if (error && error._status === 401) { await findToken(); res = await send(); error = await problem(res); }
+  if (error) throw error._status === 401 ? new NoSession(error._error) : new Error(error._error || 'Erreur du serveur');
+  return res;
+}
 let toastTimer;
 function toast(text) {
   const t = $('#toast');
@@ -188,6 +197,8 @@ function renderHistory() {
         <i class="dot" style="background:${color(s ? s.color_hex : u.color_hex)}"></i><span class="${s ? '' : 'warn'}">${s ? esc(spoolName(s)) : `${esc(u.material)} : choisir la bobine`}</span>
         <span class="num">${partial && !u.edited ? 'environ ' : ''}${grams1(u.used_g)}</span></button>`; }).join('')}
       ${missing ? `<p class="small warn">${esc(p.note || 'Poids inconnu.')}</p>` : p.note ? `<p class="small warn">${esc(p.note)}</p>` : ''}
+      ${p.has_file ? `<p><button data-act="save-file" data-print="${p.id}">Enregistrer le fichier 3MF</button> <span class="small soft">${megas(p.file_size)}${p.file_model ? '' : ', prêt à imprimer, sans le modèle modifiable'}</span></p>`
+        : p.status !== 'manual' && p.has_data ? '<p class="small soft">Fichier 3MF non conservé sur le NAS.</p>' : ''}
       <div class="row"><button class="link small" data-act="add-usage" data-print="${p.id}">Ajouter un filament</button>
       <button class="link small danger" data-act="del-print" data-print="${p.id}">Supprimer</button></div></div></article>`;
   }).join('');
@@ -213,7 +224,10 @@ async function renderSettings() {
     <p class="soft small">L'adresse IP et le code d'accès sont dans les réglages réseau de l'écran de l'A1. Pour connaître le poids des impressions, il faut une carte SD et l'option « Store sent files on external storage » activée. L'application ne lance et n'arrête aucune impression.</p>
     <h3 style="margin:22px 0 10px">Carte SD</h3>
     <p><button data-act="sd" ${s.host && s.has_code ? '' : 'disabled'}>Voir et libérer la carte SD</button></p>
-    <label class="check"><input type="checkbox" id="sd-auto" ${s.sd_auto === '1' ? 'checked' : ''} ${s.host && s.has_code ? '' : 'disabled'}><span>Supprimer le fichier après chaque impression réussie<small>Seulement une fois son poids enregistré, dans les minutes qui suivent. Les fichiers présents au moment où vous cochez sont conservés. Un modèle copié ensuite à la main puis imprimé sera supprimé aussi. Pour relancer une impression supprimée, il faut la renvoyer depuis Bambu Studio.</small></span></label></div>
+    <label class="check"><input type="checkbox" id="sd-auto" ${s.sd_auto === '1' ? 'checked' : ''} ${s.host && s.has_code ? '' : 'disabled'}><span>Supprimer le fichier de la carte après chaque impression réussie<small>Seulement une fois son poids enregistré, dans les minutes qui suivent. Les fichiers présents au moment où vous cochez sont conservés. Un modèle copié ensuite à la main puis imprimé sera supprimé aussi. Pour relancer une impression supprimée, il faut la renvoyer depuis Bambu Studio.</small></span></label></div>
+    <div><h2>Fichiers 3MF imprimés</h2><p>Le NAS garde une copie du fichier de chaque impression, à enregistrer depuis l'historique.</p>
+    <label>Place maximale sur le NAS<select id="files-gb">${s.files_choices.map(g => `<option value="${g}" ${g === +s.files_gb ? 'selected' : ''}>${g ? `${g} Go` : 'Ne rien garder'}</option>`).join('')}</select></label>
+    <p class="small soft" style="margin-top:8px">${s.files.count ? `Utilisé : ${megas(s.files.size)} pour ${s.files.count} fichier${s.files.count > 1 ? 's' : ''}.` : 'Aucune copie pour le moment.'} Quand la limite est atteinte, les copies des impressions les plus anciennes sont effacées. L'historique et les poids restent.</p></div>
     <div><h2>Lecteur de code-barres</h2>
     <label class="check"><input type="checkbox" id="scanner" ${s.scanner === '1' ? 'checked' : ''}><span>J'utilise un lecteur de code-barres<small>Sur la page Bobines, scannez une étiquette sans rien ouvrir : la fiche s'affiche remplie.</small></span></label>
     <label style="margin-top:14px">Essayer le lecteur<input id="scan-test" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cliquez ici, puis scannez une étiquette"></label>
@@ -221,7 +235,7 @@ async function renderSettings() {
     <p class="soft small">Il faut un modèle USB ou Bluetooth qui écrit comme un clavier et lit les formats EAN-13 et Code 128. S'il n'envoie pas la touche Entrée après chaque code, activez-la avec son manuel. Avec un téléphone, il n'y a rien à régler : le bouton Scanner ouvre l'appareil photo.</p></div>
     <div><h2>Mises à jour</h2><div id="update"><p class="soft">Vérification…</p></div></div>
     <div><h2>Vos données</h2><div class="row" style="margin-bottom:14px"><a class="button" href="${esc(link('/api/backup'))}">Sauvegarder</a><button data-act="restore">Restaurer une sauvegarde</button></div>
-    <p class="soft small">La sauvegarde contient les bobines, l'historique et les réglages, sauf le code d'accès et les images.</p><div class="row"><a href="${esc(link('/api/export/bobines.csv'))}">Bobines (CSV)</a><a href="${esc(link('/api/export/impressions.csv'))}">Impressions (CSV)</a><a href="${esc(link('/api/diagnostic'))}">Diagnostic</a></div>
+    <p class="soft small">La sauvegarde contient les bobines, l'historique et les réglages, sauf le code d'accès, les images et les fichiers 3MF.</p><div class="row"><a href="${esc(link('/api/export/bobines.csv'))}">Bobines (CSV)</a><a href="${esc(link('/api/export/impressions.csv'))}">Impressions (CSV)</a><a href="${esc(link('/api/diagnostic'))}">Diagnostic</a></div>
     <p class="soft small" style="margin-top:10px">Le diagnostic contient le dernier état reçu de l'imprimante, sans numéro de série, noms de fichiers ni adresses.</p></div></div>`);
   $('#sd-auto').onchange = async e => {
     const box = e.target, on = box.checked;
@@ -230,6 +244,13 @@ async function renderSettings() {
     catch (x) { box.checked = !on; toast(x.message); }
     finally { box.disabled = false; }
   };
+  $('#files-gb').onchange = guard(async e => {
+    const gb = +e.target.value, set = async () => { await api('PUT', '/api/settings', { files_gb: gb }); await renderSettings(); toast('Limite enregistrée'); };
+    if (s.files.size <= gb * 1024 ** 3) return set();
+    e.target.value = +s.files_gb;                  // reste sur l'ancienne limite tant que ce n'est pas confirmé
+    confirmBox('Effacer des copies ?', gb ? `Les copies occupent ${megas(s.files.size)}. Celles des impressions les plus anciennes seront effacées du NAS pour passer sous ${gb} Go.` : `Les ${s.files.count} copies de fichiers 3MF seront effacées du NAS.`, 'Effacer',
+      async () => { $('#dialog').close(); await set(); });
+  });
   $('#scanner').onchange = guard(async e => { await api('PUT', '/api/settings', { scanner: e.target.checked }); S.scanner = e.target.checked; toast(S.scanner ? 'Lecteur activé' : 'Lecteur désactivé'); });
   $('#scan-test').onkeydown = guard(async e => {
     if (e.key !== 'Enter') return;
@@ -476,6 +497,39 @@ function confirmBox(title, text, action, run) {
 
 /* ------------------------------------------------------------ carte SD */
 const megas = n => `${(n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: n < 1e7 ? 1 : 0 })} Mo`;
+/* ------------------------------------------------------------ fichier 3MF d'une impression */
+const fileName = (name, model) => `${name.replace(/(\.gcode)?\.3mf$/i, '').replace(/[\x00-\x1f/\\:*?"<>|]+/g, ' ').trim().slice(0, 120) || 'impression'}${model ? '' : '.gcode'}.3mf`;
+async function saveFile(p) {
+  const url = name => `/api/prints/${p.id}/file?name=${encodeURIComponent(name)}`, name = fileName(p.name, p.file_model);
+  // Chrome et Edge, en https : la fenêtre « Enregistrer sous » de l'ordinateur, avec le nom et le dossier.
+  if (window.showSaveFilePicker) {
+    let target;
+    try { target = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'Fichier 3MF', accept: { 'model/3mf': ['.3mf'] } }] }); }
+    catch (e) { if (e.name === 'AbortError') return; }      // refusée par le navigateur : téléchargement classique
+    if (target) {
+      try {
+        toast('Enregistrement en cours…');
+        const res = await fetchFile(url(name));
+        await res.body.pipeTo(await target.createWritable());
+        if ((await target.getFile()).size !== p.file_size) throw new Error('Le fichier est arrivé incomplet. Recommencez.');
+      } catch (e) {
+        try { await target.remove(); } catch { /* le navigateur ne sait pas retirer le fichier vide */ }
+        throw e instanceof NoSession || !(e instanceof TypeError) ? e : new Error('Le transfert a été interrompu. Recommencez.');
+      }
+      return toast(`Fichier enregistré : ${target.name}`);
+    }
+  }
+  open(`<h2>Enregistrer le fichier 3MF</h2><form><label class="wide">Nom du fichier<input name="name" value="${esc(name)}" maxlength="140" autocomplete="off" required></label>
+    <p class="wide small soft">${Scan.phone ? 'Le fichier va dans les téléchargements. Sur iPhone, vous le retrouvez dans l\'app Fichiers.' : 'Le fichier va dans le dossier de téléchargement du navigateur. Pour choisir le dossier à chaque fois, activez l\'option qui demande où enregistrer les fichiers dans ses réglages. Avec Chrome ou Edge, ouvrez l\'application par QuickConnect pour avoir directement la fenêtre « Enregistrer sous ».'}</p>
+    <div class="actions"><button class="main">Télécharger (${megas(p.file_size)})</button>${cancel}</div></form>`, async f => {
+    await api('GET', '/api/state');                 // une session terminée se voit ici, pas dans le fichier
+    const a = document.createElement('a');
+    a.href = link(url(/\.3mf$/i.test(f.name.trim()) ? f.name.trim() : fileName(f.name, p.file_model))); a.download = '';
+    document.body.append(a); a.click(); a.remove();
+    $('#dialog').close(); toast('Téléchargement lancé');
+  });
+}
+
 async function sdDialog() {
   open('<h2>Carte SD de l\'imprimante</h2><p>Lecture de la carte…</p>');
   let card;
@@ -811,7 +865,7 @@ function restoreBackup() {
     if (!input.files[0]) return;
     let data;
     try { data = JSON.parse(await input.files[0].text()); } catch { throw new Error('Ce fichier n\'est pas une sauvegarde.'); }
-    confirmBox('Restaurer cette sauvegarde ?', 'Les bobines et l\'historique actuels seront remplacés par ceux du fichier.', 'Restaurer',
+    confirmBox('Restaurer cette sauvegarde ?', 'Les bobines et l\'historique actuels seront remplacés par ceux du fichier. Les copies 3MF des impressions absentes de cette sauvegarde seront effacées.', 'Restaurer',
       async () => { const r = await api('POST', '/api/restore', data); await changed(`${r.spools} bobine(s) restaurée(s)`); await renderSettings(); });
   });
   input.click();
@@ -822,6 +876,7 @@ const ACTIONS = {
   'offer-update': b => offerUpdate(b),
   'check-update': () => showUpdate(true),
   sd: () => sdDialog(),
+  'save-file': b => saveFile(history.prints.find(p => p.id === +b.dataset.print)),
   scan: () => { scanDialog(); if (Scan.phone) scanPhoto(); },
   'check-file': () => pickFile(),
   close: () => $('#dialog').close(),
@@ -844,7 +899,7 @@ const ACTIONS = {
     });
   },
   'add-usage': b => usageForm('Ajouter un filament', {}, '', async f => { await api('POST', `/api/prints/${b.dataset.print}/usages`, f); await changed('Filament ajouté'); }),
-  'del-print': b => confirmBox('Supprimer cette impression ?', 'Le poids utilisé sera rendu aux bobines.', 'Supprimer',
+  'del-print': b => confirmBox('Supprimer cette impression ?', 'Le poids utilisé sera rendu aux bobines, et la copie du fichier 3MF sera effacée du NAS.', 'Supprimer',
     async () => { await api('DELETE', `/api/prints/${b.dataset.print}`); await changed('Impression supprimée'); }),
   'test-files': async b => {
     b.disabled = true; $('#test').textContent = 'Test en cours…';

@@ -43,6 +43,14 @@ Si le port 8484 est déjà pris, changez le nombre de gauche dans `docker-compos
 2. Appuyez sur **Tester l'accès aux fichiers**.
 3. En haut de la page, touchez chaque emplacement pour indiquer la bobine qui s'y trouve. Les bobines Bambu avec puce sont ensuite reconnues automatiquement.
 
+## Enregistrer un fichier imprimé
+
+Le NAS garde une copie du fichier de chaque impression suivie. Dans l'**Historique**, **Enregistrer le fichier 3MF** la copie sur votre ordinateur. Avec Chrome ou Edge et une adresse en https (QuickConnect), la fenêtre « Enregistrer sous » permet de choisir le nom et le dossier. Sinon, c'est un téléchargement classique, dont vous choisissez le nom.
+
+Bambu Studio n'envoie à l'imprimante que la version découpée : la copie permet de relancer l'impression à l'identique, pas de modifier l'objet. Gardez votre projet pour cela.
+
+Les copies occupent 5 Go au maximum, à changer dans les **Réglages**. Au-delà, celles des impressions les plus anciennes sont effacées. Elles ne sont pas dans la sauvegarde.
+
 ## Libérer la carte SD
 
 Dans les **Réglages**, **Voir et libérer la carte SD** liste les fichiers d'impression (`.3mf` et `.gcode`, à la racine et dans `cache`). Vous choisissez ceux à supprimer, un par un ou plusieurs à la fois, puis vous confirmez. C'est définitif, mais l'historique et les poids enregistrés restent dans l'application.

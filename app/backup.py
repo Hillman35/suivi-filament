@@ -30,5 +30,5 @@ def restore(db, backup: dict) -> int:
                     if row.get("ended_at") is None:
                         row.update(ended_at=row["started_at"], status="unknown")
                 db.run(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
-        db.set_settings({r["key"]: r["value"] for r in data.get("settings", []) if r["key"] in ("host", "serial", "verify_tls", "low_g", "scanner")})
+        db.set_settings({r["key"]: r["value"] for r in data.get("settings", []) if r["key"] in ("host", "serial", "verify_tls", "low_g", "scanner", "files_gb")})
     return len(data["spools"])

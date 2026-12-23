@@ -183,6 +183,7 @@ class Printer:
             return False
         path, origin = found
         try:
+            self.tracker.archive.keep(print_id, path)
             data = threemf.parse(path, row["plate"])
         finally:
             os.unlink(path)

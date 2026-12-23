@@ -12,6 +12,7 @@ import re
 import threading
 import time
 
+from .archive import Archive
 from .catalog import visible_color
 from .db import DB, now
 
@@ -57,6 +58,7 @@ class Tracker:
         self.db = db
         self.covers = os.path.join(data_dir, "covers")
         os.makedirs(self.covers, exist_ok=True)
+        self.archive = Archive(db, data_dir)
         self.on_need_file = on_need_file
         self.lock = threading.RLock()
         self.reset()

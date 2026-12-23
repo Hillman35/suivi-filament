@@ -48,7 +48,10 @@ CREATE TABLE IF NOT EXISTS prints (
   has_data INTEGER NOT NULL DEFAULT 0,
   note TEXT NOT NULL DEFAULT '',
   has_cover INTEGER NOT NULL DEFAULT 0,
-  file_path TEXT NOT NULL DEFAULT ''   -- fichier lu sur la carte SD, vide s'il n'y est plus
+  file_path TEXT NOT NULL DEFAULT '',  -- fichier lu sur la carte SD, vide s'il n'y est plus
+  file_key TEXT NOT NULL DEFAULT '',   -- copie gardée sur le NAS (archive.py), vide s'il n'y en a pas
+  file_size INTEGER NOT NULL DEFAULT 0,
+  file_model INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS usages (
   id INTEGER PRIMARY KEY,
@@ -96,6 +99,7 @@ DEFAULTS = {
     "scanner": "0",    # un lecteur de code-barres est branché
     "sd_auto": "0",    # supprimer le fichier de la carte SD après une impression réussie
     "sd_keep": "[]",   # fichiers présents à l'activation, à ne jamais supprimer tout seul
+    "files_gb": "5",   # place maximale des copies de fichiers 3MF sur le NAS ; 0 pour ne rien garder
     "seen": "",        # l'imprimante a déjà répondu avec ces réglages
 }
 
@@ -111,8 +115,12 @@ class DB:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.executescript(SCHEMA)
-        if "file_path" not in {r["name"] for r in self.conn.execute("PRAGMA table_info(prints)")}:   # avant la 1.11
-            self.conn.execute("ALTER TABLE prints ADD COLUMN file_path TEXT NOT NULL DEFAULT ''")
+        have = {r["name"] for r in self.conn.execute("PRAGMA table_info(prints)")}
+        for name, kind in (("file_path", "TEXT NOT NULL DEFAULT ''"),       # avant la 1.11
+                           ("file_key", "TEXT NOT NULL DEFAULT ''"),        # avant la 1.13
+                           ("file_size", "INTEGER NOT NULL DEFAULT 0"), ("file_model", "INTEGER NOT NULL DEFAULT 0")):
+            if name not in have:
+                self.conn.execute(f"ALTER TABLE prints ADD COLUMN {name} {kind}")
 
     def __enter__(self):
         """Transaction ; réentrante dans un même fil."""

@@ -12,6 +12,7 @@ import sqlite3
 from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory
 
 from . import backup
+from .archive import CHOICES
 from .barcodes import Barcodes
 from .catalog import Catalog
 from .db import now
@@ -21,7 +22,9 @@ from .printer import explain
 from .shop import FRESH, Shop, image_type
 from .update import Updates
 
-PRINT_FIELDS = "id, name, started_at, ended_at, status, progress, has_data, note, has_cover"
+PRINT_FIELDS = "id, name, started_at, ended_at, status, progress, has_data, note, has_cover, file_key != '' AS has_file, file_size, file_model"
+
+TYPE_3MF = "application/vnd.ms-package.3dmanufacturing-3dmodel+xml"
 
 
 def bad(message):
@@ -243,7 +246,16 @@ def create_app(db, tracker, printer) -> Flask:
         path = os.path.join(tracker.covers, f"{print_id}.png")
         if os.path.exists(path):
             os.unlink(path)
+        tracker.archive.tidy()
         return jsonify(ok=True)
+
+    @app.get("/api/prints/<int:print_id>/file")
+    def print_file(print_id):
+        path = tracker.archive.path(need("prints", print_id)["file_key"])
+        if not path:
+            bad("La copie de ce fichier n'est plus sur le NAS.")
+        name = re.sub(r'[\x00-\x1f/\\:*?"<>|]+', " ", request.args.get("name", "")).strip()[:150] or "impression.3mf"
+        return send_file(path, mimetype=TYPE_3MF, as_attachment=True, download_name=name, max_age=0)
 
     @app.post("/api/prints/<int:print_id>/usages")
     def usage_add(print_id):
@@ -334,7 +346,7 @@ def create_app(db, tracker, printer) -> Flask:
     @app.get("/envoi/<token>/<name>")
     def handoff_file(token, name):
         path = handoff.file(token, name) or abort(404)
-        return send_file(path, mimetype="application/vnd.ms-package.3dmanufacturing-3dmodel+xml", as_attachment=True,
+        return send_file(path, mimetype=TYPE_3MF, as_attachment=True,
                          download_name=name, max_age=0)
 
     # ---------------------------------------------------------------- mises à jour et sauvegarde
@@ -358,6 +370,7 @@ def create_app(db, tracker, printer) -> Flask:
         try:
             with tracker.lock:
                 count = backup.restore(db, body())
+                tracker.archive.tidy()
         except (KeyError, TypeError, AttributeError, sqlite3.Error):
             bad("Cette sauvegarde est abîmée. Rien n'a été modifié.")
         except ValueError as error:
@@ -372,7 +385,7 @@ def create_app(db, tracker, printer) -> Flask:
         s = db.settings()
         code = s.pop("access_code")
         s.pop("sd_keep")
-        return jsonify({**s, "has_code": bool(code)})
+        return jsonify({**s, "has_code": bool(code), "files": tracker.archive.usage(), "files_choices": CHOICES})
 
     @app.put("/api/settings")
     def settings_set():
@@ -397,7 +410,13 @@ def create_app(db, tracker, printer) -> Flask:
             new["low_g"] = number(data["low_g"], "Seuil d'alerte")
         if "sd_auto" in data:
             with_card(lambda: printer.sd.set_auto(bool(data["sd_auto"])))
+        if "files_gb" in data:
+            if data["files_gb"] not in CHOICES:
+                bad("Limite invalide.")
+            new["files_gb"] = data["files_gb"]
         db.set_settings(new)
+        if "files_gb" in new:
+            tracker.archive.tidy()
         if any(str(new.get(k, old[k])) != old[k] for k in ("host", "serial", "access_code", "verify_tls")):
             if new.get("serial", old["serial"]) != old["serial"]:
                 tracker.reset()

@@ -1,7 +1,7 @@
 {
-  "version": "1.12.2-0021",
-  "file": "SuiviFilament-1.12.2-0021.spk",
-  "md5": "0f388b4879f2acaed6c529ac1063ee26",
-  "size": 931840,
-  "changelog": "Une croix en haut à droite ferme chaque fenêtre, même après défilement."
+  "version": "1.13.0-0022",
+  "file": "SuiviFilament-1.13.0-0022.spk",
+  "md5": "2073fcee98926de50011d195b6d57375",
+  "size": 942080,
+  "changelog": "Historique : enregistrer le fichier 3MF de chaque impression. Le NAS en garde une copie, avec une limite de place réglable (5 Go au départ)."
 }

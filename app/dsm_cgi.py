@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -24,6 +25,16 @@ def reply(body: bytes, headers=()):
         out.write(f"{name}: {value}\r\n".encode("latin-1", "ignore"))
     out.write(b"\r\n" + body)
     out.flush()
+
+
+def relay(answer):
+    """Transmet la réponse au fur et à mesure : un fichier 3MF peut peser plusieurs centaines de Mo."""
+    reply(b"", [(k, answer.headers[k]) for k in ("Content-Type", "Content-Disposition", "Content-Length") if answer.headers[k]])
+    try:
+        shutil.copyfileobj(answer, sys.stdout.buffer, 1 << 18)
+        sys.stdout.buffer.flush()
+    except OSError:
+        os._exit(1)         # l'en-tête est parti : couper, plutôt que d'ajouter un message au fichier
 
 
 def fail(status: int, message: str):
@@ -97,8 +108,7 @@ def main():
             body = sys.stdin.buffer.read(length)
         path = target.path + (f"?{target.query}" if target.query else "")
         with call(path, wanted, body) as answer:
-            keep = [(k, answer.headers[k]) for k in ("Content-Type", "Content-Disposition") if answer.headers[k]]
-            reply(answer.read(), keep)
+            relay(answer)
     except urllib.error.HTTPError as error:
         text = error.read(400).decode("utf-8", "replace")
         fail(error.code, text if error.code in (400, 415) else f"Erreur {error.code}")
