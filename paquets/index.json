@@ -1,7 +1,7 @@
 {
-  "version": "1.23.0-0034",
-  "file": "SuiviFilament-1.23.0-0034.spk",
-  "md5": "52b29ba91fede8483eac9fd878b3097c",
-  "size": 993280,
-  "changelog": "Vous donnez le nom du dossier partagé à l'installation et à la mise à jour. Une sauvegarde de la base y est écrite chaque jour où elle change, dans le sous-dossier Base de données, et s'importe depuis les réglages."
+  "version": "1.24.0-0035",
+  "file": "SuiviFilament-1.24.0-0035.spk",
+  "md5": "1a6634d326605426cdb1b2bb66fb19b7",
+  "size": 1003520,
+  "changelog": "Nouvel onglet Fichiers : rangez vos fichiers 3MF dans des dossiers (Figurines, Bureau, Garage...), à choisir pendant l'import. Un fichier rangé n'est jamais effacé tout seul."
 }

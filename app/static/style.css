@@ -127,6 +127,15 @@ input, select { width: 100%; background: var(--panel); border: 1px solid var(--l
 .files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
 .files > span { flex: 1 1 100%; overflow-wrap: anywhere; }
 .files .link { font-size: inherit; }
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 16px; }
+.shelf.list { grid-template-columns: 1fr; gap: 8px; }
+.shelf button { display: grid; gap: 4px; text-align: left; padding: 14px 16px; min-width: 0; }
+.shelf strong { overflow-wrap: anywhere; }
+#filing { margin: 4px 0 14px; }
+#filing form { margin-top: 10px; }
+#filing form[hidden] { display: none; }
+#filing form input { flex: 1; min-width: 0; }
+#filing p { margin: 6px 0 0; }
 .printers { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
 .printers li { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
 .printers li > :first-child { min-width: 0; overflow-wrap: anywhere; }

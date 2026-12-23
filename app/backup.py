@@ -68,6 +68,6 @@ def purge(db, what: str) -> list[int]:
             db.set_settings({"todo_from": str(now())})
         if what == "all":
             db.run("UPDATE prints SET project_id = NULL, project_set = 0")
-            for table in ("barcodes", "projects"):
-                db.run(f"DELETE FROM {table}")
+            db.run("DELETE FROM barcodes")
+            db.run("DELETE FROM projects WHERE file_key NOT IN (SELECT key FROM files WHERE pinned = 1)")      # rangés par la personne
     return gone

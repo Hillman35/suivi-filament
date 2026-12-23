@@ -1,0 +1,124 @@
+"""Rangement des fichiers 3MF par dossier."""
+import base64
+import os
+
+import pytest
+
+from app import archive
+from app.db import DB
+from app.web import create_app
+from tests.test_archive import box, make, wait  # noqa: F401
+from tests.test_tracker import FakePrinter, env  # noqa: F401
+
+
+@pytest.fixture
+def lib(box, tmp_path):  # noqa: F811
+    db, t, add, _ = box
+    c = create_app(db, t, FakePrinter()).test_client()
+
+    def send(seed, folder="", model=True, name=None):
+        with open(make(tmp_path / "envoi.3mf", seed, model=model), "rb") as file:
+            raw = file.read()
+        name = name or f"Objet {seed}.3mf"
+        token = c.post("/api/envoi", json={"name": name, "size": len(raw)}).json["id"]
+        return c.post(f"/api/envoi/{token}", json={"at": 0, "data": base64.b64encode(raw).decode(), "keep": True, "name": name, "folder": folder}).json
+
+    def new(name):
+        return c.post("/api/library/folder", json={"name": name})
+    return db, t, c, send, new, t.archive.root
+
+
+def where(c):
+    return sorted((f["folder"], f["name"]) for f in c.get("/api/library").json["files"])
+
+
+def test_import_into_folder(lib):
+    db, t, c, send, new, root = lib
+    assert new("Bureau").json["name"] == "Bureau" and new("Été 2027").status_code == 200
+    r = send(1, "Bureau")
+    assert r["project_id"] and r["file"] == {"folder": "Bureau", "name": "Objet 1.3mf"} and os.listdir(os.path.join(root, "Bureau")) == ["Objet 1.3mf"]
+    r = send(2)                                                      # gardé d'office, puis rangé
+    assert r["file"]["folder"] == ""
+    assert c.patch("/api/library/file", json={**r["file"], "to": "Bureau"}).json == {"folder": "Bureau", "name": "Objet 2.3mf"}
+    assert send(2, "Été 2027")["file"]["folder"] == "Été 2027"       # réimporté ailleurs : déplacé, pas copié
+    r = send(3, "Bureau", model=False, name="Pot.gcode.3mf")         # déjà découpé : rangé, mais pas un original
+    assert r["project_id"] is None and r["file"] == {"folder": "Bureau", "name": "Pot.gcode.3mf"}
+    assert "refused" in send(4, model=False) and "refused" in send(5, "Absent") and "refused" in send(5, "../x")
+    assert where(c) == [("Bureau", "Objet 1.3mf"), ("Bureau", "Pot.gcode.3mf"), ("Été 2027", "Objet 2.3mf")]
+    got = c.get("/api/library/file", query_string={"folder": "Bureau", "name": "Objet 1.3mf", "as": "Vase.3mf"})
+    assert got.data[:2] == b"PK" and "Vase.3mf" in got.headers["Content-Disposition"]
+    got.close()
+
+
+def test_filed_files_are_never_dropped(lib, monkeypatch):
+    db, t, c, send, new, root = lib
+    new("Garage")
+    monkeypatch.setattr(archive, "GB", 1000), monkeypatch.setattr(archive, "SPARE", 0)
+    for seed in range(1, 12):
+        send(seed, "Garage")
+    assert len(where(c)) == 11 and c.get("/api/settings").json["files"]["count"] == 0
+    c.put("/api/settings", json={"files_gb": 0})
+    assert send(12, "Garage")["file"] and "refused" in send(13)
+    assert c.post("/api/purge", json={"what": "all", "confirm": "EFFACER"}).status_code == 200
+    assert len(where(c)) == 12 and len(c.get("/api/projects").json) == 12
+    assert c.delete("/api/library/file", json={"folder": "Garage", "name": "Objet 3.3mf"}).status_code == 200
+    assert len(where(c)) == len(c.get("/api/projects").json) == 11
+
+
+def test_manage_folders(lib):
+    db, t, c, send, new, root = lib
+    new("bureau"), send(1, "bureau")
+    for wrong in ("", "  ", ".x", "@eaDir", "a/b", "..", "a\\b", "fin.", "NUL", "x" * 51, "Bureau", "BASE DE DONNÉES", None):
+        assert new(wrong).status_code == 400, wrong
+    assert c.patch("/api/library/folder", json={"name": "bureau", "to": "Bureau"}).json["name"] == "Bureau"      # seulement la casse
+    assert c.patch("/api/library/folder", json={"name": "Bureau", "to": "Maison"}).status_code == 200
+    assert where(c) == [("Maison", "Objet 1.3mf")] and len(c.get("/api/projects").json) == 1
+    maison = os.path.join(root, "Maison")
+    open(os.path.join(maison, "notes.txt"), "w").close()
+    assert c.delete("/api/library/folder", json={"name": "Maison"}).status_code == 400 and where(c) == [("Maison", "Objet 1.3mf")]
+    os.unlink(os.path.join(maison, "notes.txt"))
+    os.makedirs(os.path.join(maison, "@eaDir", "x"))
+    send(2), new("Vide")
+    make(os.path.join(root, "a.3mf"), 9), make(os.path.join(maison, "a.3mf"), 8)
+    assert c.delete("/api/library/folder", json={"name": "Maison"}).json["moved"] == 2
+    assert where(c) == [("", "Objet 1.3mf"), ("", "Objet 2.3mf"), ("", "a (2).3mf"), ("", "a.3mf")] and c.get("/api/library").json["folders"] == ["Vide"]
+    c.put("/api/settings", json={"files_gb": 0})                     # rangé une fois : gardé ; les fichiers de la personne aussi
+    assert where(c) == [("", "Objet 1.3mf"), ("", "a (2).3mf"), ("", "a.3mf")]
+    for wrong in ({"folder": "", "name": "../filaments.db"}, {"folder": "..", "name": "a.3mf"}, {"folder": "", "name": "Vide"}, {}):
+        assert c.delete("/api/library/file", json=wrong).status_code == 400
+        assert c.get("/api/library/file", query_string=wrong).status_code == 400
+
+
+def test_changes_made_outside(lib):
+    """La personne crée, renomme et déplace dans File Station : l'application suit."""
+    db, t, c, send, new, root = lib
+    os.mkdir(os.path.join(root, "Figurines"))
+    os.mkdir(os.path.join(root, "Sauvegardes"))
+    a = send(1)["project_id"]
+    os.rename(os.path.join(root, "Objet 1.3mf"), os.path.join(root, "Figurines", "Dragon.3mf"))
+    assert where(c) == [("Figurines", "Dragon.3mf")] and c.get("/api/library").json["folders"] == ["Figurines"]
+    os.rename(os.path.join(root, "Figurines"), os.path.join(root, "Jeux"))
+    t.archive.tidy()
+    row = db.one("SELECT * FROM files")
+    assert row["category"] == "Jeux" and row["pinned"] == 1 and c.get("/api/projects").json[0]["id"] == a
+
+
+def test_other_place_keeps_folders(lib, tmp_path):
+    db, t, c, send, new, root = lib
+    new("Bureau"), send(1, "Bureau"), send(2)
+    other = tmp_path / "ailleurs"
+    other.mkdir()
+    db.set_settings({"files_dir": str(other)})
+    t.archive.move()
+    wait(t)
+    assert where(c) == [("", "Objet 2.3mf"), ("Bureau", "Objet 1.3mf")] and os.listdir(root) == ["Bureau"] and os.listdir(os.path.join(root, "Bureau")) == []
+
+
+def test_older_database(tmp_path):
+    path = str(tmp_path / "vieille.db")
+    db = DB(path)
+    db.run("DROP TABLE files")
+    db.run("CREATE TABLE files (key TEXT PRIMARY KEY, folder TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, mtime INTEGER NOT NULL)")
+    db.run("INSERT INTO files VALUES ('k', '/x', 'a.3mf', 1, 2)")
+    db.conn.close()
+    assert DB(path).one("SELECT * FROM files")["pinned"] == 0

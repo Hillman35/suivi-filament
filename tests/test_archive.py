@@ -11,8 +11,9 @@ from tests.test_tracker import FakePrinter, env, nas_only  # noqa: F401
 
 def make(path, seed, model=False, size=300):
     with zipfile.ZipFile(path, "w") as z:
-        z.writestr("Metadata/plate_1.gcode", bytes([seed]) * size)
-        z.writestr("3D/3dmodel.model", '<model><triangle v1="0"/></model>' if model else "<model><resources/></model>")
+        fixed = zipfile.ZipInfo       # date fixe : le même contenu donne le même fichier
+        z.writestr(fixed("Metadata/plate_1.gcode"), bytes([seed]) * size)
+        z.writestr(fixed("3D/3dmodel.model"), '<model><triangle v1="0"/></model>' if model else "<model><resources/></model>")
     return str(path)
 
 

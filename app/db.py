@@ -60,7 +60,9 @@ CREATE TABLE IF NOT EXISTS files (   -- copies créées par l'application : elle
   folder TEXT NOT NULL,
   name TEXT NOT NULL,
   size INTEGER NOT NULL,
-  mtime INTEGER NOT NULL
+  mtime INTEGER NOT NULL,
+  category TEXT NOT NULL DEFAULT '',   -- sous-dossier choisi par la personne (library.py)
+  pinned INTEGER NOT NULL DEFAULT 0    -- rangé par la personne : jamais effacé tout seul
 );
 CREATE TABLE IF NOT EXISTS projects (   -- projets d'origine gardés sur le NAS (archive.py)
   id INTEGER PRIMARY KEY,
@@ -149,6 +151,9 @@ class DB:
                            ("project_set", "INTEGER NOT NULL DEFAULT 0")):
             if name not in have:
                 self.conn.execute(f"ALTER TABLE prints ADD COLUMN {name} {kind}")
+        if "pinned" not in {r["name"] for r in self.conn.execute("PRAGMA table_info(files)")}:      # avant la 1.24
+            self.conn.execute("ALTER TABLE files ADD COLUMN category TEXT NOT NULL DEFAULT ''")
+            self.conn.execute("ALTER TABLE files ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
 
     def __enter__(self):
         """Transaction ; réentrante dans un même fil."""

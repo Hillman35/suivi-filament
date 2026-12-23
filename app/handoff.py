@@ -78,7 +78,7 @@ class Handoff:
             raise ValueError(f"Il n'y a pas assez de place sur le {MACHINE} pour préparer ce fichier.")
         token = secrets.token_hex(16)
         with self.lock:
-            if len(self.items) >= 10:
+            if len(self.items) >= 40:          # on peut ranger une série de fichiers d'affilée
                 raise ValueError("Plusieurs envois sont déjà en cours. Réessayez dans quelques minutes.")
             self.items[token] = {"name": safe_name(name), "size": size, "have": 0, "until": time.time() + KEEP,
                                  "file": os.path.join(self.root, token)}

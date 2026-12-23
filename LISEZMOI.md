@@ -82,6 +82,12 @@ Avec Chrome ou Edge et une adresse en https (QuickConnect), la fenêtre « Enreg
 
 Les copies occupent 5 Go au maximum, à changer dans les **Réglages**. Au-delà, les plus anciennes sont effacées. Elles ne sont pas dans la sauvegarde.
 
+### Ranger par dossier
+
+Pendant l'import d'un fichier 3MF, **Ranger dans** le place dans un dossier (Figurines, Bureau, Garage...), à créer sur place si besoin. L'onglet **Fichiers** montre ces dossiers : créer, renommer, supprimer, déplacer un fichier, le rouvrir, l'enregistrer ou l'effacer. Supprimer un dossier n'efface aucun fichier 3MF, ils passent dans **Sans dossier**.
+
+Ce sont de vrais sous-dossiers du dossier des copies : vous pouvez aussi les gérer dans File Station ou l'Explorateur, l'application suit. Un fichier rangé ne compte pas dans la place maximale et n'est jamais effacé tout seul, même par une purge. Un même contenu importé deux fois n'est gardé qu'une fois, dans le dernier dossier choisi.
+
 ### Choisir le dossier
 
 Sur le NAS, l'assistant d'installation demande le nom d'un dossier partagé, **SuiviFilament** au départ. DSM le crée s'il n'existe pas, et l'application y range les copies. Chaque mise à jour repropose le nom actuel : gardez-le pour ne rien changer, ou donnez-en un autre pour y déplacer les copies. Le dossier reste en place si vous désinstallez l'application. La base de données reste dans le dossier interne du paquet. Un dossier choisi dans l'application est conservé tant que vous gardez le même nom.

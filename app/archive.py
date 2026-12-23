@@ -20,6 +20,7 @@ from xml.etree import ElementTree
 
 from .db import now
 from .handoff import safe_name
+from .library import Library, is_3mf
 from .system import MACHINE, PERSONAL
 
 if PERSONAL:
@@ -93,6 +94,7 @@ class Archive:
         self.lock = threading.RLock()
         self.mover: threading.Thread | None = None
         self.move_error = ""
+        self.library = Library(self)
         os.makedirs(self.root, exist_ok=True)
         for name in os.listdir(self.root):         # avant la 1.15, les copies portaient leur empreinte
             path = os.path.join(self.root, name)
@@ -109,6 +111,9 @@ class Archive:
     def folder(self) -> str:
         return self.db.settings()["files_dir"] or self.root
 
+    def place(self, category: str) -> str:
+        return os.path.join(self.folder(), category) if category else self.folder()
+
     # ---------------------------------------------------------------- copies sur le disque
 
     def _row(self, key: str) -> dict | None:
@@ -116,7 +121,7 @@ class Archive:
 
     def _record(self, key: str, folder: str, name: str):
         info = os.stat(os.path.join(folder, name))
-        self.db.run("INSERT INTO files VALUES (?, ?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET "
+        self.db.run("INSERT INTO files (key, folder, name, size, mtime) VALUES (?, ?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET "
                     "folder = excluded.folder, name = excluded.name, size = excluded.size, mtime = excluded.mtime",
                     (key, folder, name, info.st_size, int(info.st_mtime)))
 
@@ -131,9 +136,30 @@ class Archive:
             os.stat(os.path.join(row["folder"], row["name"]))
             return False
         except FileNotFoundError:
-            return os.path.isdir(row["folder"])
+            return os.path.isdir(os.path.dirname(row["folder"]) if row["category"] else row["folder"])
         except OSError:
             return False
+
+    def _follow(self, row: dict) -> bool:
+        """Retrouve une copie que la personne a déplacée ou renommée elle-même dans le dossier, à sa taille et à sa date."""
+        for category in ["", *self.library.names()]:
+            folder = self.place(category)
+            try:
+                with os.scandir(folder) as entries:
+                    name = next((e.name for e in entries if is_3mf(e) and untouched(e.stat(), row)
+                                 and not self.db.one("SELECT 1 FROM files WHERE folder = ? AND name = ?", (folder, e.name))), None)
+            except OSError:
+                continue
+            if name:
+                self.db.run("UPDATE files SET folder = ?, name = ?, category = ?, pinned = MAX(pinned, ?) WHERE key = ?",
+                            (folder, name, category, int(bool(category)), row["key"]))
+                return True
+        return False
+
+    def forget_lost(self):
+        for row in self.db.all("SELECT * FROM files"):
+            if self._lost(row) and not self._follow(row):
+                self.db.run("DELETE FROM files WHERE key = ?", (row["key"],))
 
     def _drop(self, row: dict) -> bool:
         """Efface une copie, sauf si la personne l'a modifiée : dans ce cas on cesse seulement de la suivre."""
@@ -151,6 +177,11 @@ class Archive:
         self.db.run("DELETE FROM files WHERE key = ?", (row["key"],))
         return True
 
+    def free_name(self, folder: str, name: str) -> str:
+        stem = name[:-4]
+        tries = (f"{stem}.3mf" if n == 1 else f"{re.sub(r'[.]gcode$', '', stem)} ({n}){'.gcode' if stem.endswith('.gcode') else ''}.3mf" for n in range(1, 10000))
+        return next(n for n in tries if not os.path.lexists(os.path.join(folder, n)))
+
     def _write(self, source: str, key: str, folder: str, name: str):
         """Copie source dans folder sous un nom libre, puis l'inscrit."""
         if shutil.disk_usage(folder).free < os.path.getsize(source) + SPARE:
@@ -160,9 +191,7 @@ class Archive:
             shutil.copyfile(source, part)
             if os.path.getsize(part) != os.path.getsize(source):
                 raise OSError("copie incomplète")
-            stem = name[:-4]
-            tries = (f"{stem}.3mf" if n == 1 else f"{re.sub(r'[.]gcode$', '', stem)} ({n}){'.gcode' if stem.endswith('.gcode') else ''}.3mf" for n in range(1, 10000))
-            free = next(n for n in tries if not os.path.lexists(os.path.join(folder, n)))
+            free = self.free_name(folder, name)
             os.rename(part, os.path.join(folder, free))
         finally:
             if os.path.exists(part):
@@ -198,7 +227,7 @@ class Archive:
         self.db.set_settings({"share_seen": share})
 
     def _elsewhere(self) -> list[dict]:
-        return self.db.all("SELECT * FROM files WHERE folder != ?", (self.folder(),))
+        return [r for r in self.db.all("SELECT * FROM files") if r["folder"] != self.place(r["category"])]
 
     def move(self):
         with self.lock:
@@ -219,7 +248,9 @@ class Archive:
                 old = os.path.join(row["folder"], row["name"])
                 try:
                     if not self._lost(row):
-                        self._write(old, row["key"], self.folder(), self._title(row))
+                        if row["category"] and os.path.isdir(self.folder()):
+                            os.makedirs(self.place(row["category"]), exist_ok=True)
+                        self._write(old, row["key"], self.place(row["category"]), self._title(row))
                         info = os.stat(old)
                         if untouched(info, row):
                             os.unlink(old)
@@ -241,12 +272,14 @@ class Archive:
         done = self.db.one("SELECT name, file_model FROM prints WHERE file_key = ?", (row["key"],))
         return readable(done["name"], done["file_model"]) if done else row["name"]
 
-    def _store(self, source: str, name: str, need_model=False) -> tuple[str, int, bool]:
-        """Range une copie. Lève ValueError, avec un message pour la personne, si elle ne peut pas être gardée."""
+    def _store(self, source: str, name: str, need_model=False, category: str = "") -> tuple[str, int, bool]:
+        """Range une copie, sans limite de place si la personne lui a choisi un dossier. Lève ValueError, avec un message pour la personne, si elle ne peut pas être gardée."""
         size = os.path.getsize(source)
-        if not self.limit():
+        if category and category not in self.library.names():
+            raise ValueError("Ce dossier n'existe plus. Choisissez-en un autre.")
+        if not category and not self.limit():
             raise ValueError(f"Les réglages demandent de ne garder aucun fichier 3MF sur le {MACHINE}.")
-        if size > self.limit():
+        if not category and size > self.limit():
             raise ValueError(f"Ce fichier dépasse la place prévue sur le {MACHINE}. Augmentez-la dans les réglages.")
         try:
             model = has_model(source)
@@ -261,10 +294,18 @@ class Archive:
         key = digest.hexdigest()
         if not self.path(key):
             try:
-                self._write(source, key, self.folder(), readable(name, model))
+                self._write(source, key, self.place(category), readable(name, model))
             except OSError as error:
                 log.warning("Copie impossible : %s", error)
                 raise ValueError("Le dossier des fichiers 3MF n'est pas accessible. Vérifiez-le dans les réglages.") from None
+            self.db.run("UPDATE files SET category = ?, pinned = ? WHERE key = ?", (category, int(bool(category)), key))
+        elif category:
+            row = self._row(key)
+            if row["folder"] == self.place(row["category"]):
+                self.library.move(row["category"], row["name"], category)
+            else:                    # un changement de dossier est en cours : la copie ira directement au bon endroit
+                self.db.run("UPDATE files SET category = ?, pinned = 1 WHERE key = ?", (category, key))
+                self.move()
         return key, size, model
 
     def keep(self, print_id: int, source: str):
@@ -279,11 +320,24 @@ class Archive:
 
     # ---------------------------------------------------------------- projets d'origine
 
-    def add_project(self, source: str, name: str) -> int:
+    def add_import(self, source: str, name: str, category: str = "") -> dict:
+        """Garde un fichier importé. Un fichier déjà découpé n'est gardé que si la personne lui choisit un dossier,
+        et ne sert pas d'original dans l'historique."""
+        with self.lock:
+            with_model = has_model(source) if category and zipfile.is_zipfile(source) else True
+            project = self.add_project(source, name, category) if with_model else None
+            if with_model:
+                key = self.db.one("SELECT file_key FROM projects WHERE id = ?", (project,))["file_key"]
+            else:
+                key, *_ = self._store(source, os.path.basename(name.replace("\\", "/")).strip()[:200] or "projet.3mf", category=category)
+            row = self._row(key)
+            return {"project_id": project, "file": row and {"folder": row["category"], "name": row["name"]}}
+
+    def add_project(self, source: str, name: str, category: str = "") -> int:
         """Garde un projet modifiable. L'imprimante ne le reçoit jamais : il vient du navigateur."""
         with self.lock:
             name = os.path.basename(name.replace("\\", "/")).strip()[:200] or "projet.3mf"
-            key, size, _ = self._store(source, name, need_model=True)
+            key, size, _ = self._store(source, name, need_model=True, category=category)
             old = self.db.one("SELECT id FROM projects WHERE file_key = ? AND name = ?", (key, name))
             if old:
                 self.db.run("UPDATE projects SET used_at = ? WHERE id = ?", (now(), old["id"]))
@@ -312,11 +366,9 @@ class Archive:
     def tidy(self):
         """Applique la limite, oublie les copies disparues et efface celles qui ne servent plus."""
         with self.lock:
+            self.forget_lost()
             files = {f["key"]: f for f in self.db.all("SELECT * FROM files")}
-            for key in [k for k, f in files.items() if self._lost(f)]:
-                self.db.run("DELETE FROM files WHERE key = ?", (key,))
-                del files[key]
-            limit, total, full, kept = self.limit(), 0, False, set()
+            limit, total, full, kept = self.limit(), 0, False, {k for k, f in files.items() if f["pinned"]}
             rows = [("prints", p["id"], p["file_key"], p["started_at"]) for p in
                     self.db.all("SELECT id, file_key, started_at FROM prints WHERE file_key != '' ORDER BY id DESC")]
             used = {}
@@ -338,7 +390,7 @@ class Archive:
                     self._drop(row)
 
     def usage(self) -> dict:
-        total = self.db.one("SELECT COUNT(*) count, COALESCE(SUM(size), 0) size FROM files")
+        total = self.db.one("SELECT COUNT(*) count, COALESCE(SUM(size), 0) size FROM files WHERE pinned = 0")
         chosen = self.db.settings()["files_dir"]
         moving = bool(self.mover)
         return {**total, "folder": chosen and folders.label(chosen), "ready": not chosen or folders.writable(chosen),

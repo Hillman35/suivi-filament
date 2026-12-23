@@ -441,7 +441,7 @@ async function renderSettings() {
     <div data-panel="files"><h2>Fichiers 3MF</h2><p>Le ${S.machine} garde le fichier découpé de chaque impression et l'original des fichiers que vous importez. Vous les enregistrez depuis l'historique.</p>
     <p id="files-dir"></p>
     <label>Place maximale sur le ${S.machine}<select id="files-gb">${s.files_choices.map(g => `<option value="${g}" ${g === +s.files_gb ? 'selected' : ''}>${g ? `${g} Go` : 'Ne rien garder'}</option>`).join('')}</select></label>
-    <p class="small soft" style="margin-top:8px">${s.files.count ? `Utilisé : ${megas(s.files.size)} pour ${s.files.count} fichier${s.files.count > 1 ? 's' : ''}.` : 'Aucune copie pour le moment.'} Seules les copies de l'application comptent, jamais vos autres fichiers. Quand la limite est atteinte, les copies les plus anciennes sont effacées. L'historique et les poids restent.</p></div>
+    <p class="small soft" style="margin-top:8px">${s.files.count ? `Utilisé : ${megas(s.files.size)} pour ${s.files.count} fichier${s.files.count > 1 ? 's' : ''}.` : 'Aucune copie pour le moment.'} Seules les copies de l'application comptent, ni vos autres fichiers, ni ceux que vous rangez dans un dossier. Quand la limite est atteinte, les copies les plus anciennes sont effacées. L'historique et les poids restent.</p></div>
     <div data-panel="update"><h2>Mises à jour</h2><div id="update"><p class="soft">Vérification…</p></div></div>
     ${S.machine === 'PC' ? `<div data-panel="machine"><h2>Sur ce ${S.machine}</h2>    <label class="check"><input type="checkbox" id="awake" ${s.awake === '1' ? 'checked' : ''}><span>Garder le PC éveillé pendant une impression<small>L'application ne voit que ce qui se passe quand le PC est allumé. L'écran peut s'éteindre. Fermer le capot d'un portable le met quand même en veille.</small></span></label>
     <p class="small soft" style="margin-top:12px">Fermer cette fenêtre n'arrête pas le suivi. Pour quitter, ou choisir le démarrage avec Windows, utilisez l'icône près de l'horloge.</p></div>` : ''}</div>`);
@@ -639,12 +639,14 @@ async function show(name) {
   if (name === 'history') { await loadHistory(); renderHistory(); }
   else if (name === 'settings') await renderSettings();
   else if (name === 'import') renderImport();
+  else if (name === 'files') await loadLibrary();
   else if (name === 'catalog') { await loadCatalog(); if (tab === 'catalog') renderCatalog(); }
   else renderSpools();
 }
 async function changed(text) {
   $('#dialog').close();
   if (tab === 'history') await loadHistory();
+  if (tab === 'files') await loadLibrary();
   await refresh();
   if (text) toast(text);
 }
@@ -803,9 +805,12 @@ function confirmBox(title, text, action, run) {
 const megas = n => `${(n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: n < 1e7 ? 1 : 0 })} Mo`;
 /* ------------------------------------------------------------ fichier 3MF d'une impression */
 const fileName = (name, model) => `${name.replace(/(\.gcode)?\.3mf$/i, '').replace(/[\x00-\x1f/\\:*?"<>|]+/g, ' ').trim().slice(0, 120) || 'impression'}${model ? '' : '.gcode'}.3mf`;
-async function saveFile(p, kind) {
-  const original = kind === 'original', size = original ? p.project.size : p.file_size, model = original || p.file_model;
-  const url = name => `/api/prints/${p.id}/file?kind=${kind}&name=${encodeURIComponent(name)}`, name = fileName(original ? p.project.name : p.name, model);
+function saveFile(p, kind) {
+  const original = kind === 'original', model = original || p.file_model;
+  return saveAs(name => `/api/prints/${p.id}/file?kind=${kind}&name=${encodeURIComponent(name)}`, fileName(original ? p.project.name : p.name, model),
+    original ? p.project.size : p.file_size, `Enregistrer ${original ? 'l\'original' : model ? 'le fichier imprimé' : 'le fichier découpé'}`);
+}
+async function saveAs(url, name, size, title) {
   // Chrome et Edge, en https : la fenêtre « Enregistrer sous » de l'ordinateur, avec le nom et le dossier.
   if (window.showSaveFilePicker) {
     let target;
@@ -825,12 +830,12 @@ async function saveFile(p, kind) {
       return toast(`Fichier enregistré : ${target.name}`);
     }
   }
-  open(`<h2>Enregistrer ${original ? 'l\'original' : model ? 'le fichier imprimé' : 'le fichier découpé'}</h2><form><label class="wide">Nom du fichier<input name="name" value="${esc(name)}" maxlength="140" autocomplete="off" required></label>
+  open(`<h2>${title}</h2><form><label class="wide">Nom du fichier<input name="name" value="${esc(name)}" maxlength="140" autocomplete="off" required></label>
     <p class="wide small soft">${Scan.phone ? 'Le fichier va dans les téléchargements. Sur iPhone, vous le retrouvez dans l\'app Fichiers.' : 'Le fichier va dans le dossier de téléchargement du navigateur. Pour choisir le dossier à chaque fois, activez l\'option qui demande où enregistrer les fichiers dans ses réglages.' + (onPC() ? '' : ' Avec Chrome ou Edge, ouvrez l\'application par QuickConnect pour avoir directement la fenêtre « Enregistrer sous ».')}</p>
     <div class="actions"><button class="main">Télécharger (${megas(size)})</button>${cancel}</div></form>`, async f => {
     await api('GET', '/api/state');                 // une session terminée se voit ici, pas dans le fichier
     const a = document.createElement('a');
-    a.href = link(url(/\.3mf$/i.test(f.name.trim()) ? f.name.trim() : fileName(f.name, model))); a.download = '';
+    a.href = link(url(/\.3mf$/i.test(f.name.trim()) ? f.name.trim() : fileName(f.name, !/\.gcode\.3mf$/i.test(name)))); a.download = '';
     document.body.append(a); a.click(); a.remove();
     $('#dialog').close(); toast('Téléchargement lancé');
   });
@@ -1026,20 +1031,61 @@ async function askOffers(codes) {
   document.querySelectorAll('[data-at]').forEach(x => { x.textContent = readAt(x.dataset.at); });
 }
 
+/* ------------------------------------------------------------ onglet Fichiers : rangement par dossier */
+let library = null, inFolder = null;          // null : la liste des dossiers ; '' : les fichiers sans dossier
+async function loadLibrary() {
+  library = await api('GET', '/api/library');
+  if (inFolder && !library.folders.includes(inFolder)) inFolder = null;
+  if (tab === 'files') renderFiles();
+}
+const folderFiles = name => library.files.filter(f => f.folder === name);
+function renderFiles() {
+  if (!library.ready) return setHtml(`<div class="empty"><p>Le dossier des fichiers 3MF n'est pas accessible.</p><p class="soft">Vérifiez-le dans les réglages, onglet Fichiers 3MF.</p></div>`);
+  if (inFolder === null) {
+    const loose = folderFiles('').length;
+    return setHtml(`<div class="bar"><p class="grow soft" style="margin:0">Rangez vos fichiers 3MF par type d'impression. Le dossier se choisit aussi pendant l'import.</p><button class="main" data-act="new-folder">Nouveau dossier</button></div>
+      ${library.folders.length ? '' : '<div class="empty"><p>Aucun dossier pour le moment.</p><p class="soft">Par exemple Figurines, Bureau ou Garage.</p></div>'}
+      <div class="shelf">${library.folders.map(f => `<button data-act="open-folder" data-name="${esc(f)}"><strong>${esc(f)}</strong><span class="small soft">${count(folderFiles(f).length, 'fichier')}</span></button>`).join('')}
+      ${loose ? `<button data-act="open-folder" data-name=""><strong>Sans dossier</strong><span class="small soft">${count(loose, 'fichier')}</span></button>` : ''}</div>
+      <p class="small soft" style="margin-top:16px">${library.inner ? `Ces dossiers sont dans le dossier interne de l'application. Pour les voir ${onMac() ? 'dans le Finder' : onPC() ? 'dans l\'Explorateur' : 'dans File Station'}, choisissez un autre dossier dans les réglages, onglet Fichiers 3MF.` : `Ce sont de vrais dossiers : vous les retrouvez ${onMac() ? 'dans le Finder' : onPC() ? 'dans l\'Explorateur' : 'dans File Station'}, et ceux que vous y créez apparaissent ici.`}</p>`);
+  }
+  const files = folderFiles(inFolder);
+  setHtml(`<div class="bar"><button data-act="open-folder">← Dossiers</button><span class="grow"></span>${inFolder ? '<button data-act="rename-folder">Renommer</button><button class="danger" data-act="remove-folder">Supprimer</button>' : ''}</div>
+    <h2>${inFolder ? esc(inFolder) : 'Sans dossier'}</h2>
+    ${inFolder ? '' : '<p class="small soft">Les copies faites par l\'application arrivent ici. Les plus anciennes sont effacées quand la place prévue est atteinte. Un fichier que vous rangez est gardé.</p>'}
+    <div class="shelf list">${files.map(f => `<button data-act="open-file" data-file="${library.files.indexOf(f)}"><strong>${esc(f.name.replace(/\.3mf$/i, ''))}</strong><span class="small soft">${megas(f.size)}, ${new Date(f.date * 1000).toLocaleDateString('fr-FR')}</span></button>`).join('')}</div>
+    ${files.length ? '' : '<div class="empty"><p>Ce dossier est vide.</p><p class="soft">Choisissez-le pendant l\'import d\'un fichier, ou déplacez-y un fichier existant.</p></div>'}`);
+}
+const folderForm = (title, value, action, run) => open(`<h2>${title}</h2><form><label class="wide">Nom du dossier<input name="name" maxlength="50" autocomplete="off" required placeholder="Figurines, Bureau, Garage" value="${esc(value)}"></label><div class="actions"><button class="main">${action}</button>${cancel}</div></form>`, run);
+function fileSheet(f) {
+  const at = { folder: f.folder, name: f.name }, url = as => `/api/library/file?folder=${encodeURIComponent(f.folder)}&name=${encodeURIComponent(f.name)}&as=${encodeURIComponent(as)}`;
+  open(`<h2>${esc(f.name)}</h2><p class="small soft">${megas(f.size)}, ${new Date(f.date * 1000).toLocaleDateString('fr-FR')}</p>
+    <form><label class="wide">Dossier<select name="to"><option value="">Sans dossier</option>${library.folders.map(n => `<option ${n === f.folder ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+    <div class="actions"><button type="button" class="main" id="file-open">Voir l'objet et les filaments</button><button>Déplacer</button><button type="button" id="file-save">Enregistrer une copie</button><button type="button" class="danger" id="file-delete">Supprimer</button></div></form>`,
+  async v => { if (v.to === f.folder) return $('#dialog').close(); await api('PATCH', '/api/library/file', { ...at, to: v.to }); await changed(v.to ? `Rangé dans ${v.to}` : 'Retiré de son dossier'); });
+  $('#file-open').onclick = guard(async e => {
+    e.target.disabled = true; e.target.textContent = 'Ouverture…';
+    try { await checkFile(new File([await (await fetchFile(url(f.name))).blob()], f.name), at); }
+    catch (x) { e.target.disabled = false; e.target.textContent = 'Voir l\'objet et les filaments'; throw x; }
+  });
+  $('#file-save').onclick = guard(() => saveAs(url, f.name, f.size, 'Enregistrer une copie'));
+  $('#file-delete').onclick = () => confirmBox('Supprimer ce fichier ?', `« ${f.name} » sera effacé du ${S.machine}, sans retour possible.`, 'Supprimer', async () => { await api('DELETE', '/api/library/file', at); await changed('Fichier supprimé'); });
+}
+
 /* ------------------------------------------------------------ fichier 3MF */
 function pickFile() {
   const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.3mf' });
   input.onchange = () => input.files[0] && checkFile(input.files[0]);
   input.click();
 }
-const checkFile = file => guard(async () => {
+const checkFile = (file, placed) => guard(async () => {
   if (!/\.3mf$/i.test(file.name)) throw new Error('Choisissez un fichier .3mf.');
   open('<p>Lecture du fichier…</p>');
   try {
     const data = await ThreeMF.read(file);
     await refresh();
     if (!S) return $('#dialog').close();
-    fileDialog(file, data);
+    fileDialog(file, data, placed);
   } catch (e) { $('#dialog').close(); throw e; }
 })();
 
@@ -1089,17 +1135,17 @@ function studioLink(file) {
   return /mac/i.test(navigator.userAgentData?.platform || navigator.platform) ? `bambustudioopen://${url}` : `bambustudio://open?file=${url}`;
 }
 /* Dépose un fichier sur le NAS, une seule fois même s'il sert à la fois à l'historique et à Bambu Studio.
-   keep : le garder comme original. Renvoie { path, host, port, project_id, refused }. */
+   keep : le garder comme original, dans le dossier folder s'il est choisi. Renvoie { path, host, port, project_id, file, refused }. */
 const uploads = new WeakMap();
-function upload(file, keep, progress = () => {}) {
+function upload(file, keep, progress = () => {}, folder = '') {
   let u = uploads.get(file);
-  if (!u || Date.now() - u.at > 10 * 60e3 || (keep && !u.keep)) {
+  if (!u || Date.now() - u.at > 10 * 60e3 || (keep && !u.keep) || folder) {
     u = { at: Date.now(), keep, watch: new Set(), done: 0 };
     u.result = (async () => {
       const { id } = await api('POST', '/api/envoi', { name: file.name, size: file.size });
       let r;
       for (let at = 0; at < file.size; at += CHUNK) {
-        r = await api('POST', `/api/envoi/${id}`, { at, data: await base64(file.slice(at, at + CHUNK)), ...(keep && { keep, name: file.name }) });
+        r = await api('POST', `/api/envoi/${id}`, { at, data: await base64(file.slice(at, at + CHUNK)), ...(keep && { keep, name: file.name, folder }) });
         u.at = Date.now(); u.done = Math.min(100, Math.round((at + CHUNK) / file.size * 100));
         u.watch.forEach(w => w(u.done));
       }
@@ -1117,7 +1163,49 @@ async function keepOriginal(file, box) {
   try {
     const r = await upload(file, true, p => say(`Copie de l'original sur le ${S.machine}… ${p} %`));
     say(r.project_id ? 'Original gardé sur le ' + S.machine + '. Vous le retrouverez dans l\'historique, avec son impression.' : `Original non gardé. ${r.refused}`);
+    return r.file;
   } catch (e) { say(`Original non gardé. ${e.message}`); }
+}
+/* Choix du dossier pendant l'import : le fichier y va aussitôt. placed : où il se trouve déjà, une promesse au départ. */
+async function filing(file, placed) {
+  const box = $('#filing'), NEW = '\n';
+  let folders, current = '';
+  try { folders = (await api('GET', '/api/library')).folders; } catch { return; }
+  placed = await placed || null;
+  if (!box.isConnected) return;
+  if (placed) current = placed.folder;
+  const draw = (text = '', tone = 'soft') => {
+    box.innerHTML = `<label>Ranger dans<select id="filing-to"><option value="">${placed ? 'Sans dossier' : 'Choisir un dossier'}</option>${folders.map(f => `<option ${f === current ? 'selected' : ''}>${esc(f)}</option>`).join('')}<option value="${NEW}">Nouveau dossier…</option></select></label>
+      <form id="filing-new" class="row" hidden><input name="name" maxlength="50" autocomplete="off" placeholder="Figurines, Bureau, Garage" aria-label="Nom du nouveau dossier"><button class="main">Créer</button></form><p class="small ${tone}" role="status">${esc(text)}</p>`;
+    $('#filing-to').onchange = e => {
+      if (e.target.value !== NEW) return put(e.target.value);
+      $('#filing-new').hidden = false; $('#filing-new input').focus();
+    };
+    $('#filing-new').onsubmit = async e => {
+      e.preventDefault(); e.stopPropagation();
+      const button = $('#filing-new button'); button.disabled = true;
+      try { const { name } = await api('POST', '/api/library/folder', { name: $('#filing-new input').value }); folders = [...folders, name].sort((a, b) => a.localeCompare(b, 'fr')); await put(name); }
+      catch (x) { toast(x.message); button.disabled = false; }
+    };
+  };
+  const put = async to => {
+    const say = text => { const p = $('p', box); if (p) p.textContent = text; };
+    if (!to && !placed) return;
+    box.querySelectorAll('select, input, button').forEach(x => { x.disabled = true; });
+    try {
+      if (placed) placed = await api('PATCH', '/api/library/file', { ...placed, to });
+      else {
+        const r = await upload(file, true, n => say(`Copie sur le ${S.machine}… ${n} %`), to);
+        if (!r.file) throw new Error(r.refused);
+        placed = r.file;
+      }
+      current = placed.folder;
+      if ($('#kept')) $('#kept').textContent = '';
+      if (tab === 'files') await loadLibrary();
+      if (box.isConnected) draw(current ? `Rangé dans ${current}.` : 'Retiré de son dossier. Le fichier est gardé.', 'ok');
+    } catch (e) { if (box.isConnected) draw(e.message, 'warn'); }
+  };
+  draw();
 }
 async function sendToStudio(file, button) {
   const box = $('#studio'), say = (text, tone = 'soft') => { box.innerHTML = `<p class="small ${tone}">${esc(text)}</p>`; };
@@ -1144,7 +1232,7 @@ function warnMissing(lines, go) {
   d.showModal(); addCross(d); $('#send-not').focus();
 }
 
-function fileDialog(file, data) {
+function fileDialog(file, data, placed) {
   const pictures = data.covers.map(c => ({ no: c.no, url: URL.createObjectURL(c.blob) }));
   let plate = 'all', picks = {}, needs = [], missing = [], typed = {};
   // Deux filaments de la même gamme ne se distinguent que par leur couleur : on donne son nom Bambu quand il est sûr.
@@ -1195,15 +1283,15 @@ function fileDialog(file, data) {
     render();
   };
   load();
-  open(`<h2>${esc(file.name)}</h2><div id="pictures"></div>${data.plates.length > 1 ? `<label style="margin-bottom:14px">Plateau<select id="plate"><option value="all">Tous les plateaux</option>${data.plates.map(p => `<option value="${esc(p.no)}">Plateau ${esc(p.no)}${p.name ? `, ${esc(p.name)}` : ''}</option>`).join('')}</select></label>` : ''}
+  open(`<h2>${esc(file.name)}</h2><div id="pictures"></div><div id="filing"></div>${data.plates.length > 1 ? `<label style="margin-bottom:14px">Plateau<select id="plate"><option value="all">Tous les plateaux</option>${data.plates.map(p => `<option value="${esc(p.no)}">Plateau ${esc(p.no)}${p.name ? `, ${esc(p.name)}` : ''}</option>`).join('')}</select></label>` : ''}
     <p id="verdict" role="status"></p>
     ${data.sliced ? '' : '<p class="small soft">Ce fichier n\'est pas découpé, il n\'indique donc aucun poids. Découpez-le dans Bambu Studio et exportez le plateau découpé pour l\'avoir, ou saisissez le poids ci-dessous.</p>'}
     ${data.sliced && data.total > data.plates.length ? `<p class="small warn">Seulement ${data.plates.length} plateau(x) sur ${data.total} sont découpés dans ce fichier. Les autres ne sont pas comptés.</p>` : ''}
-    <div id="needs"></div><div id="buy"></div><div id="studio" role="status"></div>${S.keep_files && data.editable ? '<p id="kept" class="small soft"></p>' : ''}
+    <div id="needs"></div><div id="buy"></div><div id="studio" role="status"></div>${S.keep_files && data.editable && !placed ? '<p id="kept" class="small soft"></p>' : ''}
     ${Scan.phone ? '<p class="small soft">Pour envoyer ce fichier vers Bambu Studio, ouvrez l\'application sur l\'ordinateur où il est installé.</p>' : ''}
     <div class="actions">${Scan.phone ? '' : '<button type="button" class="main" id="send">Envoyer vers Bambu Studio</button>'}<button type="button" data-act="check-file">Autre fichier</button><button type="button" class="push" data-act="close">Fermer</button></div>`);
   $('#dialog').addEventListener('close', () => pictures.forEach(p => URL.revokeObjectURL(p.url)), { once: true });
-  if ($('#kept')) keepOriginal(file, $('#kept'));
+  filing(file, placed || ($('#kept') && keepOriginal(file, $('#kept'))));
   if ($('#send')) $('#send').onclick = e => missing.length ? warnMissing(missing.map(m => ({ ...m, name: colorName(m) })), () => sendToStudio(file, e.target)) : sendToStudio(file, e.target);
   if ($('#plate')) $('#plate').onchange = e => { plate = e.target.value; load(); build(); };
   $('#needs').oninput = e => {
@@ -1240,7 +1328,7 @@ async function purgeDialog() {
   open(`<h2>Purger la base</h2><form>
     ${choice('history', 'L\'historique seulement', `${cap(count(counts.prints, 'impression'))} et leurs fichiers découpés. Vos bobines gardent leur poids restant.`)}
     ${choice('spools', 'Les bobines seulement', `${cap(count(counts.spools, 'bobine'))}. L'historique reste, sans dire quelle bobine a servi.`)}
-    ${choice('all', 'Tout', `Bobines, historique, codes-barres associés et fichiers 3MF gardés sur le ${S.machine}.`)}
+    ${choice('all', 'Tout', `Bobines, historique, codes-barres associés et copies 3MF. Les fichiers rangés dans un dossier restent.`)}
     <p class="wide small">Les réglages et la connexion à l'imprimante sont conservés, ainsi que l'impression en cours. Une sauvegarde est gardée juste avant, pour revenir en arrière. <strong>Elle ne contient ni les fichiers 3MF ni les images : ceux des impressions effacées sont perdus.</strong></p>
     <label class="wide">Écrivez EFFACER pour confirmer<input name="confirm" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
     <div class="actions"><button class="main">Purger</button>${cancel}</div></form>`, async f => {
@@ -1251,6 +1339,11 @@ async function purgeDialog() {
 
 const ACTIONS = {
   restore: () => restoreBackup(),
+  'open-folder': b => { inFolder = b.dataset.name ?? null; return loadLibrary(); },
+  'open-file': b => fileSheet(library.files[+b.dataset.file]),
+  'new-folder': () => folderForm('Nouveau dossier', '', 'Créer', async f => { await api('POST', '/api/library/folder', f); await changed('Dossier créé'); }),
+  'rename-folder': () => folderForm('Renommer le dossier', inFolder, 'Renommer', async f => { inFolder = (await api('PATCH', '/api/library/folder', { name: inFolder, to: f.name })).name; await changed('Dossier renommé'); }),
+  'remove-folder': () => confirmBox(`Supprimer le dossier « ${inFolder} » ?`, 'Aucun fichier 3MF n\'est effacé : ceux de ce dossier passent dans « Sans dossier ».', 'Supprimer', async () => { await api('DELETE', '/api/library/folder', { name: inFolder }); await changed('Dossier supprimé'); }),
   purge: () => purgeDialog(),
   copy: b => confirmRestore({ copy: b.dataset.name }, `Fichier : ${b.dataset.name}.`),
   undo: b => confirmRestore({ safety: b.dataset.name }, 'La base redevient comme avant.'),

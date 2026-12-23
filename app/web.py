@@ -107,6 +107,9 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
         data = request.get_json()
         return data if isinstance(data, dict) else bad("Requête invalide.")
 
+    def download_name(asked, default):
+        return re.sub(r'[\x00-\x1f/\\:*?"<>|]+', " ", asked or "").strip()[:150] or default
+
     def need(table, row_id):
         return db.one(f"SELECT * FROM {table} WHERE id = ?", (row_id,)) or abort(404)
 
@@ -272,8 +275,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
         path = tracker.archive.path(row["file_key"])
         if not path:
             bad(f"La copie de ce fichier n'est pas accessible sur le {MACHINE}. Vérifiez son dossier dans les réglages.")
-        name = re.sub(r'[\x00-\x1f/\\:*?"<>|]+', " ", request.args.get("name", "")).strip()[:150] or "impression.3mf"
-        return send_file(path, mimetype=TYPE_3MF, as_attachment=True, download_name=name, max_age=0)
+        return send_file(path, mimetype=TYPE_3MF, as_attachment=True, download_name=download_name(request.args.get("name"), "impression.3mf"), max_age=0)
 
     @app.post("/api/prints/<int:print_id>/usages")
     def usage_add(print_id):
@@ -374,7 +376,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
             bad(str(error))
         if done["path"] and data.get("keep"):
             try:
-                done["project_id"] = tracker.archive.add_project(handoff.source(token), str(data.get("name") or ""))
+                done.update(tracker.archive.add_import(handoff.source(token), str(data.get("name") or ""), str(data.get("folder") or "")))
             except (OSError, ValueError) as error:
                 app.logger.warning("Projet non gardé : %s", error)
                 done["refused"] = str(error) if isinstance(error, ValueError) else f"Le {MACHINE} n'a pas pu enregistrer ce fichier."
@@ -408,6 +410,49 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
     @app.get("/api/files")
     def files_get():
         return jsonify(tracker.archive.usage())
+
+    # ---------------------------------------------------------------- rangement par dossier (library.py)
+
+    library = tracker.archive.library
+
+    def in_library(work):
+        try:
+            return work()
+        except OSError as error:
+            app.logger.warning("Rangement impossible : %s", error)
+            return bad(f"Le {MACHINE} a refusé cette opération. Vérifiez le dossier des fichiers 3MF dans les réglages.")
+        except ValueError as error:
+            return bad(str(error))
+
+    @app.get("/api/library")
+    def library_get():
+        return jsonify(library.view())
+
+    @app.post("/api/library/folder")
+    def library_create():
+        return jsonify(name=in_library(lambda: library.create(body().get("name"))))
+
+    @app.patch("/api/library/folder")
+    def library_rename():
+        return jsonify(name=in_library(lambda: library.rename(body().get("name"), body().get("to"))))
+
+    @app.delete("/api/library/folder")
+    def library_remove():
+        return jsonify(moved=in_library(lambda: library.remove(body().get("name"))))
+
+    @app.patch("/api/library/file")
+    def library_move():
+        return jsonify(in_library(lambda: library.move(body().get("folder"), body().get("name"), body().get("to"))))
+
+    @app.delete("/api/library/file")
+    def library_delete():
+        in_library(lambda: library.delete(body().get("folder"), body().get("name")))
+        return jsonify(ok=True)
+
+    @app.get("/api/library/file")
+    def library_file():
+        path = in_library(lambda: library.path(request.args.get("folder"), request.args.get("name")))
+        return send_file(path, mimetype=TYPE_3MF, as_attachment=True, download_name=download_name(request.args.get("as"), os.path.basename(path)), max_age=0)
 
     # ---------------------------------------------------------------- mises à jour et sauvegarde
 
