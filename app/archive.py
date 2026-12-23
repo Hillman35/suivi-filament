@@ -180,6 +180,20 @@ class Archive:
         self.db.set_settings({"files_dir": path})
         self.move()
 
+    def adopt(self, path: str):
+        """Le dossier partagé que DSM crée avec le paquet devient celui des copies, une seule fois :
+        un dossier déjà choisi reste, et un retour au dossier interne aussi."""
+        settings = self.db.settings()
+        if settings["share_seen"] == "1" or not os.path.isdir(path):
+            return
+        if not settings["files_dir"]:
+            try:
+                self.set_folder(path)
+            except (OSError, ValueError) as error:
+                log.warning("Dossier partagé pas encore utilisable, nouvel essai au prochain démarrage : %s", error)
+                return
+        self.db.set_settings({"share_seen": "1"})
+
     def _elsewhere(self) -> list[dict]:
         return self.db.all("SELECT * FROM files WHERE folder != ?", (self.folder(),))
 

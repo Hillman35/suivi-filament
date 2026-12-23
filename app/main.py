@@ -16,6 +16,8 @@ def parts(data_dir: str):
     os.makedirs(data_dir, exist_ok=True)
     db = DB(os.path.join(data_dir, "filaments.db"))
     tracker = Tracker(db, data_dir)
+    if os.environ.get("SHARE_DIR"):
+        tracker.archive.adopt(os.environ["SHARE_DIR"])
     printer = Printer(db, tracker)
     printer.configure()
     return db, tracker, printer

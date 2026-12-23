@@ -17,6 +17,6 @@ chmod -R u=rwX,go=rX "$W/p"
 tar -C "$W/p" --owner=0 --group=0 -czf "$W/s/package.tgz" app lib ui
 cp -r "$HERE/scripts" "$HERE/conf" "$HERE"/PACKAGE_ICON*.PNG "$W/s/"
 sed "s/@VERSION@/$VERSION/; s/@MD5@/$(md5sum "$W/s/package.tgz" | cut -d' ' -f1)/" "$HERE/INFO.in" > "$W/s/INFO"
-chmod 644 "$W/s/INFO" "$W/s/conf/privilege"
+chmod 644 "$W/s/INFO" "$W/s/conf/privilege" "$W/s/conf/resource"
 tar -C "$W/s" --owner=0 --group=0 -cf "$OUT/SuiviFilament-$VERSION.spk" INFO package.tgz scripts conf PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG
 rm -rf "$W"

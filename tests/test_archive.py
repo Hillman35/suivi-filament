@@ -198,3 +198,38 @@ def test_unplugged_folder_forgets_nothing(box, nas):
     os.unlink(share / "p1 (2).gcode.3mf")                                  # enlevée par la personne
     t.archive.tidy()
     assert not c.get("/api/prints").json["prints"][-1]["has_file"]
+
+
+@nas_only
+def test_package_share(box, nas, tmp_path):
+    """Dossier partagé créé par DSM avec le paquet, vu à travers le lien que DSM pose."""
+    db, t, add, count = box
+    docs, c = nas
+    share, link = tmp_path / "nas" / "volume1" / "SuiviFilament", str(tmp_path / "lien")
+    add(1)
+    t.archive.adopt(link)                                   # DSM ne l'a pas encore créé : rien ne change
+    assert count() == 1 and db.settings()["share_seen"] == "0"
+    share.mkdir()
+    os.symlink(share, link)
+    t.archive.adopt(link)
+    wait(t)
+    assert os.listdir(share) == ["p1.gcode.3mf"] and count() == 0 and c.get("/api/files").json["folder"] == "SuiviFilament"
+    c.put("/api/files-dir", json={"path": ""})              # retour voulu au dossier interne : respecté ensuite
+    wait(t)
+    t.archive.adopt(link)
+    assert db.settings()["files_dir"] == "" and count() == 1
+    db.set_settings({"share_seen": "0", "files_dir": str(docs)})      # mise à jour avec un dossier déjà choisi
+    t.archive.adopt(link)
+    assert db.settings()["files_dir"] == str(docs) and db.settings()["share_seen"] == "1"
+    assert "share_seen" not in c.get("/api/settings").json
+
+
+@nas_only
+def test_package_share_without_rights(box, nas, tmp_path, monkeypatch):
+    from app import folders
+    db, t, *_ = box
+    share = tmp_path / "nas" / "volume1" / "SuiviFilament"
+    share.mkdir()
+    monkeypatch.setattr(folders, "writable", lambda _: False)
+    t.archive.adopt(str(share))
+    assert db.settings()["files_dir"] == "" and db.settings()["share_seen"] == "0"      # nouvel essai au prochain démarrage

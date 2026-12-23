@@ -12,6 +12,7 @@ find_python() {
 
 DEST="${SYNOPKG_PKGDEST:-/var/packages/SuiviFilament/target}"
 VAR="${SYNOPKG_PKGVAR:-/var/packages/SuiviFilament/var}"
+SHARE=/var/packages/SuiviFilament/shares/SuiviFilament   # lien créé par DSM : voir conf/resource
 PID="$VAR/suivi.pid"
 LOG="$VAR/suivi.log"
 
@@ -30,6 +31,7 @@ start)
     cd "$DEST" || exit 1
     PYTHONPATH="$DEST/lib" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 LC_ALL=C.UTF-8 \
         TMPDIR="${SYNOPKG_PKGTMP:-/tmp}" DATA_DIR="$VAR/data" PORT=8484 \
+        SHARE_DIR="$SHARE" \
         nohup "$PY" -m app.main >> "$LOG" 2>&1 < /dev/null &
     echo $! > "$PID"
     sleep 3
