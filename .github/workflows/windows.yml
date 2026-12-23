@@ -4,8 +4,10 @@ on:
   push:
     paths: ['app/**', 'windows/**', 'tests/**', '.github/workflows/windows.yml']
 permissions:
-  contents: write
-concurrency: windows-${{ github.ref }}
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 env:
   PYTHONUTF8: 1
 jobs:
@@ -22,8 +24,6 @@ jobs:
   windows:
     runs-on: windows-2022
     timeout-minutes: 40
-    env:
-      GH_TOKEN: ${{ github.token }}
     defaults:
       run:
         shell: pwsh
@@ -50,7 +50,6 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force preuves | Out-Null
           Copy-Item essai.txt, "$env:LOCALAPPDATA\SuiviFilament\journal.log" preuves -ErrorAction SilentlyContinue
-          Compress-Archive -Force -Path preuves/* preuves.zip -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -58,16 +57,11 @@ jobs:
           path: |
             sortie
             preuves
-      # Brouillon, visible seulement par les personnes qui gèrent le dépôt.
-      - name: Brouillon
-        if: always() && github.ref != 'refs/heads/main'
-        run: |
-          $tag = "essai-windows-$env:GITHUB_RUN_ID"
-          $files = @(Get-ChildItem sortie/*.exe, preuves.zip -ErrorAction SilentlyContinue | ForEach-Object FullName)
-          gh release create $tag --draft --title $tag --notes "Essai de la branche $env:GITHUB_REF_NAME" --target $env:GITHUB_SHA @files
   publication:
     if: github.ref == 'refs/heads/main'
     needs: [tests, windows]
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
