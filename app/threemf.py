@@ -8,6 +8,7 @@ import re
 import ssl
 import tempfile
 import zipfile
+import zlib
 from xml.etree import ElementTree
 
 CERTS = os.path.join(os.path.dirname(__file__), "certs")
@@ -128,6 +129,23 @@ def _read(archive, name) -> bytes | None:
     except KeyError:
         return None
     return archive.read(info) if info.file_size <= MAX_ENTRY else None
+
+
+def picture(path: str) -> bytes | None:
+    """Image d'ensemble du fichier, entière ; à défaut, celle du premier plateau. None s'il n'en contient pas."""
+    names = ("auxiliaries/.thumbnails/thumbnail_3mf.png", "auxiliaries/.thumbnails/thumbnail_small.png",
+             "auxiliaries/.thumbnails/thumbnail_middle.png", "metadata/thumbnail.png")
+    try:
+        with zipfile.ZipFile(path) as archive:
+            have = {n.lower().lstrip("/"): n for n in archive.namelist()}
+            plates = sorted((n for n in have if re.fullmatch(r"metadata/plate_\d+\.png", n)), key=lambda n: int(re.search(r"\d+", n)[0]))
+            for name in (*names, *plates[:1]):
+                data = _read(archive, have[name]) if name in have else None
+                if data and len(data) > 100:         # certains logiciels rangent une image vide
+                    return data
+    except (OSError, zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError):
+        pass
+    return None
 
 
 def _meta(plate, key):

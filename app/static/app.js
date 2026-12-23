@@ -1053,7 +1053,8 @@ function renderFiles() {
   setHtml(`<div class="bar"><button data-act="open-folder">← Dossiers</button><span class="grow"></span>${inFolder ? '<button data-act="rename-folder">Renommer</button><button class="danger" data-act="remove-folder">Supprimer</button>' : ''}</div>
     <h2>${inFolder ? esc(inFolder) : 'Sans dossier'}</h2>
     ${inFolder ? '' : '<p class="small soft">Les copies faites par l\'application arrivent ici. Les plus anciennes sont effacées quand la place prévue est atteinte. Un fichier que vous importez ou rangez est gardé.</p>'}
-    <div class="shelf list">${files.map(f => `<button data-act="open-file" data-file="${library.files.indexOf(f)}"><strong>${esc(f.name.replace(/\.3mf$/i, ''))}</strong><span class="small soft">${megas(f.size)}, ${new Date(f.date * 1000).toLocaleDateString('fr-FR')}</span></button>`).join('')}</div>
+    <div class="shelf list">${files.map(f => `<button data-act="open-file" data-file="${library.files.indexOf(f)}"><span class="about"><strong>${esc(f.name.replace(/\.3mf$/i, ''))}</strong><span class="small soft">${megas(f.size)}, ${new Date(f.date * 1000).toLocaleDateString('fr-FR')}</span></span>
+      <img class="thumb" src="${esc(link(`/api/library/picture?folder=${encodeURIComponent(f.folder)}&name=${encodeURIComponent(f.name)}&v=${f.date}-${f.size}`))}" alt="" loading="lazy"></button>`).join('')}</div>
     ${files.length ? '' : '<div class="empty"><p>Ce dossier est vide.</p><p class="soft">Choisissez-le pendant l\'import d\'un fichier, ou déplacez-y un fichier existant.</p></div>'}`);
 }
 const folderForm = (title, value, action, run) => open(`<h2>${title}</h2><form><label class="wide">Nom du dossier<input name="name" maxlength="50" autocomplete="off" required placeholder="Figurines, Bureau, Garage" value="${esc(value)}"></label><div class="actions"><button class="main">${action}</button>${cancel}</div></form>`, run);
@@ -1297,6 +1298,8 @@ function fileDialog(file, data, placed) {
   };
   build();
 }
+/* Un fichier sans image : la fiche reste sans miniature. */
+document.addEventListener('error', e => { if (e.target.classList?.contains('thumb')) e.target.remove(); }, true);
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); if (S && e.dataTransfer.files[0]) checkFile(e.dataTransfer.files[0]); });
 

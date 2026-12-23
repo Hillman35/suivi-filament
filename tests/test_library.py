@@ -140,3 +140,23 @@ def test_older_database(tmp_path):
     db.run("INSERT INTO files VALUES ('k', '/x', 'a.3mf', 1, 2)")
     db.conn.close()
     assert DB(path).one("SELECT * FROM files")["pinned"] == 0
+
+
+def test_pictures(lib, tmp_path):
+    import zipfile
+    db, t, c, send, new, root = lib
+    png = lambda n: b"\x89PNG\r\n\x1a\n" + bytes([n]) * 200      # noqa: E731
+
+    def drop(name, **parts):
+        with zipfile.ZipFile(os.path.join(root, name), "w") as z:
+            for part, data in parts.items():
+                z.writestr(part.replace("__", "/"), data)
+        r = c.get("/api/library/picture", query_string={"folder": "", "name": name})
+        return r.status_code, r.data, r.mimetype
+    whole = "Auxiliaries/.thumbnails/thumbnail_3mf.png"
+    assert drop("a.3mf", **{"Metadata/plate_1.png": png(1), whole: png(2)}) == (200, png(2), "image/png")
+    assert drop("b.3mf", **{"Metadata/plate_10.png": png(1), "Metadata/plate_2.png": png(2), whole: b""})[1] == png(2)
+    assert drop("c.3mf", x="rien")[0] == drop("d.3mf", **{whole: "<svg onload=alert(1)>" * 20})[0] == 404
+    open(os.path.join(root, "e.3mf"), "w").close()
+    assert c.get("/api/library/picture", query_string={"name": "e.3mf"}).status_code == 404
+    assert c.get("/api/library/picture", query_string={"name": "../e.3mf"}).status_code == 400

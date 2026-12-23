@@ -1,7 +1,7 @@
 {
-  "version": "1.26.0-0037",
-  "file": "SuiviFilament-1.26.0-0037.spk",
-  "md5": "89731854814a206ec01e6fc41373233c",
-  "size": 1003520,
-  "changelog": "À la désinstallation, le Centre de paquets affiche un avertissement et propose de tout supprimer ou de garder le dossier de l'application."
+  "version": "1.27.0-0038",
+  "file": "SuiviFilament-1.27.0-0038.spk",
+  "md5": "b2e54c045090cf64d31dad4a2b009f15",
+  "size": 1013760,
+  "changelog": "Dans l'onglet Fichiers, l'image du modèle s'affiche en entier à droite de chaque fichier 3MF."
 }

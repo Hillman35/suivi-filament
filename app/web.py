@@ -23,6 +23,7 @@ from .handoff import PORT, Handoff, lan_address
 from .printer import explain
 from .safety import Safety
 from .shop import FRESH, Shop, image_type
+from .threemf import picture
 from .system import MACHINE, PERSONAL, WINDOWS
 from .tracker import AMS_SLOTS, EXTERNALS
 from .update import Updates, installed
@@ -448,6 +449,14 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
     def library_delete():
         in_library(lambda: library.delete(body().get("folder"), body().get("name")))
         return jsonify(ok=True)
+
+    @app.get("/api/library/picture")
+    def library_picture():
+        data = picture(in_library(lambda: library.path(request.args.get("folder"), request.args.get("name")))) or b""
+        kind = image_type(data) or abort(404)
+        response = Response(data, mimetype=kind)
+        response.headers["Cache-Control"] = "private, max-age=86400"      # l'adresse porte la date du fichier
+        return response
 
     @app.get("/api/library/file")
     def library_file():
