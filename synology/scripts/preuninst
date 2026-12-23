@@ -1,2 +1,14 @@
 #!/bin/sh
+# Prépare l'effacement fait par postuninst, quand le code du paquet n'est peut-être plus là. N'efface rien.
+# DSM lance aussi ce script pendant une mise à jour : le mot UNINSTALL et la réponse de l'assistant sont exigés.
+VAR="$SYNOPKG_PKGVAR"
+if [ "$SYNOPKG_PKG_STATUS" = "UNINSTALL" ] && [ "$wizard_delete_all" = "true" ] && [ -d "$VAR" ]; then
+    cp "$SYNOPKG_PKGDEST/app/uninstall.py" "$VAR/desinstaller.py"
+    "$(cat "$VAR/python")" - "$VAR/partages.json" /var/packages/SuiviFilament/shares <<'P'
+import json, os, sys
+out, links = sys.argv[1:]
+found = [os.path.realpath(os.path.join(links, n)) for n in os.listdir(links)] if os.path.isdir(links) else []
+json.dump(found, open(out, "w", encoding="utf-8"))
+P
+fi
 exit 0

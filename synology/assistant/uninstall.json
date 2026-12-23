@@ -1,0 +1,20 @@
+[{
+  "step_title": "Attention : vos données vont être supprimées",
+  "items": [{
+    "type": "singleselect",
+    "desc": "La désinstallation ne peut pas être annulée. Que faut-il faire de vos données ?",
+    "subitems": [{
+      "key": "wizard_delete_all",
+      "desc": "Tout supprimer : bobines, historique, réglages, et dans le dossier « @NOM@ » les fichiers 3MF et les sauvegardes de la base",
+      "defaultValue": true
+    }, {
+      "key": "wizard_keep_all",
+      "desc": "Garder le dossier « @NOM@ » et son contenu, pour réinstaller plus tard",
+      "defaultValue": false
+    }]
+  }, {
+    "desc": "Pour garder une copie, annulez, puis ouvrez l'application : Réglages, Base de données, Sauvegarder la base."
+  }, {
+    "desc": "Les fichiers que vous avez ajoutés ou modifiés vous-même dans ce dossier ne sont pas effacés. DSM ne permet pas à l'application de retirer le dossier partagé lui-même : ensuite, supprimez-le dans Panneau de configuration, Dossier partagé."
+  }]
+}]

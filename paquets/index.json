@@ -1,7 +1,7 @@
 {
-  "version": "1.25.0-0036",
-  "file": "SuiviFilament-1.25.0-0036.spk",
-  "md5": "f667065efed9a2489280e8b1059228ed",
+  "version": "1.26.0-0037",
+  "file": "SuiviFilament-1.26.0-0037.spk",
+  "md5": "89731854814a206ec01e6fc41373233c",
   "size": 1003520,
-  "changelog": "Importer et Envoyer vers Bambu Studio demandent maintenant le dossier de destination et le nom du fichier. L'onglet Fichiers permet aussi de renommer un fichier."
+  "changelog": "À la désinstallation, le Centre de paquets affiche un avertissement et propose de tout supprimer ou de garder le dossier de l'application."
 }
