@@ -23,17 +23,17 @@ source, out = sys.argv[1:]
 os.makedirs(out)
 page = open(f"{source}/page.json", encoding="utf-8").read().strip()
 json.loads(page)
-new = page.replace("@NOM@", "SuiviFilament").replace("@NOTE@", "S'il n'existe pas, DSM le crée. S'il existe déjà, l'application reçoit le droit d'y écrire, sans toucher à vos fichiers.")
-open(f"{out}/install_uifile", "w", encoding="utf-8").write(new + "\n")
-page = page.replace("@NOTE@", "Gardez ce nom pour ne rien changer. Avec un autre nom, les fichiers 3MF sont déplacés dans le nouveau dossier. L'ancien dossier reste en place, avec ses sauvegardes de la base.")
-script = open(f"{source}/upgrade_uifile.sh", encoding="utf-8").read().replace("@PAGE@", page)
-open(f"{out}/upgrade_uifile.sh", "w", encoding="utf-8").write(script)
+script = open(f"{source}/dossier_uifile.sh", encoding="utf-8").read()
+for name, note in (
+        ("install", "« @NOM@ » est proposé d'office. Un dossier absent de la liste est créé. Pour un dossier existant, l'application reçoit le droit de le lire et d'y écrire. Elle n'y déplace pas et n'y efface pas vos fichiers."),
+        ("upgrade", "Gardez « @NOM@ » pour ne rien changer. Avec un autre dossier, les copies faites par l'application y sont déplacées. L'ancien dossier reste en place, avec ses sauvegardes de la base et vos autres fichiers.")):
+    open(f"{out}/{name}_uifile.sh", "w", encoding="utf-8").write(script.replace("@PAGE@", page.replace("@NOTE@", note)))
 page = open(f"{source}/uninstall.json", encoding="utf-8").read().strip()
 json.loads(page)
 script = open(f"{source}/uninstall_uifile.sh", encoding="utf-8").read().replace("@PAGE@", page)
 open(f"{out}/uninstall_uifile.sh", "w", encoding="utf-8").write(script)
 P
-chmod 755 "$W/s/WIZARD_UIFILES" "$W/s/WIZARD_UIFILES/upgrade_uifile.sh" "$W/s/WIZARD_UIFILES/uninstall_uifile.sh"; chmod 644 "$W/s/WIZARD_UIFILES/install_uifile"
+chmod 755 "$W/s/WIZARD_UIFILES" "$W/s/WIZARD_UIFILES/"*
 chmod 644 "$W/s/INFO" "$W/s/conf/privilege" "$W/s/conf/resource"
 tar -C "$W/s" --owner=0 --group=0 -cf "$OUT/SuiviFilament-$VERSION.spk" INFO package.tgz scripts conf WIZARD_UIFILES PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG
 rm -rf "$W"

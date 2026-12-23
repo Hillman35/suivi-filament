@@ -2,7 +2,7 @@
 
 Lancé seul par synology/scripts/postuninst, sans le reste de l'application : python desinstaller.py <var> <tmp>.
 Dans les dossiers partagés, n'efface que ce que l'application a écrit : ses copies 3MF non modifiées, ses sauvegardes
-de la base et les dossiers devenus vides. Tout autre fichier reste. Le dossier partagé lui-même appartient à DSM."""
+de la base et les dossiers qu'elle a créés, s'ils sont vides. Tout autre fichier ou dossier reste. Le dossier partagé lui-même appartient à DSM."""
 from __future__ import annotations
 
 import json
@@ -48,14 +48,14 @@ def ours(path: str, size: int, mtime: int) -> bool:
     return bool(info and stat.S_ISREG(info.st_mode) and info.st_size == size and abs(info.st_mtime - mtime) <= 3)
 
 
-def known_files(var: str) -> list[tuple]:
+def known(var: str, query: str) -> list[tuple]:
     path = os.path.join(var, "data", "filaments.db")
     if not os.path.isfile(path):
         return []
     try:
         db = sqlite3.connect(path)
         try:
-            return db.execute("SELECT folder, name, size, mtime FROM files").fetchall()
+            return db.execute(query).fetchall()
         finally:
             db.close()
     except sqlite3.Error:
@@ -64,8 +64,9 @@ def known_files(var: str) -> list[tuple]:
 
 def clean(var: str, tmp: str, shares: list[str]):
     shares = [s for s in shares if os.path.isabs(s) and os.path.isdir(s)]
-    folders = set()
-    for folder, name, size, mtime in known_files(var):
+    made = {path for path, in known(var, "SELECT path FROM made_folders")}
+    folders = made | set(shares)
+    for folder, name, size, mtime in known(var, "SELECT folder, name, size, mtime FROM files"):
         path = os.path.join(folder, name)
         if ours(path, size, mtime):
             attempt(os.unlink, path)
@@ -76,15 +77,13 @@ def clean(var: str, tmp: str, shares: list[str]):
             for name in entries(backups):
                 if BACKUP.fullmatch(name):
                     attempt(os.unlink, os.path.join(backups, name))
-        folders |= {os.path.join(share, n) for n in entries(share) if not n.startswith(("@", "#", "."))}
+            made.add(backups)
     for folder in folders:
         for name in entries(folder):
             if PART.fullmatch(name):
                 attempt(os.unlink, os.path.join(folder, name))
-    # Un dossier choisi à la main dans l'application reste, même vide : elle ne l'a pas créé.
-    for folder in folders - set(shares):
-        if any(os.path.dirname(folder) == s for s in shares) or os.path.dirname(folder) in folders:
-            drop_if_empty(folder)
+    for folder in made:
+        drop_if_empty(folder)
     for root in (var, tmp):
         for name in entries(root) if root else []:
             path = os.path.join(root, name)

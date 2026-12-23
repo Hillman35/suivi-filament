@@ -10,7 +10,7 @@ TABLES = ("spools", "adjustments", "slots", "prints", "usages", "barcodes")   # 
 def dump(db) -> dict:
     with db:
         data = {t: db.all(f"SELECT * FROM {t}") for t in TABLES}
-        data["settings"] = [r for r in db.all("SELECT * FROM settings") if r["key"] not in ("access_code", "control_key", "mode")]
+        data["settings"] = [r for r in db.all("SELECT * FROM settings") if r["key"] not in ("access_code", "control_key", "mode", "scan_found")]
     return {"application": "suivi-filament", "format": 1, "date": now(), "data": data}
 
 

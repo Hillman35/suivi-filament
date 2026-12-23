@@ -1,22 +1,42 @@
-[{
-  "step_title": "Dossier de l'application",
-  "invalid_next_disabled_v2": true,
-  "items": [{
-    "type": "textfield",
-    "desc": "Suivi filament range dans un dossier partagé, visible dans File Station, les copies de vos fichiers 3MF et une sauvegarde de la base de données, écrite chaque jour où elle change.",
-    "subitems": [{
-      "key": "wizard_share",
-      "desc": "Nom du dossier partagé",
-      "defaultValue": "@NOM@",
-      "validator": {
-        "allowBlank": false,
-        "regex": {
-          "expr": "/^(?![Hh]omes?$)[A-Za-z0-9_]([A-Za-z0-9_. -]{0,30}[A-Za-z0-9_-])?$/",
-          "errorText": "32 caractères au maximum : lettres sans accent, chiffres, espaces, points et tirets. Ni sous-dossier, ni « home »."
-        }
+[
+  {
+    "step_title": "Dossier de l'application",
+    "invalid_next_disabled_v2": true,
+    "items": [
+      {
+        "type": "combobox",
+        "desc": "Où ranger les copies de vos fichiers 3MF et la sauvegarde de la base de données ? Choisissez un dossier partagé existant dans la liste, ou tapez un nouveau nom pour créer un dossier.",
+        "subitems": [
+          {
+            "key": "wizard_share",
+            "desc": "Dossier partagé",
+            "defaultValue": "@NOM@",
+            "editable": true,
+            "forceSelection": false,
+            "autoSelect": false,
+            "mode": "local",
+            "displayField": "nom",
+            "valueField": "nom",
+            "store": {
+              "xtype": "arraystore",
+              "fields": [
+                "nom"
+              ],
+              "data": "@LISTE@"
+            },
+            "validator": {
+              "allowBlank": false,
+              "regex": {
+                "expr": "/^(?![Hh]omes?$)[^\\x00-\\x2f\\x3a-\\x40\\x5b-\\x5e\\x60\\x7b-\\x7f]([^\\x00-\\x1f\\x21-\\x2c\\x2f\\x3a-\\x40\\x5b-\\x5e\\x60\\x7b-\\x7f]{0,30}[^\\x00-\\x2c\\x2e\\x2f\\x3a-\\x40\\x5b-\\x5e\\x60\\x7b-\\x7f])?$/",
+                "errorText": "32 caractères au maximum : lettres, chiffres, espaces, points et tirets. Ni sous-dossier, ni « home »."
+              }
+            }
+          }
+        ]
+      },
+      {
+        "desc": "@NOTE@"
       }
-    }]
-  }, {
-    "desc": "@NOTE@"
-  }]
-}]
+    ]
+  }
+]

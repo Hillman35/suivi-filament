@@ -429,6 +429,10 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
     def library_get():
         return jsonify(library.view())
 
+    @app.post("/api/library/scan")
+    def library_scan():
+        return jsonify(in_library(library.scan))
+
     @app.post("/api/library/folder")
     def library_create():
         return jsonify(name=in_library(lambda: library.create(body().get("name"))))
@@ -566,7 +570,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
     def settings_get():
         s = db.settings()
         code = s.pop("access_code")
-        s.pop("sd_keep"), s.pop("files_dir"), s.pop("control_key"), s.pop("backup_dir"), s.pop("share_seen")
+        s.pop("sd_keep"), s.pop("files_dir"), s.pop("control_key"), s.pop("backup_dir"), s.pop("share_seen"), s.pop("scan_found")
         return jsonify({**s, "model": printer.model(), "has_code": bool(code), "files": tracker.archive.usage(), "files_choices": CHOICES, "backups": auto and auto.view(), "safeties": safety.view(),
                         "counts": {t: db.one(f"SELECT COUNT(*) n FROM {t}")["n"] for t in ("spools", "prints")}})
 
