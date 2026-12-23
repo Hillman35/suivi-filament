@@ -1,3 +1,4 @@
-Nouvel onglet Fichiers : vos fichiers 3MF rangés dans des dossiers, à choisir dès l'import.
+Nouvel onglet Fichiers : vos fichiers 3MF rangés dans des dossiers, à renommer ou à déplacer.
+Importer et Envoyer vers Bambu Studio demandent le dossier et le nom du fichier.
 Les sauvegardes automatiques s'importent directement depuis les réglages, sans chercher le fichier.
 Le bouton « Accueil » remplace « Retour aux bobines ».
