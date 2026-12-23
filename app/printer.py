@@ -16,6 +16,7 @@ import paho.mqtt.client as mqtt
 
 from . import discovery, models, threemf
 from .sdcard import SdCard
+from .system import MAC
 
 log = logging.getLogger("printer")
 
@@ -35,6 +36,9 @@ def explain(error: Exception) -> str:
         return "L'imprimante ne répond pas. Est-elle allumée, et l'adresse IP est-elle la bonne ?"
     if isinstance(error, ConnectionRefusedError):
         return "Cette adresse refuse la connexion. L'adresse IP est-elle bien celle de l'imprimante ?"
+    if MAC and getattr(error, "errno", None) == 65:       # refus du réseau local, ou imprimante éteinte
+        return ("L'imprimante est injoignable. Est-elle allumée ? Vérifiez aussi que Suivi filament est autorisé dans Réglages Système, "
+                "Confidentialité et sécurité, Réseau local.")
     if text.startswith("530"):
         return "Code d'accès refusé."
     return f"Erreur de connexion : {text or type(error).__name__}"

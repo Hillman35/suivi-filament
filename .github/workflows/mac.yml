@@ -1,0 +1,34 @@
+# Version Mac d'essai (puce Apple) : construite et essayée, jamais publiée.
+name: Mac
+on:
+  push:
+    paths: ['app/**', 'mac/**', 'windows/**', '.github/workflows/mac.yml']
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r mac/requirements.txt cryptography playwright
+      - run: sh mac/construire.sh sortie
+      - run: python mac/essai.py sortie/*.dmg preuves
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SuiviFilament-Mac
+          path: sortie
+      - run: mkdir -p preuves; cp "$HOME/Library/Application Support/SuiviFilament/journal.log" preuves/ || true
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preuves
+          path: preuves

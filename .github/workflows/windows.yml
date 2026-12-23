@@ -1,0 +1,77 @@
+# Version Windows : tests, installateur, essai complet sur Windows, puis publication depuis main quand windows/VERSION change.
+name: Windows
+on:
+  push:
+    paths: ['app/**', 'windows/**', 'tests/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+env:
+  PYTHONUTF8: 1
+jobs:
+  tests:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q tests
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r windows/requirements.txt cryptography playwright
+      - name: Inno Setup
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Installateur
+        run: |
+          $version = (Get-Content windows/VERSION -Raw).Trim()
+          "VERSION=$version" >> $env:GITHUB_ENV
+          ./windows/construire.ps1 -Sortie sortie
+          ./windows/construire.ps1 -Sortie suivante -Version 99.0.0
+      - name: Essai complet
+        run: |
+          python windows/essai.py "sortie/SuiviFilament-Windows-$env:VERSION.exe" suivante/SuiviFilament-Windows-99.0.0.exe 99.0.0 preuves *>&1 | Tee-Object essai.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Garder les résultats
+        if: always()
+        run: |
+          New-Item -ItemType Directory -Force preuves | Out-Null
+          Copy-Item essai.txt, "$env:LOCALAPPDATA\SuiviFilament\journal.log" preuves -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: |
+            sortie
+            preuves
+  publication:
+    if: github.ref == 'refs/heads/main'
+    needs: [tests, windows]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+      - name: Publication
+        run: |
+          VERSION=$(tr -d '\r\n' < windows/VERSION)
+          if gh release view "windows-$VERSION" > /dev/null 2>&1; then echo "Version $VERSION déjà publiée"; exit 0; fi
+          gh release create "windows-$VERSION" --title "Suivi filament pour Windows $VERSION" --notes-file windows/NOUVEAUTES.txt --target "$GITHUB_SHA" "sortie/SuiviFilament-Windows-$VERSION.exe"

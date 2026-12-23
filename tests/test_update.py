@@ -3,7 +3,9 @@ import time
 
 from app import update
 from app.printer import Printer
+from app.system import MACHINE
 from app.update import Updates
+from app.update_windows import WindowsUpdates
 from app.web import create_app
 from tests.test_tracker import FakePrinter, env, full, left  # noqa: F401
 
@@ -42,7 +44,7 @@ def test_feed_does_not_wait_for_github(tmp_path, monkeypatch):
 def test_backup(env):  # noqa: F811
     db, t, (blue, *_), _ = env
     c = create_app(db, t, FakePrinter()).test_client()
-    assert c.post("/paquets", data={"arch": "r1000"}).status_code == 200
+    assert c.post("/paquets", data={"arch": "r1000"}).status_code == (200 if MACHINE == "NAS" else 404)
     db.set_settings({"access_code": "12345678", "host": "10.0.0.5"})
     t.handle(full())
     db.assign_slot(0, blue)
@@ -62,7 +64,8 @@ def test_backup(env):  # noqa: F811
 def test_actions(env, monkeypatch):  # noqa: F811
     db, t, _, _ = env
     printer = Printer(db, t)
-    monkeypatch.setattr(Updates, "waiting", lambda self: "9.0.0-0099")
+    for kind in (Updates, WindowsUpdates):
+        monkeypatch.setattr(kind, "waiting", lambda self: "9.0.0-0099")
     c = create_app(db, t, printer).test_client()
 
     def actions(status, seen=False, files=None):

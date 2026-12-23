@@ -32,6 +32,8 @@ let filter = '', showArchived = false;
 
 /* Ouverte depuis DSM (et donc par QuickConnect), la page passe par api.cgi, qui vérifie la session DSM. */
 const DSM = location.pathname.startsWith('/webman/3rdparty/');
+/* Versions Windows et Mac : la page est servie par l'ordinateur lui-même. */
+const onPC = () => S && S.machine !== 'NAS', onMac = () => S && S.machine === 'Mac';
 let synoToken = '';
 const link = (url, method) => !DSM ? url
   : `api.cgi?p=${encodeURIComponent(url)}${method ? `&m=${method}` : ''}${synoToken ? `&SynoToken=${encodeURIComponent(synoToken)}` : ''}`;
@@ -352,7 +354,7 @@ function renderImport() {
   setHtml(`<div class="empty drop"><p><strong>Importez un fichier 3MF${Scan.phone ? '' : ' ou déposez-le ici'}</strong></p>
     <p><button class="main" data-act="check-file">Choisir un fichier</button></p>
     <p class="soft">Vous voyez l'objet, les filaments nécessaires et ce qu'il vous manque.${Scan.phone ? '' : ' Vous pouvez ensuite l\'ouvrir dans Bambu Studio.'}</p>
-    ${S.keep_files ? '<p class="soft">L\'original est gardé sur le NAS et relié à son impression dans l\'historique.</p>' : ''}</div>`);
+    ${S.keep_files ? '<p class="soft">L\'original est gardé sur le ' + S.machine + ' et relié à son impression dans l\'historique.</p>' : ''}</div>`);
 }
 
 function renderHistory() {
@@ -399,19 +401,24 @@ async function renderSettings() {
     <h3 style="margin:22px 0 10px">${cap(S.printer.support)} de l'imprimante</h3>
     <p><button data-act="sd" ${s.host && s.has_code ? '' : 'disabled'}>Voir et libérer la ${esc(S.printer.support)}</button></p>
     <label class="check"><input type="checkbox" id="sd-auto" ${s.sd_auto === '1' ? 'checked' : ''} ${s.host && s.has_code ? '' : 'disabled'}><span>Supprimer le fichier de l'imprimante après chaque impression réussie<small>Seulement une fois son poids enregistré, dans les minutes qui suivent. Les fichiers présents au moment où vous cochez sont conservés. Un modèle copié ensuite à la main puis imprimé sera supprimé aussi. Pour relancer une impression supprimée, il faut la renvoyer depuis Bambu Studio.</small></span></label></div>
-    <div><h2>Fichiers 3MF</h2><p>Le NAS garde le fichier découpé de chaque impression et l'original des fichiers que vous importez. Vous les enregistrez depuis l'historique.</p>
+    <div><h2>Fichiers 3MF</h2><p>Le ${S.machine} garde le fichier découpé de chaque impression et l'original des fichiers que vous importez. Vous les enregistrez depuis l'historique.</p>
     <p id="files-dir"></p>
-    <label>Place maximale sur le NAS<select id="files-gb">${s.files_choices.map(g => `<option value="${g}" ${g === +s.files_gb ? 'selected' : ''}>${g ? `${g} Go` : 'Ne rien garder'}</option>`).join('')}</select></label>
+    <label>Place maximale sur le ${S.machine}<select id="files-gb">${s.files_choices.map(g => `<option value="${g}" ${g === +s.files_gb ? 'selected' : ''}>${g ? `${g} Go` : 'Ne rien garder'}</option>`).join('')}</select></label>
     <p class="small soft" style="margin-top:8px">${s.files.count ? `Utilisé : ${megas(s.files.size)} pour ${s.files.count} fichier${s.files.count > 1 ? 's' : ''}.` : 'Aucune copie pour le moment.'} Seules les copies de l'application comptent, jamais vos autres fichiers. Quand la limite est atteinte, les copies les plus anciennes sont effacées. L'historique et les poids restent.</p></div>
     <div><h2>Lecteur de code-barres</h2>
     <label class="check"><input type="checkbox" id="scanner" ${s.scanner === '1' ? 'checked' : ''}><span>J'utilise un lecteur de code-barres<small>Sur la page Bobines, scannez une étiquette sans rien ouvrir : la fiche s'affiche remplie.</small></span></label>
     <label style="margin-top:14px">Essayer le lecteur<input id="scan-test" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cliquez ici, puis scannez une étiquette"></label>
     <p id="scan-result" class="small" role="status" style="margin-top:8px"></p>
-    <p class="soft small">Il faut un modèle USB ou Bluetooth qui écrit comme un clavier et lit les formats EAN-13 et Code 128. S'il n'envoie pas la touche Entrée après chaque code, activez-la avec son manuel. Avec un téléphone, il n'y a rien à régler : le bouton Scanner ouvre l'appareil photo.</p></div>
+    <p class="soft small">Il faut un modèle USB ou Bluetooth qui écrit comme un clavier et lit les formats EAN-13 et Code 128. S'il n'envoie pas la touche Entrée après chaque code, activez-la avec son manuel.${onPC() ? '' : ' Avec un téléphone, il n\'y a rien à régler : le bouton Scanner ouvre l\'appareil photo.'}</p></div>
     <div><h2>Mises à jour</h2><div id="update"><p class="soft">Vérification…</p></div></div>
     <div><h2>Vos données</h2><div class="row" style="margin-bottom:14px"><a class="button" href="${esc(link('/api/backup'))}">Sauvegarder</a><button data-act="restore">Restaurer une sauvegarde</button></div>
     <p class="soft small">La sauvegarde contient les bobines, l'historique et les réglages, sauf le code d'accès, les images et les fichiers 3MF.</p><div class="row"><a href="${esc(link('/api/export/bobines.csv'))}">Bobines (CSV)</a><a href="${esc(link('/api/export/impressions.csv'))}">Impressions (CSV)</a><a href="${esc(link('/api/diagnostic'))}">Diagnostic</a></div>
-    <p class="soft small" style="margin-top:10px">Le diagnostic contient le dernier état reçu de l'imprimante, sans numéro de série, noms de fichiers ni adresses.</p></div></div>`);
+    <p class="soft small" style="margin-top:10px">Le diagnostic contient le dernier état reçu de l'imprimante, sans numéro de série, noms de fichiers ni adresses.</p></div>
+    ${s.backups ? `<div><h2>Sur ce PC</h2><p>Une sauvegarde est écrite chaque jour d'utilisation dans <strong>${esc(s.backups.folder)}</strong>. <button class="link" data-act="backup-folder">Changer</button></p>
+    ${s.backups.error ? `<p class="small warn">${esc(s.backups.error)}</p>` : `<p class="small soft">${s.backups.last ? `Dernière sauvegarde : ${new Date(s.backups.last + 'T12:00').toLocaleDateString('fr-FR')}.` : 'Aucune sauvegarde pour le moment : elle commence avec la première bobine.'} Les ${s.backups.keep} dernières sont gardées.</p>`}
+    <label class="check"><input type="checkbox" id="awake" ${s.awake === '1' ? 'checked' : ''}><span>Garder le PC éveillé pendant une impression<small>L'application ne voit que ce qui se passe quand le PC est allumé. L'écran peut s'éteindre. Fermer le capot d'un portable le met quand même en veille.</small></span></label>
+    <p class="small soft" style="margin-top:12px">Fermer cette fenêtre n'arrête pas le suivi. Pour quitter, ou choisir le démarrage avec Windows, utilisez l'icône près de l'horloge.</p></div>` : ''}</div>`);
+  if ($('#awake')) $('#awake').onchange = guard(async e => { await api('PUT', '/api/settings', { awake: e.target.checked }); toast('Réglage enregistré'); });
   $('#mode').onchange = guard(e => setMode(e.target.value));
   $('#sd-auto').onchange = async e => {
     const box = e.target, on = box.checked;
@@ -425,7 +432,7 @@ async function renderSettings() {
     const gb = +e.target.value, set = async () => { await api('PUT', '/api/settings', { files_gb: gb }); await renderSettings(); toast('Limite enregistrée'); };
     if (s.files.size <= gb * 1024 ** 3) return set();
     e.target.value = +s.files_gb;                  // reste sur l'ancienne limite tant que ce n'est pas confirmé
-    confirmBox('Effacer des copies ?', gb ? `Les copies occupent ${megas(s.files.size)}. Les plus anciennes seront effacées du NAS pour passer sous ${gb} Go.` : `Les ${s.files.count} copies de fichiers 3MF seront effacées du NAS.`, 'Effacer',
+    confirmBox('Effacer des copies ?', gb ? `Les copies occupent ${megas(s.files.size)}. Les plus anciennes seront effacées du ${S.machine} pour passer sous ${gb} Go.` : `Les ${s.files.count} copies de fichiers 3MF seront effacées du ${S.machine}.`, 'Effacer',
       async () => { $('#dialog').close(); await set(); });
   });
   $('#scanner').onchange = guard(async e => { await api('PUT', '/api/settings', { scanner: e.target.checked }); S.scanner = e.target.checked; toast(S.scanner ? 'Lecteur activé' : 'Lecteur désactivé'); });
@@ -450,30 +457,35 @@ function showFolder(f) {
     ${f.ready ? '' : '<br><span class="small warn">L\'application n\'a plus accès à ce dossier. Aucune nouvelle copie n\'est gardée. Choisissez-le à nouveau pour voir quoi faire.</span>'}`;
   if (f.moving) setTimeout(guard(async () => { if ($('#files-dir')) showFolder(await api('GET', '/api/files')); }), 2000);
 }
-const rightsHelp = (name, account) => `<div class="help"><p><strong>DSM ne laisse pas encore l'application écrire dans ${esc(name)}.</strong> Pour l'autoriser :</p>
+const rightsHelp = (name, account) => onPC() ? `<div class="help"><p><strong>Le ${S.machine} ne laisse pas l'application écrire dans ${esc(name)}.</strong> Choisissez un autre dossier.${onMac() ? '' : ' Si c\'est Documents ou le Bureau, la protection contre les ransomwares de Windows peut en être la cause.'}</p></div>` : `<div class="help"><p><strong>DSM ne laisse pas encore l'application écrire dans ${esc(name)}.</strong> Pour l'autoriser :</p>
   <ol><li>Dans DSM, ouvrez <strong>Panneau de configuration</strong>, puis <strong>Dossier partagé</strong>.</li><li>Sélectionnez <strong>${esc(name.split('/')[0])}</strong>, puis <strong>Modifier</strong>, onglet <strong>Permissions</strong>.</li>
   <li>Dans la liste déroulante en haut, choisissez <strong>Utilisateur du système interne</strong>.</li><li>Sur la ligne <strong>${esc(account)}</strong>, cochez <strong>Lecture/écriture</strong>, puis enregistrez.</li></ol>
   <p class="small soft">Revenez ensuite ici et réessayez. Si le refus continue, redémarrez l'application dans le Centre de paquets.</p></div>`;
-async function folderDialog(path = '') {
+/* kind : les copies 3MF, ou les sauvegardes automatiques de la version Windows. */
+const FOLDERS = {
+  files: { url: '/api/files-dir', title: 'Dossier des fichiers 3MF', inner: 'Garder dans l\'application', use: 'Les copies iront directement dans ce dossier, avec des noms lisibles. Celles qui existent déjà y seront déplacées.' },
+  backups: { url: '/api/backup-dir', title: 'Dossier des sauvegardes', inner: 'Garder dans Documents', use: 'Les prochaines sauvegardes iront directement dans ce dossier. Les anciennes restent où elles sont.' },
+};
+async function folderDialog(path = '', kind = 'files') {
   const r = await api('POST', '/api/folders', { path });
   const use = async (to, button) => {
     button.disabled = true;
     try {
-      const done = await api('PUT', '/api/files-dir', { path: to });
+      const done = await api('PUT', FOLDERS[kind].url, { path: to });
       if (!done.ok) { $('#folder-help').innerHTML = rightsHelp(r.label, done.account); $('#folder-help').scrollIntoView({ block: 'nearest' }); return; }
       $('#dialog').close(); await renderSettings(); toast('Dossier enregistré');
     } finally { button.disabled = false; }
   };
-  open(`<h2>${r.path ? esc(r.label) : 'Dossier des fichiers 3MF'}</h2>
-    <p class="soft">${r.path ? 'Les copies iront directement dans ce dossier, avec des noms lisibles. Celles qui existent déjà y seront déplacées.' : 'Choisissez un dossier partagé du NAS. Vous pourrez ensuite ouvrir un de ses sous-dossiers.'}</p>
+  open(`<h2>${r.path ? esc(r.label) : FOLDERS[kind].title}</h2>
+    <p class="soft">${r.path ? FOLDERS[kind].use : onPC() ? 'Choisissez un point de départ. Vous pourrez ensuite ouvrir un de ses sous-dossiers.' : 'Choisissez un dossier partagé du NAS. Vous pourrez ensuite ouvrir un de ses sous-dossiers.'}</p>
     <div id="folder-help" role="status">${r.denied ? rightsHelp(r.label, r.account) : ''}</div>
-    <div class="folders">${r.parent !== null ? `<button type="button" data-path="${esc(r.parent)}">← ${r.parent ? 'Dossier parent' : 'Tous les dossiers partagés'}</button>` : ''}
+    <div class="folders">${r.parent !== null ? `<button type="button" data-path="${esc(r.parent)}">← ${r.parent ? 'Dossier parent' : onPC() ? 'Tous les disques' : 'Tous les dossiers partagés'}</button>` : ''}
       ${r.folders.map(f => `<button type="button" data-path="${esc(f.path)}">${esc(f.name)}</button>`).join('')}
-      ${r.folders.length || r.denied ? '' : `<p class="small soft">${r.path ? 'Aucun sous-dossier. Vous pouvez en créer dans File Station.' : 'Aucun dossier partagé trouvé sur ce NAS.'}</p>`}</div>
-    <div class="actions">${r.path ? '<button type="button" class="main" id="folder-use">' + (r.denied ? 'Réessayer' : 'Utiliser ce dossier') + '</button>' : '<button type="button" id="folder-inner">Garder dans l\'application</button>'}${cancel}</div>`);
+      ${r.folders.length || r.denied ? '' : `<p class="small soft">${r.path ? 'Aucun sous-dossier. Vous pouvez en créer dans ' + (onMac() ? 'le Finder.' : onPC() ? 'l\'Explorateur de fichiers.' : 'File Station.') : 'Aucun dossier partagé trouvé sur ce NAS.'}</p>`}</div>
+    <div class="actions">${r.path ? '<button type="button" class="main" id="folder-use">' + (r.denied ? 'Réessayer' : 'Utiliser ce dossier') + '</button>' : '<button type="button" id="folder-inner">' + FOLDERS[kind].inner + '</button>'}${cancel}</div>`);
   $('#dialog').scrollTop = 0;
-  document.querySelectorAll('#dialog [data-path]').forEach(b => { b.onclick = guard(() => folderDialog(b.dataset.path)); });
-  if ($('#folder-use')) $('#folder-use').onclick = guard(e => r.denied ? folderDialog(r.path) : use(r.path, e.target));
+  document.querySelectorAll('#dialog [data-path]').forEach(b => { b.onclick = guard(() => folderDialog(b.dataset.path, kind)); });
+  if ($('#folder-use')) $('#folder-use').onclick = guard(e => r.denied ? folderDialog(r.path, kind) : use(r.path, e.target));
   if ($('#folder-inner')) $('#folder-inner').onclick = guard(e => use('', e.target));
 }
 
@@ -487,8 +499,8 @@ async function findPrinter(button) {
     const known = form.elements.serial.defaultValue, host = form.elements.host.defaultValue;
     box.innerHTML = printers.length ? `<ul class="printers">${printers.map((p, i) => `<li><span><strong>${esc(p.name || p.model || 'Imprimante Bambu Lab')}</strong><br><span class="small soft">${esc([p.name && p.model, p.ip, `n° ${p.serial}`].filter(Boolean).join(', '))}</span></span>
         ${p.serial === known && p.ip === host ? '<span class="small ok">Déjà enregistrée</span>' : `<button type="button" data-found="${i}">${p.serial === known ? 'Mettre à jour l\'adresse' : 'Choisir'}</button>`}</li>`).join('')}</ul>`
-      : `<div class="help"><p><strong>Aucune imprimante trouvée.</strong> Vérifiez que :</p><ol><li>l'imprimante est allumée et connectée au Wi-Fi ;</li><li>elle est sur le même réseau que le NAS, pas sur un réseau invité ;</li>
-        <li>le pare-feu de DSM, s'il est activé, laisse entrer le port UDP 2021.</li></ol><p>Vous pouvez aussi remplir les champs à la main.</p></div>`;
+      : `<div class="help"><p><strong>Aucune imprimante trouvée.</strong> Vérifiez que :</p><ol><li>l'imprimante est allumée et connectée au Wi-Fi ;</li><li>elle est sur le même réseau que le ${S.machine}, pas sur un réseau invité ;</li>
+        ${onPC() ? `<li>aucun VPN n'est actif sur ce ${S.machine}${onMac() ? ' ;</li><li>Suivi filament est autorisé dans <strong>Réglages Système</strong>, <strong>Confidentialité et sécurité</strong>, <strong>Réseau local</strong>' : ''}.</li>` : '<li>le pare-feu de DSM, s\'il est activé, laisse entrer le port UDP 2021.</li>'}</ol><p>Vous pouvez aussi remplir les champs à la main.</p></div>`;
     box.querySelectorAll('[data-found]').forEach(b => { b.onclick = () => {
       const p = printers[+b.dataset.found], code = form.elements.access_code;
       form.elements.host.value = p.ip; form.elements.serial.value = p.serial;
@@ -502,8 +514,15 @@ async function findPrinter(button) {
 }
 
 async function showUpdate(force) {
+  if (onMac()) { $('#update').innerHTML = '<p>Version d\'essai pour Mac, sans mise à jour intégrée.</p>'; return; }
   const u = await api('GET', `/api/update${force ? '?force=1' : ''}`), box = $('#update');
   if (!box) return;
+  if (onPC()) {
+    box.innerHTML = `<p>${u.installed ? `Version installée : ${esc(u.installed)}. ` : ''}${u.available ? `<strong class="warn">La version ${esc(u.latest)} est disponible.</strong>` : u.error ? esc(u.error) : 'Vous avez la dernière version.'}</p>
+      ${u.available ? `${u.changelog ? `<p class="soft" style="white-space:pre-line">${esc(u.changelog)}</p>` : ''}<p><button class="main" data-act="install-update">Installer la mise à jour</button></p><p class="small soft">L'application se ferme une minute puis revient toute seule. Vos données restent en place.</p>` : ''}
+      <p id="offer" class="soft" role="status"></p><p style="margin-top:12px"><button data-act="check-update">Vérifier maintenant</button></p>`;
+    return;
+  }
   box.innerHTML = `<p>${u.installed ? `Version installée : ${esc(u.installed)}. ` : ''}${u.available ? `<strong class="warn">La version ${esc(u.latest)} est disponible.</strong>` : u.latest ? 'Vous avez la dernière version.' : esc(u.error)}</p>
     ${u.available ? `${u.changelog ? `<p class="soft">${esc(u.changelog)}</p>` : ''}${DSM ? '<p><button class="main" data-act="offer-update">Proposer la mise à jour dans le Centre de paquets</button></p><p id="offer" class="soft" role="status"></p>' + `<p class="small">Sinon, <a href="${esc(u.link)}" target="_blank" rel="noopener noreferrer">téléchargez le paquet</a> et passez par Installation manuelle, par-dessus la version actuelle.</p>`
       : '<p>Pour l\'installer, ouvrez cette application depuis DSM, puis revenez dans les réglages.</p>'}` : ''}
@@ -511,6 +530,23 @@ async function showUpdate(force) {
     <p><code>http://127.0.0.1:8484/paquets</code></p>
     <p class="small soft">${u.asked ? `Dernière demande du Centre de paquets : ${new Date(u.asked.at * 1000).toLocaleString('fr-FR')}, réponse en ${u.asked.seconds.toLocaleString('fr-FR')} s${u.asked.version ? '' : ', sans version à proposer'}.` : 'Le Centre de paquets n\'a rien demandé depuis le démarrage de l\'application.'}</p></details>
     <p style="margin-top:12px"><button data-act="check-update">Vérifier maintenant</button></p>`;
+}
+
+/* Version Windows : l'installateur ferme l'application puis la relance ; on attend que la nouvelle version réponde. */
+async function installUpdate(button) {
+  const say = text => { if ($('#offer')) $('#offer').textContent = text; };
+  button.disabled = true;
+  say('Téléchargement de la mise à jour…');
+  try {
+    const { version } = await api('POST', '/api/update/install');
+    say('Installation en cours. Cette page se recharge toute seule.');
+    for (let i = 0; i < 90; i++) {
+      await new Promise(done => setTimeout(done, 2000));
+      try { if ((await api('GET', '/api/version')).version === version) return location.reload(); } catch { /* l'application redémarre */ }
+    }
+    say('L\'application n\'a pas redémarré. Rouvrez-la depuis le menu Démarrer, puis réessayez.');
+  } catch (e) { say(e.message); }
+  button.disabled = false;
 }
 
 /* Le Centre de paquets garde longtemps ce que ses sources ont répondu. Ces appels, faits avec la session DSM
@@ -761,7 +797,7 @@ async function saveFile(p, kind) {
     }
   }
   open(`<h2>Enregistrer ${original ? 'l\'original' : model ? 'le fichier imprimé' : 'le fichier découpé'}</h2><form><label class="wide">Nom du fichier<input name="name" value="${esc(name)}" maxlength="140" autocomplete="off" required></label>
-    <p class="wide small soft">${Scan.phone ? 'Le fichier va dans les téléchargements. Sur iPhone, vous le retrouvez dans l\'app Fichiers.' : 'Le fichier va dans le dossier de téléchargement du navigateur. Pour choisir le dossier à chaque fois, activez l\'option qui demande où enregistrer les fichiers dans ses réglages. Avec Chrome ou Edge, ouvrez l\'application par QuickConnect pour avoir directement la fenêtre « Enregistrer sous ».'}</p>
+    <p class="wide small soft">${Scan.phone ? 'Le fichier va dans les téléchargements. Sur iPhone, vous le retrouvez dans l\'app Fichiers.' : 'Le fichier va dans le dossier de téléchargement du navigateur. Pour choisir le dossier à chaque fois, activez l\'option qui demande où enregistrer les fichiers dans ses réglages.' + (onPC() ? '' : ' Avec Chrome ou Edge, ouvrez l\'application par QuickConnect pour avoir directement la fenêtre « Enregistrer sous ».')}</p>
     <div class="actions"><button class="main">Télécharger (${megas(size)})</button>${cancel}</div></form>`, async f => {
     await api('GET', '/api/state');                 // une session terminée se voit ici, pas dans le fichier
     const a = document.createElement('a');
@@ -776,7 +812,7 @@ async function projectDialog(p) {
   const list = await api('GET', '/api/projects');
   const set = async id => { await api('PUT', `/api/prints/${p.id}/project`, { project_id: id }); await changed(id === null ? 'Original détaché' : 'Original joint'); };
   open(`<h2>Original de « ${esc(p.name)} »</h2><form>
-    ${list.length ? `<label class="wide">Originaux déjà sur le NAS<select name="id"><option value="">Aucun</option>${list.map(x => `<option value="${x.id}" ${p.project && p.project.id === x.id ? 'selected' : ''}>${esc(x.name)}, ${new Date(x.created_at * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</option>`).join('')}</select></label>` : '<p class="wide">Aucun original sur le NAS pour le moment.</p>'}
+    ${list.length ? `<label class="wide">Originaux déjà sur le ${S.machine}<select name="id"><option value="">Aucun</option>${list.map(x => `<option value="${x.id}" ${p.project && p.project.id === x.id ? 'selected' : ''}>${esc(x.name)}, ${new Date(x.created_at * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</option>`).join('')}</select></label>` : '<p class="wide">Aucun original sur le ' + S.machine + ' pour le moment.</p>'}
     <p class="wide small soft">L'original est le projet .3mf que vous enregistrez dans Bambu Studio. Les fichiers passés par « Importer un fichier » sont gardés tout seuls.</p>
     <p id="project-state" class="wide small" role="status"></p>
     <div class="actions">${list.length ? '<button class="main">Enregistrer</button>' : ''}<button type="button" id="project-file" class="${list.length ? '' : 'main'}">Choisir un fichier</button>${cancel}</div></form>`,
@@ -788,7 +824,7 @@ async function projectDialog(p) {
       if (!file || !state) return;
       button.disabled = true;
       try {
-        const r = await upload(file, true, n => { state.textContent = `Copie sur le NAS… ${n} %`; });
+        const r = await upload(file, true, n => { state.textContent = `Copie sur le ${S.machine}… ${n} %`; });
         if (!r.project_id) throw new Error(r.refused);
         if (state.isConnected) await set(r.project_id);
       } catch (e) { uploads.delete(file); state.textContent = e.message; button.disabled = false; }
@@ -1019,7 +1055,7 @@ const base64 = blob => new Promise((done, fail) => {
 function studioLink(file) {
   const here = location.hostname, local = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$|^[^.:]+$/.test(here);
   const base = !DSM ? location.origin : local ? `http://${here}:${file.port}` : file.host && `http://${file.host}:${file.port}`;
-  if (!base) throw new Error('L\'adresse du NAS sur votre réseau est introuvable. Ouvrez le fichier directement dans Bambu Studio.');
+  if (!base) throw new Error('L\'adresse du ' + S.machine + ' sur votre réseau est introuvable. Ouvrez le fichier directement dans Bambu Studio.');
   const url = encodeURIComponent(base + file.path);
   return /mac/i.test(navigator.userAgentData?.platform || navigator.platform) ? `bambustudioopen://${url}` : `bambustudio://open?file=${url}`;
 }
@@ -1050,8 +1086,8 @@ function upload(file, keep, progress = () => {}) {
 async function keepOriginal(file, box) {
   const say = text => { box.textContent = text; };
   try {
-    const r = await upload(file, true, p => say(`Copie de l'original sur le NAS… ${p} %`));
-    say(r.project_id ? 'Original gardé sur le NAS. Vous le retrouverez dans l\'historique, avec son impression.' : `Original non gardé. ${r.refused}`);
+    const r = await upload(file, true, p => say(`Copie de l'original sur le ${S.machine}… ${p} %`));
+    say(r.project_id ? 'Original gardé sur le ' + S.machine + '. Vous le retrouverez dans l\'historique, avec son impression.' : `Original non gardé. ${r.refused}`);
   } catch (e) { say(`Original non gardé. ${e.message}`); }
 }
 async function sendToStudio(file, button) {
@@ -1061,7 +1097,7 @@ async function sendToStudio(file, button) {
     const r = await upload(file, false, p => box.isConnected && !box.querySelector('a') && say(`Préparation du fichier… ${p} %`));
     if (!box.isConnected) return;
     box.innerHTML = `<p><a class="button main" id="studio-open" href="${esc(studioLink(r))}" target="_blank" rel="noopener">Ouvrir Bambu Studio</a></p>
-      <p class="small soft">Acceptez l'ouverture dans le navigateur. Bambu Studio demande ensuite si vous voulez ouvrir un fichier d'un site non reconnu : c'est votre NAS, répondez Oui. L'ordinateur doit être sur le même réseau que le NAS. Sinon, ouvrez le fichier d'origine par un double-clic.</p>`;
+      <p class="small soft">Acceptez l'ouverture dans le navigateur. Bambu Studio demande ensuite si vous voulez ouvrir un fichier d'un site non reconnu : ${onPC() ? 'c\'est cette application' : 'c\'est votre NAS'}, répondez Oui. ${onPC() ? '' : 'L\'ordinateur doit être sur le même réseau que le NAS. '}Sinon, ouvrez le fichier d'origine par un double-clic.</p>`;
     // Un appui récent suffit au navigateur pour ouvrir le logiciel tout de suite ; sinon la personne clique.
     if (navigator.userActivation?.isActive) $('#studio-open').click();
   } catch (e) { if (box.isConnected) say(e.message, 'warn'); }
@@ -1158,7 +1194,7 @@ function restoreBackup() {
     if (!input.files[0]) return;
     let data;
     try { data = JSON.parse(await input.files[0].text()); } catch { throw new Error('Ce fichier n\'est pas une sauvegarde.'); }
-    confirmBox('Restaurer cette sauvegarde ?', 'Les bobines et l\'historique actuels seront remplacés par ceux du fichier. Les fichiers découpés des impressions absentes de cette sauvegarde seront effacés du NAS.', 'Restaurer',
+    confirmBox('Restaurer cette sauvegarde ?', 'Les bobines et l\'historique actuels seront remplacés par ceux du fichier. Les fichiers découpés des impressions absentes de cette sauvegarde seront effacés du ' + S.machine + '.', 'Restaurer',
       async () => { const r = await api('POST', '/api/restore', data); await changed(`${r.spools} bobine(s) restaurée(s)`); await renderSettings(); });
   });
   input.click();
@@ -1170,6 +1206,8 @@ const ACTIONS = {
   'check-update': () => showUpdate(true),
   sd: () => sdDialog(),
   folder: () => folderDialog(),
+  'backup-folder': () => folderDialog('', 'backups'),
+  'install-update': b => installUpdate(b),
   settings: () => show('settings'),
   reread: async b => {
     b.disabled = true; b.classList.add('turning');
@@ -1203,7 +1241,7 @@ const ACTIONS = {
     });
   },
   'add-usage': b => usageForm('Ajouter un filament', {}, '', async f => { await api('POST', `/api/prints/${b.dataset.print}/usages`, f); await changed('Filament ajouté'); }),
-  'del-print': b => confirmBox('Supprimer cette impression ?', 'Le poids utilisé sera rendu aux bobines, et la copie de son fichier découpé sera effacée du NAS.', 'Supprimer',
+  'del-print': b => confirmBox('Supprimer cette impression ?', 'Le poids utilisé sera rendu aux bobines, et la copie de son fichier découpé sera effacée du ' + S.machine + '.', 'Supprimer',
     async () => { await api('DELETE', `/api/prints/${b.dataset.print}`); await changed('Impression supprimée'); }),
   'test-files': async b => {
     b.disabled = true; $('#test').textContent = 'Test en cours…';

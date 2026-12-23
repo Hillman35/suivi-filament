@@ -2,3 +2,6 @@ __pycache__/
 .pytest_cache/
 data/*
 !data/LISEZMOI.txt
+windows/build/
+app/version.txt
+mac/build/

@@ -11,8 +11,8 @@ import sqlite3
 
 from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory
 
-from . import backup, discovery, folders, models
-from .archive import CHOICES
+from . import backup, discovery, models
+from .archive import CHOICES, folders
 from .barcodes import Barcodes
 from .catalog import Catalog
 from .db import now
@@ -20,9 +20,11 @@ from .dsm import Sessions
 from .handoff import PORT, Handoff, lan_address
 from .printer import explain
 from .shop import FRESH, Shop, image_type
+from .system import MACHINE, PERSONAL, WINDOWS
 from .control import LOCKED, Control, Locked
 from .tracker import AMS_SLOTS, EXTERNALS
-from .update import Updates
+from .update import Updates, installed
+from .update_windows import WindowsUpdates
 
 PRINT_FIELDS = "id, name, started_at, ended_at, status, progress, has_data, note, has_cover, file_key != '' AS has_file, file_size, file_model, project_id, project_set"
 
@@ -77,6 +79,10 @@ def create_app(db, tracker, printer) -> Flask:
 
     @app.before_request
     def guard():
+        # Sur un PC ou un Mac, l'application n'a pas de mot de passe et ne sert que lui. Un site malveillant pourrait
+        # faire pointer son propre nom vers 127.0.0.1 : on n'accepte que les noms de la machine elle-même.
+        if PERSONAL and request.host.rsplit(":", 1)[0] not in ("127.0.0.1", "localhost"):
+            return Response("Adresse refusée.", 403)
         if request.path in ("/healthz", "/paquets") or (request.method == "GET" and request.path.startswith("/envoi/")):
             return None
         if password:
@@ -140,7 +146,7 @@ def create_app(db, tracker, printer) -> Flask:
     def cover(print_id):
         return send_from_directory(tracker.covers, f"{print_id}.png", max_age=86400)
 
-    updates = Updates(os.path.dirname(tracker.covers))
+    updates = (WindowsUpdates if WINDOWS else Updates)(os.path.dirname(tracker.covers))
 
     @app.get("/api/state")
     def state():
@@ -156,7 +162,7 @@ def create_app(db, tracker, printer) -> Flask:
               OR EXISTS (SELECT 1 FROM usages u WHERE u.print_id = p.id AND u.spool_id IS NULL AND u.used_g > 0))""")["n"]
         active = with_usages(db.all(f"SELECT {PRINT_FIELDS} FROM prints WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1"))
         return jsonify(
-            printer={"model": printer.model(), **models.profile(printer.model()), "status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, "read_at": printer.last_message, **tracker.view()},
+            machine=MACHINE, printer={"model": printer.model(), **models.profile(printer.model()), "status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, "read_at": printer.last_message, **tracker.view()},
             control=control.view(),
             spools=[{**s, "color_code": catalog.code(s)} for s in db.spools()], active=active[0] if active else None, month=month, todo=todo,
             low_g=float(s["low_g"]), actions=actions, keep_files=s["files_gb"] != "0", scanner=s["scanner"] == "1")
@@ -261,7 +267,7 @@ def create_app(db, tracker, printer) -> Flask:
             row = need("projects", project["id"]) if project else {"file_key": ""}
         path = tracker.archive.path(row["file_key"])
         if not path:
-            bad("La copie de ce fichier n'est pas accessible sur le NAS. Vérifiez son dossier dans les réglages.")
+            bad(f"La copie de ce fichier n'est pas accessible sur le {MACHINE}. Vérifiez son dossier dans les réglages.")
         name = re.sub(r'[\x00-\x1f/\\:*?"<>|]+', " ", request.args.get("name", "")).strip()[:150] or "impression.3mf"
         return send_file(path, mimetype=TYPE_3MF, as_attachment=True, download_name=name, max_age=0)
 
@@ -323,7 +329,7 @@ def create_app(db, tracker, printer) -> Flask:
             return jsonify(catalog.refresh())
         except Exception as error:
             app.logger.warning("Catalogue : %s", error)
-            return bad("Le NAS n'a pas pu joindre le catalogue Bambu Lab. La copie enregistrée reste utilisable.")
+            return bad(f"Le {MACHINE} n'a pas pu joindre le catalogue Bambu Lab. La copie enregistrée reste utilisable.")
 
     shop = Shop(os.path.dirname(tracker.covers))
 
@@ -367,7 +373,7 @@ def create_app(db, tracker, printer) -> Flask:
                 done["project_id"] = tracker.archive.add_project(handoff.source(token), str(data.get("name") or ""))
             except (OSError, ValueError) as error:
                 app.logger.warning("Projet non gardé : %s", error)
-                done["refused"] = str(error) if isinstance(error, ValueError) else "Le NAS n'a pas pu enregistrer ce fichier."
+                done["refused"] = str(error) if isinstance(error, ValueError) else f"Le {MACHINE} n'a pas pu enregistrer ce fichier."
         return jsonify({**done, "host": lan_address(db.settings()["host"]), "port": PORT})
 
     @app.get("/envoi/<token>/<name>")
@@ -403,11 +409,43 @@ def create_app(db, tracker, printer) -> Flask:
 
     @app.route("/paquets", methods=["GET", "POST"])
     def packages():
+        if PERSONAL:
+            abort(404)
         return jsonify(updates.feed())
 
     @app.get("/api/update")
     def update_get():
         return jsonify(updates.view("force" in request.args))
+
+    @app.get("/api/version")
+    def version_get():
+        return jsonify(version=installed())
+
+    @app.post("/api/update/install")
+    def update_install():
+        if not WINDOWS:
+            abort(404)
+        try:
+            return jsonify(version=updates.install())
+        except ValueError as error:
+            return bad(str(error))
+
+    auto = None
+    if WINDOWS:
+        from .autobackup import AutoBackup
+        auto = app.extensions["sauvegarde"] = AutoBackup(db)       # lancée par windows/lanceur.py
+
+    @app.put("/api/backup-dir")
+    def backup_dir():
+        if not auto:
+            abort(404)
+        try:
+            auto.set_folder(str(body().get("path") or ""))
+        except PermissionError:
+            return jsonify(ok=False, account=folders.account())
+        except ValueError as error:
+            bad(str(error))
+        return jsonify(ok=True)
 
     @app.get("/api/backup")
     def backup_get():
@@ -434,8 +472,8 @@ def create_app(db, tracker, printer) -> Flask:
     def settings_get():
         s = db.settings()
         code = s.pop("access_code")
-        s.pop("sd_keep"), s.pop("files_dir"), s.pop("control_key")
-        return jsonify({**s, "model": printer.model(), "has_code": bool(code), "files": tracker.archive.usage(), "files_choices": CHOICES})
+        s.pop("sd_keep"), s.pop("files_dir"), s.pop("control_key"), s.pop("backup_dir")
+        return jsonify({**s, "model": printer.model(), "has_code": bool(code), "files": tracker.archive.usage(), "files_choices": CHOICES, "backups": auto and auto.view()})
 
     @app.put("/api/settings")
     def settings_set():
@@ -456,6 +494,8 @@ def create_app(db, tracker, printer) -> Flask:
             new["verify_tls"] = "1" if data["verify_tls"] else "0"
         if "scanner" in data:
             new["scanner"] = "1" if data["scanner"] else "0"
+        if "awake" in data:
+            new["awake"] = "1" if data["awake"] else "0"
         if "low_g" in data:
             new["low_g"] = number(data["low_g"], "Seuil d'alerte")
         # Une autre imprimante remplace celle qui a déjà servi, à ne pas confondre avec un numéro mal saisi au départ.
