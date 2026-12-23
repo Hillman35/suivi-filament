@@ -1,0 +1,1 @@
+Ce dossier contient la base de l'application (filaments.db) et les images des impressions. Sauvegardez-le.

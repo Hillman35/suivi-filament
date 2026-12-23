@@ -1,0 +1,508 @@
+'use strict';
+const $ = (q, root = document) => root.querySelector(q);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const grams = v => `${Math.round(v).toLocaleString('fr-FR')} g`;
+const grams1 = v => `${(+v).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} g`;
+const euros = v => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+const color = v => /^[0-9A-Fa-f]{6}$/.test(v || '') ? `#${v}` : '#888888';
+const slotName = s => s === 254 ? 'Bobine externe' : s < 4 ? `Emplacement ${s + 1}` : `AMS ${(s >> 2) + 1}, emplacement ${s % 4 + 1}`;
+const spoolName = s => [s.material, s.variant, s.color_name].filter(Boolean).join(' ');
+const PRINT_STATUS = { done: 'Terminée', failed: 'Arrêtée ou ratée', unknown: 'Fin non observée', manual: 'Ajout manuel' };
+const MATERIALS = ['PLA', 'PLA-CF', 'PETG', 'PETG-CF', 'TPU', 'ABS', 'ASA', 'PVA', 'PA', 'PC'];
+
+let S = null, tab = 'spools', history = { prints: [], more: false };
+let filter = '', showArchived = false;
+
+/* Ouverte depuis DSM (et donc par QuickConnect), la page passe par api.cgi, qui vérifie la session DSM. */
+const DSM = location.pathname.startsWith('/webman/3rdparty/');
+let synoToken = '';
+const link = (url, method) => !DSM ? url
+  : `api.cgi?p=${encodeURIComponent(url)}${method ? `&m=${method}` : ''}${synoToken ? `&SynoToken=${encodeURIComponent(synoToken)}` : ''}`;
+class NoSession extends Error {}
+
+async function findToken() {
+  synoToken = new URLSearchParams(location.search).get('SynoToken') || '';
+  for (const w of [window.opener, window.parent]) {
+    try { synoToken = synoToken || w.SYNO.SDS.Session.SynoToken || ''; } catch { /* fenêtre absente ou étrangère */ }
+  }
+  try {
+    const session = await (await fetch('/webman/login.cgi', { cache: 'no-store' })).json();
+    synoToken = session.SynoToken || synoToken;
+  } catch { /* pas de jeton : la session peut suffire */ }
+}
+
+async function api(method, url, body) {
+  const send = () => fetch(link(url, method === 'GET' ? '' : method), method === 'GET' ? {} : {
+    method: DSM ? 'POST' : method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  let res = await send();
+  if (DSM) {
+    let data = await res.json();
+    if (data._status === 401) { await findToken(); res = await send(); data = await res.json(); }
+    if (data._status === 401) throw new NoSession(data._error);
+    if (data._error) throw new Error(data._error);
+    return data;
+  }
+  if (!res.ok) throw new Error((await res.text()).slice(0, 200) || 'Erreur du serveur');
+  return res.json();
+}
+let toastTimer;
+function toast(text) {
+  const t = $('#toast');
+  t.textContent = text; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+/* La bobine vue de côté : l'anneau de filament s'amincit comme sur la vraie. */
+function disc(hex, ratio) {
+  const flange = 46, core = 17;
+  if (ratio === null) return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="${flange - 1}" fill="none" stroke="var(--line)" stroke-width="2" stroke-dasharray="5 5"/></svg>`;
+  const r = Math.min(Math.max(ratio, 0), 1);
+  const outer = Math.sqrt(core ** 2 + r * ((flange - 4) ** 2 - core ** 2));   // surface proportionnelle au poids
+  return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="${flange}" fill="var(--flange)"/>
+    <circle cx="50" cy="50" r="${outer}" fill="${color(hex)}" stroke="rgb(0 0 0/.25)" stroke-width="1"/>
+    ${[.3, .6, .85].filter(() => r > .08).map(k => `<circle cx="50" cy="50" r="${core + (outer - core) * k}" fill="none" stroke="rgb(128 128 128/.35)" stroke-width=".8"/>`).join('')}
+    <circle cx="50" cy="50" r="${core}" fill="var(--flange)"/><circle cx="50" cy="50" r="9" fill="var(--panel)"/></svg>`;
+}
+const spoolDisc = s => disc(s.color_hex, s.remaining_g / s.initial_g);
+const byId = id => S.spools.find(s => s.id === id);
+
+/* ------------------------------------------------------------ imprimante */
+function renderPrinter() {
+  const p = S.printer, box = $('#printer');
+  const label = { unconfigured: 'Imprimante à configurer', connecting: 'Connexion…', waiting: 'En attente de données',
+    offline: 'Imprimante injoignable', refused: 'Code d\'accès refusé',
+    online: { RUNNING: 'Impression en cours', PAUSE: 'En pause', PREPARE: 'Préparation', SLICING: 'Préparation' }[p.gcode_state] || 'Imprimante prête' }[p.status];
+  $('#status').className = `status ${p.status}`;
+  $('#status span').textContent = label;
+  $('#todo').hidden = !S.todo; $('#todo').textContent = S.todo;
+  $('#todo').title = 'Impressions à compléter';
+
+  let html = `<div class="rack">${p.slots.map(sl => {
+    const s = byId(sl.spool_id);
+    let title, sub = '', art;
+    if (s) {
+      art = spoolDisc(s); title = spoolName(s);
+      sub = `<span class="num ${s.remaining_g < S.low_g ? 'warn' : 'soft'}">${grams(s.remaining_g)}</span>`;
+    } else if (sl.present) {
+      art = disc(sl.color, 1); title = sl.variant || sl.material || 'Bobine inconnue';
+      sub = `<span class="warn small">${sl.tag ? 'Nouvelle bobine Bambu' : 'Quelle bobine ?'}</span>`;
+    } else { art = disc('', null); title = sl.slot === 254 ? 'Aucune' : 'Vide'; }
+    return `<button class="slot" data-act="slot" data-slot="${sl.slot}">${art}<span class="small soft">${slotName(sl.slot)}</span><strong>${esc(title)}</strong>${sub}</button>`;
+  }).join('')}</div>`;
+
+  const a = S.active;
+  if (a) {
+    const left = p.remaining_min ? `, encore ${p.remaining_min >= 60 ? `${Math.floor(p.remaining_min / 60)} h ` : ''}${p.remaining_min % 60} min` : '';
+    html += `<div class="job">${a.has_cover ? `<img src="${esc(link(`/covers/${a.id}.png`))}" alt="">` : ''}<div><h3>${esc(a.name)}</h3>
+      <progress max="100" value="${a.progress}"></progress>
+      <span class="small soft num">${Math.round(a.progress)} %${left}</span>
+      ${a.usages.map(u => `<div class="use"><i class="dot" style="background:${color(u.color_hex)}"></i><span>${esc(u.spool_id ? spoolName(byId(u.spool_id)) : `${u.material}, bobine à préciser`)}</span><span class="num">${grams1(u.planned_g)}</span></div>`).join('')
+        || `<div class="small soft">${esc(a.note || 'Lecture du poids prévu…')}</div>`}</div></div>`;
+    for (const s of S.spools.filter(s => s.reserved_g > s.remaining_g))
+      html += `<p class="notice">Il reste ${grams(s.remaining_g)} de ${esc(spoolName(s))} et l'impression en demande ${grams(s.reserved_g)}.</p>`;
+  }
+  if (p.status === 'unconfigured') html += `<p class="notice">Renseignez l'imprimante dans les <button class="link" data-act="settings">réglages</button> pour suivre les impressions automatiquement.</p>`;
+  else if (p.detail) html += `<p class="notice">${esc(p.detail)}</p>`;
+  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+}
+
+/* ------------------------------------------------------------ onglets */
+function setHtml(html) {
+  const view = $('#view');
+  if (view.dataset.html !== html) { view.innerHTML = html; view.dataset.html = html; }
+}
+
+function renderSpools() {
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = S.spools.filter(s => (showArchived || !s.archived) &&
+    words.every(w => `${spoolName(s)} ${s.brand} ${s.location}`.toLowerCase().includes(w)));
+  const live = S.spools.filter(s => !s.archived);
+  const cards = list.map(s => {
+    const where = s.slot !== null ? slotName(s.slot) : s.location;
+    return `<button class="spool ${s.archived ? 'archived' : ''}" data-act="spool" data-id="${s.id}">${spoolDisc(s)}<span>
+      <strong>${esc(spoolName(s))}</strong><span class="small soft">${esc([s.brand, where].filter(Boolean).join(', '))}</span>
+      <span class="grams ${s.remaining_g < S.low_g && !s.archived ? 'warn' : ''}">${grams(s.remaining_g)}</span>
+      <span class="small soft num">sur ${grams(s.initial_g)}${s.archived ? ', archivée' : s.remaining_g < S.low_g ? ', bientôt vide' : ''}</span></span></button>`;
+  }).join('');
+  if (!$('#cards')) {
+    setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, une marque" aria-label="Chercher une bobine" value="${esc(filter)}">
+      <button data-act="check-file">Vérifier un fichier 3MF</button><button class="main" data-act="new-spool">Ajouter une bobine</button></div><p id="summary" class="soft num"></p><div id="cards"></div>
+      <p id="arch" style="margin-top:16px"></p>`);
+  }
+  $('#summary').textContent = live.length
+    ? `${live.length} bobine${live.length > 1 ? 's' : ''}, ${(live.reduce((t, s) => t + Math.max(s.remaining_g, 0), 0) / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} kg en stock. ${grams(S.month.grams)} utilisés ce mois-ci${S.month.cost ? `, soit ${euros(S.month.cost)}` : ''}.` : '';
+  const body = cards ? `<div class="spools">${cards}</div>`
+    : `<div class="empty"><p>${S.spools.length ? 'Aucune bobine ne correspond.' : 'Aucune bobine enregistrée pour le moment.'}</p>${S.spools.length ? '' : '<p class="soft">Ajoutez celles que vous avez, avec le poids qu\'il leur reste.</p>'}</div>`;
+  if ($('#cards').dataset.html !== body) { $('#cards').innerHTML = body; $('#cards').dataset.html = body; }
+  $('#arch').innerHTML = S.spools.some(s => s.archived) ? `<button class="link" data-act="archived">${showArchived ? 'Masquer' : 'Afficher'} les bobines archivées</button>` : '';
+}
+
+function renderHistory() {
+  const rows = history.prints.map(p => {
+    const when = new Date(p.started_at * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+    const partial = (p.status === 'failed' || p.status === 'unknown') ? ` à ${Math.round(p.progress)} %` : '';
+    const missing = !p.usages.length && !p.has_data && p.progress > 0;
+    return `<article class="print">${p.has_cover ? `<img src="${esc(link(`/covers/${p.id}.png`))}" alt="" loading="lazy">` : '<div class="nocover"></div>'}<div>
+      <h3>${esc(p.name)}</h3><p class="small soft">${when}. ${PRINT_STATUS[p.status] || ''}${partial}.</p>
+      ${p.usages.map(u => { const s = byId(u.spool_id); return `<button class="use" data-act="usage" data-id="${u.id}" data-print="${p.id}">
+        <i class="dot" style="background:${color(s ? s.color_hex : u.color_hex)}"></i><span class="${s ? '' : 'warn'}">${s ? esc(spoolName(s)) : `${esc(u.material)} : choisir la bobine`}</span>
+        <span class="num">${partial && !u.edited ? 'environ ' : ''}${grams1(u.used_g)}</span></button>`; }).join('')}
+      ${missing ? `<p class="small warn">${esc(p.note || 'Poids inconnu.')}</p>` : p.note ? `<p class="small warn">${esc(p.note)}</p>` : ''}
+      <div class="row"><button class="link small" data-act="add-usage" data-print="${p.id}">Ajouter un filament</button>
+      <button class="link small danger" data-act="del-print" data-print="${p.id}">Supprimer</button></div></div></article>`;
+  }).join('');
+  setHtml(`<div class="bar"><p class="grow soft" style="margin:0">Touchez un filament pour corriger la bobine ou le poids.</p><button data-act="manual">Ajouter une consommation</button></div>
+    ${rows || '<div class="empty"><p>Aucune impression enregistrée.</p><p class="soft">Elles apparaîtront ici dès que l\'imprimante sera connectée.</p></div>'}
+    ${history.more ? '<p style="margin-top:16px"><button data-act="more">Afficher plus</button></p>' : ''}`);
+}
+
+async function renderSettings() {
+  const s = await api('GET', '/api/settings');
+  if (tab !== 'settings') return;
+  setHtml(`<div class="settings"><div><h2>Imprimante</h2>
+    <form data-form="settings">
+      <label>Adresse IP<input name="host" value="${esc(s.host)}" placeholder="192.168.1.50" autocomplete="off"></label>
+      <label>Numéro de série<input name="serial" value="${esc(s.serial)}" autocomplete="off"></label>
+      <label>Code d'accès<input name="access_code" type="password" autocomplete="new-password" placeholder="${s.has_code ? 'Enregistré, laisser vide pour le garder' : ''}"></label>
+      <label>Alerte sous (g)<input name="low_g" inputmode="decimal" value="${esc(+s.low_g)}"></label>
+      <label class="wide check"><input type="checkbox" name="verify_tls" ${s.verify_tls === '1' ? 'checked' : ''}><span>Vérifier le certificat de l'imprimante<small>À décocher seulement si l'application l'indique.</small></span></label>
+      <div class="actions"><button class="main">Enregistrer</button><button type="button" data-act="test-files">Tester l'accès aux fichiers</button></div>
+      <p id="test" class="wide" role="status"></p>
+    </form>
+    <p class="soft small">L'adresse IP et le code d'accès sont dans les réglages réseau de l'écran de l'A1. Pour connaître le poids des impressions, il faut une carte SD et l'option « Store sent files on external storage » activée. L'application lit seulement l'imprimante, elle ne la commande pas.</p></div>
+    <div><h2>Mises à jour</h2><div id="update"><p class="soft">Vérification…</p></div></div>
+    <div><h2>Vos données</h2><div class="row" style="margin-bottom:14px"><a class="button" href="${esc(link('/api/backup'))}">Sauvegarder</a><button data-act="restore">Restaurer une sauvegarde</button></div>
+    <p class="soft small">La sauvegarde contient les bobines, l'historique et les réglages, sauf le code d'accès et les images.</p><div class="row"><a href="${esc(link('/api/export/bobines.csv'))}">Bobines (CSV)</a><a href="${esc(link('/api/export/impressions.csv'))}">Impressions (CSV)</a><a href="${esc(link('/api/diagnostic'))}">Diagnostic</a></div>
+    <p class="soft small" style="margin-top:10px">Le diagnostic contient le dernier état reçu de l'imprimante, sans numéro de série, noms de fichiers ni adresses.</p></div></div>`);
+  await showUpdate();
+}
+
+async function showUpdate(force) {
+  const u = await api('GET', `/api/update${force ? '?force=1' : ''}`), box = $('#update');
+  if (!box) return;
+  box.innerHTML = `<p>${u.installed ? `Version installée : ${esc(u.installed)}. ` : ''}${u.available ? `<strong class="warn">La version ${esc(u.latest)} est disponible.</strong>` : u.latest ? 'Vous avez la dernière version.' : esc(u.error)}</p>
+    ${u.available ? `${u.changelog ? `<p class="soft">${esc(u.changelog)}</p>` : ''}<p>Installez-la depuis le <strong>Centre de paquets</strong> de DSM, avec le bouton Mettre à jour.</p>` : ''}
+    <details><summary>Recevoir les mises à jour dans le Centre de paquets</summary><p class="small">À faire une seule fois : dans <strong>Centre de paquets</strong>, <strong>Paramètres</strong>, <strong>Sources de paquets</strong>, choisissez <strong>Ajouter</strong>. Nom : <strong>Suivi filament</strong>. Emplacement :</p>
+    <p><code>http://127.0.0.1:8484/paquets</code></p></details>
+    <p style="margin-top:12px"><button data-act="check-update">Vérifier maintenant</button></p>`;
+}
+
+async function refresh() {
+  try { S = await api('GET', '/api/state'); }
+  catch (e) {
+    const out = e instanceof NoSession;
+    $('#status').className = 'status offline'; $('#status span').textContent = out ? 'Non connecté' : 'Application injoignable';
+    if (out || (DSM && !S)) {
+      S = null; $('nav').hidden = true; $('#view').innerHTML = ''; delete $('#view').dataset.html; delete $('#printer').dataset.html;
+      $('#printer').innerHTML = out ? `<p>Connectez-vous à DSM, puis rouvrez cette page.</p><p><a href="/" target="_top">Ouvrir DSM</a></p><p class="small soft">${esc(e.message)}</p>`
+        : `<p>${esc(e.message)}</p>`;
+    }
+    return;
+  }
+  $('nav').hidden = false;
+  renderPrinter();
+  if (tab === 'spools') renderSpools();
+  if (tab === 'history') renderHistory();
+}
+async function loadHistory(more) {
+  const page = await api('GET', `/api/prints?offset=${more ? history.prints.length : 0}`);
+  history = { prints: more ? history.prints.concat(page.prints) : page.prints, more: page.more };
+}
+async function show(name) {
+  tab = name;
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
+  if (name === 'history') { await loadHistory(); renderHistory(); }
+  else if (name === 'settings') await renderSettings();
+  else renderSpools();
+}
+async function changed(text) {
+  $('#dialog').close();
+  if (tab === 'history') await loadHistory();
+  await refresh();
+  if (text) toast(text);
+}
+
+/* ------------------------------------------------------------ fenêtres */
+let onSubmit = null;
+function open(html, submit) {
+  onSubmit = submit;
+  const d = $('#dialog'); d.innerHTML = html;
+  if (!d.open) d.showModal();
+}
+const cancel = '<button type="button" data-act="close">Annuler</button>';
+
+/* Catalogue officiel Bambu Lab, chargé à la première ouverture de la fiche. */
+let catalog = null;
+const loadCatalog = async () => catalog || (catalog = await api('GET', '/api/catalog'));
+const plain = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const swatch = c => c.length > 1 ? `conic-gradient(${c.map((x, i) => `${color(x)} ${i / c.length * 360}deg ${(i + 1) / c.length * 360}deg`).join(',')})` : color(c[0]);
+
+function catalogPicker(start) {
+  const box = $('#catalog');
+  let range = start && catalog.items.some(i => i.range === start) ? start : 'PLA Basic', words = '';
+  const ranges = [...new Set(catalog.items.map(i => i.range))].sort((a, b) => a.localeCompare(b, 'fr'));
+  box.innerHTML = `<div class="pair"><label>Gamme<select id="cat-range">${ranges.map(r => `<option ${r === range ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+    <label>Ou chercher<input id="cat-find" type="search" placeholder="Couleur ou code à 5 chiffres"></label></div>
+    <div id="cat-colors" class="colors"></div>
+    <p class="small soft">${catalog.items.length} couleurs publiées par Bambu Lab, version du ${new Date(catalog.date * 1000).toLocaleDateString('fr-FR')}. <button type="button" class="link small" id="cat-refresh">Actualiser</button></p>`;
+  const draw = () => {
+    const want = plain(words).split(/\s+/).filter(Boolean);
+    const found = catalog.items.filter(i => want.length ? want.every(w => plain(`${i.range} ${i.name} ${i.code}`).includes(w)) : i.range === range);
+    $('#cat-colors').innerHTML = found.slice(0, 60).map(i => `<button type="button" data-code="${esc(i.code)}" title="${esc(`${i.range}, ${i.name}, ${i.code}`)}"><i class="dot" style="background:${swatch(i.colors)}"></i><span>${esc(i.name || i.code)}${want.length ? `<small class="soft">${esc(i.range)}</small>` : ''}</span></button>`).join('')
+      || '<p class="small soft">Aucune couleur trouvée.</p>';
+  };
+  $('#cat-range').onchange = e => { range = e.target.value; words = $('#cat-find').value = ''; draw(); };
+  $('#cat-find').oninput = e => { words = e.target.value; draw(); };
+  $('#cat-find').onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
+  $('#cat-colors').onclick = e => {
+    const b = e.target.closest('[data-code]'), i = b && catalog.items.find(x => x.code === b.dataset.code);
+    if (!i) return;
+    const f = $('#dialog form').elements;
+    f.material.value = i.material; f.variant.value = i.variant; f.color_name.value = i.name;
+    f.color_hex.value = color(i.colors[0]); f.brand.value = 'Bambu Lab';
+    box.querySelectorAll('[data-code]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  };
+  $('#cat-refresh').onclick = guard(async e => {
+    e.target.disabled = true;
+    try { catalog = await api('POST', '/api/catalog/refresh'); catalogPicker(range); toast('Catalogue à jour'); }
+    finally { e.target.disabled = false; }
+  });
+  draw();
+}
+
+function spoolForm(s, preset = {}) {
+  const v = s || { brand: 'Bambu Lab', material: 'PLA', color_hex: '1F8A70', initial_g: 1000, core_g: 250, ...preset };
+  open(`<h2>${s ? 'Modifier la bobine' : 'Ajouter une bobine'}</h2><form>
+    <details class="wide" id="catalog-box" ${s || preset.tag ? '' : 'open'}><summary>Choisir dans le catalogue Bambu Lab</summary><div id="catalog"><p class="small soft">Chargement…</p></div></details>
+    <label>Matière<input name="material" list="mats" required value="${esc(v.material)}"><datalist id="mats">${MATERIALS.map(m => `<option value="${m}">`).join('')}</datalist></label>
+    <label>Variante<input name="variant" placeholder="Basic, Matte, Silk" value="${esc(v.variant)}"></label>
+    <label>Nom de la couleur<input name="color_name" value="${esc(v.color_name)}"></label>
+    <label>Couleur<input name="color_hex" type="color" value="${color(v.color_hex)}"></label>
+    <label>Marque<input name="brand" value="${esc(v.brand)}"></label>
+    <label>Rangement<input name="location" placeholder="Étagère, boîte" value="${esc(v.location)}"></label>
+    <label>Filament au départ (g)<input name="initial_g" inputmode="decimal" required value="${v.initial_g}"></label>
+    ${s ? '' : `<label>Filament restant (g)<input name="remaining_g" inputmode="decimal" placeholder="Bobine neuve"></label>`}
+    <label>Bobine vide (g)<input name="core_g" inputmode="decimal" required value="${v.core_g}"><small>Sert à calculer le restant par pesée.</small></label>
+    <label>Prix (€)<input name="price" inputmode="decimal" value="${esc(v.price)}"></label>
+    <div class="actions"><button class="main">Enregistrer</button>${cancel}</div></form>`,
+  async f => {
+    if (s) await api('PATCH', `/api/spools/${s.id}`, f);
+    else await api('POST', '/api/spools', { ...f, tag: preset.tag, slot: preset.slot });
+    await changed('Bobine enregistrée');
+  });
+  loadCatalog().then(() => $('#catalog') && catalogPicker([v.material, v.variant].filter(Boolean).join(' ')))
+    .catch(e => { if ($('#catalog')) $('#catalog').textContent = `Catalogue indisponible : ${e.message}`; });
+}
+
+function spoolDetail(s) {
+  open(`<h2>${esc(spoolName(s))}</h2><div class="row" style="align-items:center;margin-bottom:16px"><span style="width:96px">${spoolDisc(s)}</span>
+    <div><div class="grams">${grams1(s.remaining_g)}</div><div class="small soft">sur ${grams(s.initial_g)}${s.tag ? ', reconnue par sa puce' : ''}</div></div></div>
+    <form><label>Filament restant (g)<input name="remaining_g" inputmode="decimal" value="${Math.round(s.remaining_g)}"></label>
+    <label>Ou poids sur la balance (g)<input name="gross" inputmode="decimal"><small>Bobine comprise. ${grams(s.core_g)} seront déduits.</small></label>
+    <div class="actions"><button class="main">Corriger le restant</button><button type="button" data-act="edit-spool" data-id="${s.id}">Modifier</button>
+    ${s.usage_count ? `<button type="button" data-act="archive" data-id="${s.id}">${s.archived ? 'Désarchiver' : 'Archiver'}</button>` : `<button type="button" class="danger" data-act="del-spool" data-id="${s.id}">Supprimer</button>`}
+    <button type="button" class="push" data-act="close">Fermer</button></div></form>`,
+  async f => {
+    let left = f.remaining_g;
+    if (f.gross) {
+      left = parseFloat(f.gross.replace(',', '.')) - s.core_g;
+      if (!(left >= 0)) throw new Error('Ce poids est inférieur à celui de la bobine vide.');
+    }
+    await api('POST', `/api/spools/${s.id}/adjust`, { remaining_g: left });
+    await changed('Poids corrigé');
+  });
+}
+
+function choices(selected, hint) {
+  const list = S.spools.filter(s => !s.archived || s.id === selected);
+  const score = s => (hint && s.material === hint.material ? 2 : 0) + (hint && s.color_hex === (hint.color || '').toUpperCase() ? 1 : 0);
+  return list.sort((a, b) => score(b) - score(a)).map(s => `<button type="button" data-pick="${s.id}" ${s.id === selected ? 'aria-current="true"' : ''}>
+    <i class="dot" style="background:${color(s.color_hex)}"></i><span>${esc(spoolName(s))} <small class="soft">${esc(s.brand)}</small></span><span class="num">${grams(s.remaining_g)}</span></button>`).join('')
+    || '<p class="soft">Aucune bobine enregistrée.</p>';
+}
+
+let onPick = null;
+async function slotDialog(slot) {
+  const sl = S.printer.slots.find(x => x.slot === slot);
+  const preset = { slot };
+  if (sl.present && sl.material) {
+    Object.assign(preset, { material: sl.material, color_hex: sl.color, tag: sl.tag, initial_g: sl.weight || 1000,
+      brand: sl.tag ? 'Bambu Lab' : '', variant: sl.variant.replace(sl.material, '').trim() });
+    // La puce donne la gamme et la couleur ; le catalogue en donne le nom.
+    const list = sl.variant ? (await loadCatalog().catch(() => ({ items: [] }))).items : [];
+    const known = list.find(i => i.range === sl.variant && i.colors[0] === sl.color.toUpperCase());
+    if (known) Object.assign(preset, { color_name: known.name, material: known.material, variant: known.variant });
+  }
+  onPick = async id => {
+    // Une bobine Bambu déjà saisie à la main est reliée à sa puce, pour être reconnue ensuite.
+    if (sl.tag && !byId(id).tag) await api('PATCH', `/api/spools/${id}`, { tag: sl.tag });
+    await api('PUT', `/api/slots/${slot}`, { spool_id: id });
+    await changed('Bobine en place');
+  };
+  open(`<h2>${slotName(slot)}</h2><p class="soft">Quelle bobine est à cet emplacement ?</p>
+    <div class="choices">${choices(sl.spool_id, { material: sl.material, color: sl.color })}</div>
+    <div class="actions"><button type="button" class="main" id="new-here">Nouvelle bobine</button>
+    ${sl.spool_id ? '<button type="button" id="clear">Retirer</button>' : ''}<button type="button" class="push" data-act="close">Fermer</button></div>`);
+  $('#new-here').onclick = () => spoolForm(null, preset);
+  if ($('#clear')) $('#clear').onclick = guard(async () => { await api('PUT', `/api/slots/${slot}`, { spool_id: null }); await changed('Emplacement libéré'); });
+}
+
+const spoolSelect = selected => `<label class="wide">Bobine<select name="spool_id"><option value="">À choisir</option>${S.spools.filter(s => !s.archived || s.id === selected)
+  .map(s => `<option value="${s.id}" ${s.id === selected ? 'selected' : ''}>${esc([spoolName(s), s.brand].filter(Boolean).join(', '))} (${grams(s.remaining_g)})</option>`).join('')}</select></label>`;
+
+function usageForm(title, usage, extra, submit) {
+  open(`<h2>${esc(title)}</h2><form>${extra}${spoolSelect(usage.spool_id)}
+    <label class="wide">Poids utilisé (g)<input name="used_g" inputmode="decimal" required value="${usage.used_g ?? ''}">${usage.planned_g ? `<small>Prévu à la découpe : ${grams1(usage.planned_g)}</small>` : ''}</label>
+    <div class="actions"><button class="main">Enregistrer</button>${cancel}</div></form>`, submit);
+}
+
+function confirmBox(title, text, action, run) {
+  open(`<h2>${esc(title)}</h2><form><p class="wide">${esc(text)}</p><div class="actions"><button class="main">${esc(action)}</button>${cancel}</div></form>`, run);
+}
+
+/* ------------------------------------------------------------ fichier 3MF */
+function pickFile() {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.3mf' });
+  input.onchange = () => input.files[0] && checkFile(input.files[0]);
+  input.click();
+}
+const checkFile = file => guard(async () => {
+  if (!/\.3mf$/i.test(file.name)) throw new Error('Choisissez un fichier .3mf.');
+  open('<p>Lecture du fichier…</p>');
+  try {
+    const data = await ThreeMF.read(file);
+    await refresh();
+    if (!S) return $('#dialog').close();
+    fileDialog(file.name, data);
+  } catch (e) { $('#dialog').close(); throw e; }
+})();
+
+function fileDialog(name, data) {
+  let plate = 'all', picks = {}, needs = [];
+  const typed = {};
+  const stock = S.spools.filter(s => !s.archived);
+  const load = () => { picks = {}; needs = ThreeMF.merge(plate === 'all' ? data.plates : data.plates.filter(p => p.no === plate)); };
+  const line = (n, r) => {
+    const names = r.use.map(s => spoolName(s)).join(' + ');
+    const close = r.close ? ' La couleur est proche, pas identique.' : '';
+    const other = [...new Set(r.others.map(spoolName))].slice(0, 4).join(', ');
+    if (r.status === 'none') return ['warn', 'Pas en stock', other ? `Même matière dans une autre couleur : ${other}.` : `Aucune bobine de ${n.material}.`];
+    if (n.grams === null) return [r.close ? 'warn' : 'ok', r.close ? 'Couleur proche en stock' : 'En stock', `${names}, ${grams(r.have)} disponibles.${close}`];
+    if (r.status === 'short') return ['warn', `Il manque ${grams1(Math.ceil(r.missing))}`, `${names}, ${grams(r.have)} disponibles.${close}`];
+    if (r.status === 'several') return ['warn', 'Assez avec plusieurs bobines', `${names}, ${grams(r.have)} en tout. Il faudra changer de bobine pendant l'impression.${close}`];
+    return [r.close ? 'warn' : 'ok', r.close ? 'Couleur proche en stock' : 'En stock', `${names}, ${grams(r.have)} disponibles.${close}`];
+  };
+  const render = () => {
+    const full = needs.map((n, i) => data.sliced ? n : { ...n, grams: typed[i] ?? null });
+    const res = ThreeMF.compare(full, stock, picks);
+    const sure = res.filter((r, i) => !full[i].maybe);
+    const bad = sure.some(r => r.status === 'none' || r.status === 'short'), soft = sure.some(r => r.close || r.status === 'several');
+    const unknown = full.some(n => n.grams === null && !n.maybe);
+    $('#verdict').className = `verdict ${bad || soft ? 'warn' : 'ok'}`;
+    $('#verdict').textContent = bad ? 'Il manque du filament pour cette impression.' : soft ? 'C\'est possible, avec une réserve à vérifier.'
+      : unknown ? 'Les filaments sont en stock, mais le poids nécessaire est inconnu.' : 'Vous avez tout ce qu\'il faut.';
+    full.forEach((n, i) => {
+      const [tone, title, text] = line(n, res[i]);
+      $(`#need-${i}`).innerHTML = `<strong class="${tone}">${esc(title)}</strong><span class="small soft">${esc(text)}</span>`;
+    });
+  };
+  const build = () => {
+    $('#needs').innerHTML = needs.map((n, i) => `<div class="need"><i class="dot" style="background:${color(n.color)}"></i><div>
+      <div class="needhead"><strong>${esc(n.label || n.material)}</strong>${data.sliced ? `<span class="num">${grams1(n.grams)}</span>` : ''}</div>
+      ${n.maybe ? '<span class="small soft">Prévu dans le projet, peut-être inutilisé.</span>' : ''}
+      <div id="need-${i}" class="result"></div>
+      <div class="needrow">${data.sliced ? '' : `<label class="small">Poids nécessaire (g)<input data-grams="${i}" inputmode="decimal" placeholder="Inconnu" value="${esc(typed[i] ?? '')}"></label>`}
+      <label class="small">Bobine<select data-need="${i}"><option value="">Choix automatique</option>${[...stock].sort((a, b) => (b.material === n.material) - (a.material === n.material))
+        .map(s => `<option value="${s.id}">${esc(spoolName(s))} (${grams(s.remaining_g)})</option>`).join('')}</select></label></div></div></div>`).join('');
+    render();
+  };
+  load();
+  open(`<h2>${esc(name)}</h2>${data.plates.length > 1 ? `<label style="margin-bottom:14px">Plateau<select id="plate"><option value="all">Tous les plateaux</option>${data.plates.map(p => `<option value="${esc(p.no)}">Plateau ${esc(p.no)}${p.name ? `, ${esc(p.name)}` : ''}</option>`).join('')}</select></label>` : ''}
+    <p id="verdict" role="status"></p>
+    ${data.sliced ? '' : '<p class="small soft">Ce fichier n\'est pas découpé, il n\'indique donc aucun poids. Découpez-le dans Bambu Studio et exportez le plateau découpé pour l\'avoir, ou saisissez le poids ci-dessous.</p>'}
+    ${data.sliced && data.total > data.plates.length ? `<p class="small warn">Seulement ${data.plates.length} plateau(x) sur ${data.total} sont découpés dans ce fichier. Les autres ne sont pas comptés.</p>` : ''}
+    <div id="needs"></div><div class="actions"><button type="button" data-act="check-file">Autre fichier</button><button type="button" class="push" data-act="close">Fermer</button></div>`);
+  if ($('#plate')) $('#plate').onchange = e => { plate = e.target.value; load(); build(); };
+  $('#needs').oninput = e => {
+    const { need, grams: g } = e.target.dataset;
+    if (need) picks[need] = +e.target.value || undefined;
+    if (g) { const v = parseFloat(e.target.value.replace(',', '.')); typed[g] = v > 0 ? v : null; }
+    render();
+  };
+  build();
+}
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); if (S && e.dataTransfer.files[0]) checkFile(e.dataTransfer.files[0]); });
+
+function restoreBackup() {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.json' });
+  input.onchange = guard(async () => {
+    if (!input.files[0]) return;
+    let data;
+    try { data = JSON.parse(await input.files[0].text()); } catch { throw new Error('Ce fichier n\'est pas une sauvegarde.'); }
+    confirmBox('Restaurer cette sauvegarde ?', 'Les bobines et l\'historique actuels seront remplacés par ceux du fichier.', 'Restaurer',
+      async () => { const r = await api('POST', '/api/restore', data); await changed(`${r.spools} bobine(s) restaurée(s)`); await renderSettings(); });
+  });
+  input.click();
+}
+
+const ACTIONS = {
+  restore: () => restoreBackup(),
+  'check-update': () => showUpdate(true),
+  'check-file': () => pickFile(),
+  close: () => $('#dialog').close(),
+  settings: () => show('settings'),
+  slot: async b => slotDialog(+b.dataset.slot),
+  spool: b => spoolDetail(byId(+b.dataset.id)),
+  'new-spool': () => spoolForm(null),
+  'edit-spool': b => spoolForm(byId(+b.dataset.id)),
+  archived: () => { showArchived = !showArchived; renderSpools(); },
+  archive: async b => { const s = byId(+b.dataset.id); await api('PATCH', `/api/spools/${s.id}`, { archived: !s.archived }); await changed(s.archived ? 'Bobine désarchivée' : 'Bobine archivée'); },
+  'del-spool': b => { const s = byId(+b.dataset.id); confirmBox('Supprimer cette bobine ?', spoolName(s), 'Supprimer', async () => { await api('DELETE', `/api/spools/${s.id}`); await changed('Bobine supprimée'); }); },
+  more: async () => { await loadHistory(true); renderHistory(); },
+  manual: () => usageForm('Ajouter une consommation', {}, '<label class="wide">Nom<input name="name" placeholder="Ajout manuel"></label>',
+    async f => { await api('POST', '/api/prints', f); await changed('Consommation ajoutée'); }),
+  usage: b => {
+    const u = history.prints.find(p => p.id === +b.dataset.print).usages.find(x => x.id === +b.dataset.id);
+    usageForm('Corriger la consommation', u, '', async f => {
+      if (parseFloat(f.used_g.replace(',', '.')) === u.used_g) delete f.used_g;
+      await api('PATCH', `/api/usages/${u.id}`, f); await changed('Consommation corrigée');
+    });
+  },
+  'add-usage': b => usageForm('Ajouter un filament', {}, '', async f => { await api('POST', `/api/prints/${b.dataset.print}/usages`, f); await changed('Filament ajouté'); }),
+  'del-print': b => confirmBox('Supprimer cette impression ?', 'Le poids utilisé sera rendu aux bobines.', 'Supprimer',
+    async () => { await api('DELETE', `/api/prints/${b.dataset.print}`); await changed('Impression supprimée'); }),
+  'test-files': async b => {
+    b.disabled = true; $('#test').textContent = 'Test en cours…';
+    try { const r = await api('POST', '/api/test-files'); $('#test').textContent = r.message; $('#test').className = `wide ${r.ok ? '' : 'warn'}`; }
+    finally { b.disabled = false; }
+  },
+};
+
+const guard = fn => async (...args) => { try { await fn(...args); } catch (e) { toast(e.message); } };
+document.addEventListener('click', guard(async e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.tab) await show(b.dataset.tab);
+  else if (b.dataset.pick) await onPick(+b.dataset.pick);
+  else if (b.dataset.act) await ACTIONS[b.dataset.act](b);
+}));
+$('#status').onclick = () => show('settings');
+document.addEventListener('submit', guard(async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  if (e.target.dataset.form === 'settings') {
+    f.verify_tls = 'verify_tls' in f;
+    await api('PUT', '/api/settings', f);
+    toast('Réglages enregistrés'); await renderSettings(); await refresh();
+  } else if (onSubmit) await onSubmit(f);
+}));
+document.addEventListener('input', e => { if (e.target.id === 'filter') { filter = e.target.value; renderSpools(); } });
+
+(async () => { if (DSM) await findToken(); await refresh(); if (S) await show('spools'); setInterval(async () => {
+  if (document.hidden || $('#dialog').open) return;
+  if (!S) { await refresh(); if (S) await show('spools'); return; }
+  const was = S.active && S.active.id;
+  await refresh();
+  if (tab === 'history' && was !== (S.active && S.active.id)) { await loadHistory(); renderHistory(); }
+}, 5000); })();

@@ -1,0 +1,388 @@
+from __future__ import annotations
+
+import csv
+import hmac
+import io
+import os
+import re
+import sqlite3
+
+from flask import Flask, Response, abort, jsonify, request, send_from_directory
+
+from . import backup
+from .catalog import Catalog
+from .db import now
+from .dsm import Sessions
+from .update import Updates
+
+PRINT_FIELDS = "id, name, started_at, ended_at, status, progress, has_data, note, has_cover"
+
+
+def bad(message):
+    abort(Response(message, 400, mimetype="text/plain; charset=utf-8"))
+
+
+def number(value, label, low=0.0, high=100000.0, optional=False):
+    if value in (None, "") and optional:
+        return None
+    try:
+        value = float(str(value).replace(",", "."))
+    except ValueError:
+        bad(f"{label} : nombre attendu.")
+    if not low <= value <= high:
+        bad(f"{label} : valeur hors limites.")
+    return value
+
+
+def spool_fields(body, partial=False) -> dict:
+    out = {}
+    for key in ("brand", "material", "variant", "color_name", "location"):
+        if key in body:
+            out[key] = str(body[key] or "").strip()[:80]
+    if (not partial or "material" in out) and not out.get("material"):
+        bad("Indiquez la matière.")
+    if "color_hex" in body:
+        color = str(body["color_hex"]).lstrip("#").upper()
+        if not re.fullmatch(r"[0-9A-F]{6}", color):
+            bad("Couleur invalide.")
+        out["color_hex"] = color
+    if "initial_g" in body or not partial:
+        out["initial_g"] = number(body.get("initial_g"), "Poids de départ", 1)
+    if "core_g" in body:
+        out["core_g"] = number(body["core_g"], "Poids de la bobine vide")
+    if "price" in body:
+        out["price"] = number(body["price"], "Prix", optional=True)
+    if "tag" in body:
+        out["tag"] = str(body["tag"] or "")[:64] or None
+    if "archived" in body:
+        out["archived"] = int(bool(body["archived"]))
+    return out
+
+
+def create_app(db, tracker, printer) -> Flask:
+    app = Flask(__name__, static_folder="static", static_url_path="/static")
+    app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
+    password = os.environ.get("APP_PASSWORD", "")
+
+    @app.before_request
+    def guard():
+        if request.path in ("/healthz", "/paquets"):
+            return None
+        if password:
+            given = (request.authorization.password if request.authorization else "") or ""
+            if not hmac.compare_digest(given.encode(), password.encode()):
+                return Response("Mot de passe requis.", 401, {"WWW-Authenticate": 'Basic realm="Filaments"'})
+        # Un autre site ouvert dans le navigateur ne peut pas envoyer ce type de contenu ici.
+        if request.method != "GET" and not request.is_json:
+            return Response("JSON attendu.", 415)
+        return None
+
+    @app.after_request
+    def headers(response):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'"
+        response.headers.setdefault("Cache-Control", "no-cache")
+        return response
+
+    def body() -> dict:
+        data = request.get_json()
+        return data if isinstance(data, dict) else bad("Requête invalide.")
+
+    def need(table, row_id):
+        return db.one(f"SELECT * FROM {table} WHERE id = ?", (row_id,)) or abort(404)
+
+    def spool_ref(value):
+        if value in (None, ""):
+            return None
+        try:
+            return need("spools", int(value))["id"]
+        except (TypeError, ValueError):
+            return bad("Bobine invalide.")
+
+    def with_usages(prints):
+        for p in prints:
+            p["usages"] = db.all("SELECT * FROM usages WHERE print_id = ? ORDER BY filament_no, id", (p["id"],))
+        return prints
+
+    @app.get("/healthz")
+    def health():
+        return "ok"
+
+    sessions = Sessions()
+
+    @app.post("/dsm-check")
+    def dsm_check():
+        """Appelé par la passerelle dsm_cgi.py, sur le même NAS."""
+        if request.remote_addr != "127.0.0.1":
+            abort(404)
+        data = body()
+        user, reason = sessions.check(str(data.get("cookie", "")), str(data.get("token", "")), str(data.get("ip", "")),
+                                       int(number(data.get("port") or 0, "Port", high=65535)))
+        return jsonify(user=user, reason=reason)
+
+    @app.get("/")
+    def index():
+        return app.send_static_file("index.html")
+
+    @app.get("/covers/<int:print_id>.png")
+    def cover(print_id):
+        return send_from_directory(tracker.covers, f"{print_id}.png", max_age=86400)
+
+    @app.get("/api/state")
+    def state():
+        s = db.settings()
+        month = db.one("""SELECT COALESCE(SUM(u.used_g), 0) grams,
+              COALESCE(SUM(u.used_g * sp.price / sp.initial_g), 0) cost
+            FROM usages u JOIN prints p ON p.id = u.print_id LEFT JOIN spools sp ON sp.id = u.spool_id
+            WHERE p.ended_at >= CAST(strftime('%s', 'now', 'localtime', 'start of month', 'utc') AS INTEGER)""")
+        todo = db.one("""SELECT COUNT(*) n FROM prints p WHERE p.ended_at IS NOT NULL AND (
+              (p.has_data = 0 AND p.progress > 0 AND NOT EXISTS (SELECT 1 FROM usages u WHERE u.print_id = p.id))
+              OR EXISTS (SELECT 1 FROM usages u WHERE u.print_id = p.id AND u.spool_id IS NULL AND u.used_g > 0))""")["n"]
+        active = with_usages(db.all(f"SELECT {PRINT_FIELDS} FROM prints WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1"))
+        return jsonify(
+            printer={"status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, **tracker.view()},
+            spools=db.spools(), active=active[0] if active else None, month=month, todo=todo,
+            low_g=float(s["low_g"]))
+
+    # ---------------------------------------------------------------- bobines
+
+    @app.post("/api/spools")
+    def spool_add():
+        data = body()
+        f = spool_fields(data)
+        remaining = number(data.get("remaining_g"), "Poids restant", optional=True)
+        if f.get("tag") and db.one("SELECT 1 FROM spools WHERE tag = ?", (f["tag"],)):
+            bad("Cette bobine Bambu est déjà enregistrée.")
+        with db:
+            f["created_at"] = now()
+            spool_id = db.run(f"INSERT INTO spools ({', '.join(f)}) VALUES ({', '.join('?' * len(f))})",
+                              tuple(f.values())).lastrowid
+            if remaining is not None and remaining != f["initial_g"]:
+                db.run("INSERT INTO adjustments (spool_id, delta_g, created_at) VALUES (?, ?, ?)",
+                       (spool_id, remaining - f["initial_g"], now()))
+            if data.get("slot") is not None:
+                db.assign_slot(slot_no(data["slot"]), spool_id)
+        return jsonify(db.spool(spool_id)), 201
+
+    @app.patch("/api/spools/<int:spool_id>")
+    def spool_edit(spool_id):
+        need("spools", spool_id)
+        f = spool_fields(body(), partial=True)
+        with db:
+            if f:
+                db.run(f"UPDATE spools SET {', '.join(k + ' = ?' for k in f)} WHERE id = ?", (*f.values(), spool_id))
+            if f.get("archived"):
+                db.run("DELETE FROM slots WHERE spool_id = ?", (spool_id,))
+        return jsonify(db.spool(spool_id))
+
+    @app.delete("/api/spools/<int:spool_id>")
+    def spool_delete(spool_id):
+        need("spools", spool_id)
+        if db.spool(spool_id)["usage_count"]:
+            bad("Cette bobine figure dans l'historique. Archivez-la plutôt.")
+        db.run("DELETE FROM spools WHERE id = ?", (spool_id,))
+        return jsonify(ok=True)
+
+    @app.post("/api/spools/<int:spool_id>/adjust")
+    def spool_adjust(spool_id):
+        need("spools", spool_id)
+        target = number(body().get("remaining_g"), "Poids restant")
+        with db:
+            delta = target - db.spool(spool_id)["remaining_g"]
+            db.run("INSERT INTO adjustments (spool_id, delta_g, created_at) VALUES (?, ?, ?)", (spool_id, delta, now()))
+        return jsonify(db.spool(spool_id))
+
+    def slot_no(value) -> int:
+        if value not in range(16) and value != 254:
+            bad("Emplacement invalide.")
+        return value
+
+    @app.put("/api/slots/<int:slot>")
+    def slot_set(slot):
+        db.assign_slot(slot_no(slot), spool_ref(body().get("spool_id")))
+        return jsonify(ok=True)
+
+    # ---------------------------------------------------------------- impressions
+
+    @app.get("/api/prints")
+    def prints():
+        offset = max(request.args.get("offset", 0, int), 0)
+        rows = db.all(f"SELECT {PRINT_FIELDS} FROM prints WHERE ended_at IS NOT NULL "
+                      "ORDER BY started_at DESC, id DESC LIMIT 51 OFFSET ?", (offset,))
+        return jsonify(prints=with_usages(rows[:50]), more=len(rows) > 50)
+
+    @app.post("/api/prints")
+    def print_add():
+        data = body()
+        used, spool = number(data.get("used_g"), "Poids utilisé"), spool_ref(data.get("spool_id"))
+        if spool is None:
+            bad("Choisissez une bobine.")
+        with db:
+            pid = db.run("INSERT INTO prints (name, started_at, ended_at, status, progress) VALUES (?, ?, ?, 'manual', 100)",
+                         (str(data.get("name") or "").strip()[:200] or "Ajout manuel", now(), now())).lastrowid
+            db.run("INSERT INTO usages (print_id, used_g, spool_id, edited) VALUES (?, ?, ?, 1)", (pid, used, spool))
+        return jsonify(id=pid), 201
+
+    @app.delete("/api/prints/<int:print_id>")
+    def print_delete(print_id):
+        if need("prints", print_id)["ended_at"] is None:
+            bad("Cette impression est en cours.")
+        db.run("DELETE FROM prints WHERE id = ?", (print_id,))
+        path = os.path.join(tracker.covers, f"{print_id}.png")
+        if os.path.exists(path):
+            os.unlink(path)
+        return jsonify(ok=True)
+
+    @app.post("/api/prints/<int:print_id>/usages")
+    def usage_add(print_id):
+        if need("prints", print_id)["ended_at"] is None:
+            bad("Cette impression est en cours.")
+        data = body()
+        used, spool = number(data.get("used_g"), "Poids utilisé"), spool_ref(data.get("spool_id"))
+        with db:
+            db.run("INSERT INTO usages (print_id, used_g, spool_id, edited) VALUES (?, ?, ?, 1)", (print_id, used, spool))
+            # Le poids vient d'être donné à la main : ne plus y ajouter celui du fichier.
+            db.run("UPDATE prints SET has_data = 1, note = '' WHERE id = ?", (print_id,))
+        return jsonify(ok=True), 201
+
+    @app.patch("/api/usages/<int:usage_id>")
+    def usage_edit(usage_id):
+        need("usages", usage_id)
+        data = body()
+        with db:
+            if "spool_id" in data:
+                db.run("UPDATE usages SET spool_id = ? WHERE id = ?", (spool_ref(data["spool_id"]), usage_id))
+            if "used_g" in data:
+                db.run("UPDATE usages SET used_g = ?, edited = 1 WHERE id = ?",
+                       (number(data["used_g"], "Poids utilisé"), usage_id))
+        return jsonify(ok=True)
+
+    # ---------------------------------------------------------------- catalogue Bambu Lab
+
+    catalog = Catalog(os.path.dirname(tracker.covers))
+
+    @app.get("/api/catalog")
+    def catalog_get():
+        return jsonify(catalog.get())
+
+    @app.post("/api/catalog/refresh")
+    def catalog_refresh():
+        try:
+            return jsonify(catalog.refresh())
+        except Exception as error:
+            app.logger.warning("Catalogue : %s", error)
+            return bad("Le NAS n'a pas pu joindre le catalogue Bambu Lab. La copie enregistrée reste utilisable.")
+
+    # ---------------------------------------------------------------- mises à jour et sauvegarde
+
+    updates = Updates()
+
+    @app.route("/paquets", methods=["GET", "POST"])
+    def packages():
+        return jsonify(updates.feed())
+
+    @app.get("/api/update")
+    def update_get():
+        return jsonify(updates.view("force" in request.args))
+
+    @app.get("/api/backup")
+    def backup_get():
+        response = jsonify(backup.dump(db))
+        response.headers["Content-Disposition"] = "attachment; filename=sauvegarde-filaments.json"
+        return response
+
+    @app.post("/api/restore")
+    def backup_restore():
+        try:
+            with tracker.lock:
+                count = backup.restore(db, body())
+        except (KeyError, TypeError, AttributeError, sqlite3.Error):
+            bad("Cette sauvegarde est abîmée. Rien n'a été modifié.")
+        except ValueError as error:
+            bad(str(error))
+        printer.configure()
+        return jsonify(spools=count)
+
+    # ---------------------------------------------------------------- réglages
+
+    @app.get("/api/settings")
+    def settings_get():
+        s = db.settings()
+        code = s.pop("access_code")
+        return jsonify({**s, "has_code": bool(code)})
+
+    @app.put("/api/settings")
+    def settings_set():
+        data = body()
+        old = db.settings()
+        new = {}
+        if "host" in data:
+            new["host"] = str(data["host"]).strip()
+            if new["host"] and not re.fullmatch(r"[A-Za-z0-9.\-]{1,253}", new["host"]):
+                bad("Adresse IP invalide.")
+        if "serial" in data:
+            new["serial"] = str(data["serial"]).strip().upper()
+            if new["serial"] and not re.fullmatch(r"[A-Z0-9]{8,24}", new["serial"]):
+                bad("Numéro de série invalide.")
+        if data.get("access_code"):
+            new["access_code"] = str(data["access_code"]).strip()
+        if "verify_tls" in data:
+            new["verify_tls"] = "1" if data["verify_tls"] else "0"
+        if "low_g" in data:
+            new["low_g"] = number(data["low_g"], "Seuil d'alerte")
+        db.set_settings(new)
+        if any(str(new.get(k, old[k])) != old[k] for k in ("host", "serial", "access_code", "verify_tls")):
+            if new.get("serial", old["serial"]) != old["serial"]:
+                tracker.reset()
+            printer.configure()
+        return jsonify(ok=True)
+
+    @app.post("/api/test-files")
+    def test_files():
+        return jsonify(printer.test_files())
+
+    @app.get("/api/diagnostic")
+    def diagnostic():
+        """Dernier état reçu, sans identifiants, pour comprendre un problème avec une vraie imprimante."""
+        hidden = re.compile(r"(uid|uuid|_id$|^sn$|serial|ip|url|net|name|file)", re.I)
+
+        def clean(value, key=""):
+            if isinstance(value, dict):
+                return {k: clean(v, k) for k, v in value.items()}
+            if isinstance(value, list):
+                return [clean(v, key) for v in value]
+            return "***" if hidden.search(key) and value not in ("", "0", 0, None) else value
+
+        with tracker.lock:
+            data = {"status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok,
+                    "etat": clean(tracker.state), "bobines": clean({str(k): v for k, v in tracker.trays.items()})}
+        response = jsonify(data)
+        response.headers["Content-Disposition"] = "attachment; filename=diagnostic.json"
+        return response
+
+    @app.get("/api/export/<kind>.csv")
+    def export(kind):
+        if kind == "bobines":
+            head = ["Marque", "Matière", "Variante", "Couleur", "Hex", "Départ (g)", "Restant (g)", "Prix", "Rangement", "Archivée"]
+            rows = [[s["brand"], s["material"], s["variant"], s["color_name"], "#" + s["color_hex"], s["initial_g"],
+                     round(s["remaining_g"], 1), s["price"], s["location"], "oui" if s["archived"] else "non"] for s in db.spools()]
+        elif kind == "impressions":
+            head = ["Début", "Impression", "État", "Marque", "Matière", "Couleur", "Utilisé (g)"]
+            rows = [list(r.values()) for r in db.all(
+                """SELECT datetime(p.started_at, 'unixepoch', 'localtime') a, p.name b, p.status c, s.brand d,
+                   COALESCE(s.material, u.material) e, s.color_name f, u.used_g g
+                   FROM prints p LEFT JOIN usages u ON u.print_id = p.id LEFT JOIN spools s ON s.id = u.spool_id
+                   WHERE p.ended_at IS NOT NULL ORDER BY p.started_at""")]
+        else:
+            abort(404)
+
+        def cell(v):
+            if isinstance(v, float):
+                return str(v).replace(".", ",")
+            return "'" + v if isinstance(v, str) and v[:1] in "=+-@" and v else v
+        out = io.StringIO()
+        csv.writer(out, delimiter=";").writerows([head] + [[cell(v) for v in r] for r in rows])
+        return Response("\ufeff" + out.getvalue(), mimetype="text/csv",
+                        headers={"Content-Disposition": f"attachment; filename={kind}.csv"})
+
+    return app

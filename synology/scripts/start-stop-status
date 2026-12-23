@@ -1,0 +1,58 @@
+#!/bin/sh
+# Affiche un Python 3.8 ou plus récent avec les modules nécessaires : celui de DSM, sinon celui du Centre de paquets.
+find_python() {
+    for py in /usr/bin/python3 /var/packages/Python3*/target/usr/bin/python3 /var/packages/Python3*/target/usr/bin/python3.[0-9]* \
+              /var/packages/python3*/target/bin/python3 /usr/local/bin/python3; do
+        [ -x "$py" ] || continue
+        "$py" -c 'import sys, ssl, sqlite3, zipfile, ftplib, email, html, xml.etree.ElementTree; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&1 \
+            && { echo "$py"; return 0; }
+    done
+    return 1
+}
+
+DEST="${SYNOPKG_PKGDEST:-/var/packages/SuiviFilament/target}"
+VAR="${SYNOPKG_PKGVAR:-/var/packages/SuiviFilament/var}"
+PID="$VAR/suivi.pid"
+LOG="$VAR/suivi.log"
+
+running() {
+    # Le numéro peut avoir été repris par un autre programme après un redémarrage du NAS.
+    [ -s "$PID" ] && kill -0 "$(cat "$PID")" 2>/dev/null && grep -q "app.main" "/proc/$(cat "$PID")/cmdline" 2>/dev/null
+}
+
+case "$1" in
+start)
+    running && exit 0
+    PY=$(find_python) || { echo "Python 3 introuvable" >> "$LOG"; exit 1; }
+    echo "$PY" > "$VAR/python"
+    chmod 644 "$VAR/python"
+    [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 1000000 ] && mv -f "$LOG" "$LOG.1"
+    cd "$DEST" || exit 1
+    PYTHONPATH="$DEST/lib" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 LC_ALL=C.UTF-8 \
+        TMPDIR="${SYNOPKG_PKGTMP:-/tmp}" DATA_DIR="$VAR/data" PORT=8484 \
+        nohup "$PY" -m app.main >> "$LOG" 2>&1 < /dev/null &
+    echo $! > "$PID"
+    sleep 3
+    running
+    ;;
+stop)
+    if running; then
+        kill "$(cat "$PID")"
+        for _ in 1 2 3 4 5 6 7 8 9 10; do running || break; sleep 1; done
+        running && kill -9 "$(cat "$PID")"
+    fi
+    rm -f "$PID"
+    exit 0
+    ;;
+status)
+    running && exit 0
+    [ -f "$PID" ] && exit 1
+    exit 3
+    ;;
+log)
+    echo "$LOG"
+    ;;
+*)
+    exit 0
+    ;;
+esac

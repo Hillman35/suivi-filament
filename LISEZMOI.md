@@ -1,0 +1,62 @@
+# Suivi des filaments pour Bambu Lab A1
+
+Application web à héberger sur un NAS Synology. Elle lit l'imprimante par le réseau local et déduit le filament utilisé de chaque bobine.
+
+## Installation par le Centre de paquets (la plus simple)
+
+1. Dans DSM, ouvrez **Centre de paquets**, puis **Installation manuelle**.
+2. Choisissez le fichier `SuiviFilament-….spk` et acceptez l'avertissement : le paquet ne vient pas de Synology.
+3. Ouvrez « Suivi filament » depuis le menu principal de DSM. Cela marche aussi à distance par QuickConnect : tout utilisateur connecté à DSM y a accès. Sur votre réseau, `http://ADRESSE-DU-NAS:8484` s'ouvre sans connexion.
+
+Pour mettre à jour, installez de la même façon le nouveau `.spk` : les données sont conservées. Passez ensuite à « Premiers réglages ». Les sections « Installation avec Container Manager », « Sauvegarde et mise à jour » et `APP_PASSWORD` ne concernent que Container Manager.
+
+## Mises à jour depuis le Centre de paquets
+
+À partir de la version 1.4, l'application sert de source de paquets au NAS. À faire une seule fois : **Centre de paquets**, **Paramètres**, **Sources de paquets**, **Ajouter**, avec l'emplacement `http://127.0.0.1:8484/paquets`. L'application doit être démarrée. Le Centre de paquets propose ensuite les nouvelles versions publiées dans le dossier `paquets` de ce dépôt.
+
+Avant de désinstaller le paquet, faites une sauvegarde dans **Réglages** : DSM peut effacer les données à la désinstallation. Cette sauvegarde se restaure au même endroit. Le code d'accès de l'imprimante est à ressaisir.
+
+Pour publier une version : `sh synology/publier.sh 1.4.1-0007 "Ce qui change"`, puis commit et push.
+
+## Ce qu'il faut
+
+- Pour le `.spk`, un NAS sous DSM 7. Pour l'autre méthode, DSM 7.2 ou plus récent avec le paquet **Container Manager** (il n'est pas proposé sur tous les modèles : cherchez-le dans le Centre de paquets).
+- L'A1 et le NAS sur le même réseau, avec de préférence une adresse IP fixe pour l'imprimante, réservée dans votre box.
+- Une carte SD dans l'imprimante et l'option « Store sent files on external storage » activée. Sans cela, les impressions sont suivies mais leur poids est à saisir à la main.
+
+## Installation avec Container Manager
+
+1. Décompressez `suivi-filament.zip`.
+2. Dans **File Station**, ouvrez le dossier partagé `docker` et envoyez-y tout le dossier `suivi-filament`, y compris le sous-dossier `data`.
+3. Ouvrez **Container Manager**, puis **Projet** et **Créer**.
+4. Donnez le nom `suivi-filament`, choisissez le dossier `docker/suivi-filament` comme chemin et acceptez d'utiliser le fichier `docker-compose.yml` déjà présent.
+5. Terminez l'assistant. La première construction télécharge quelques composants, le NAS doit donc avoir accès à Internet.
+6. Ouvrez `http://ADRESSE-DU-NAS:8484`.
+
+Si le port 8484 est déjà pris, changez le nombre de gauche dans `docker-compose.yml`.
+
+## Premiers réglages
+
+1. Dans **Réglages**, saisissez l'adresse IP, le numéro de série et le code d'accès de l'imprimante.
+2. Appuyez sur **Tester l'accès aux fichiers**.
+3. En haut de la page, touchez chaque emplacement pour indiquer la bobine qui s'y trouve. Les bobines Bambu avec puce sont ensuite reconnues automatiquement.
+
+## Catalogue Bambu Lab
+
+La fiche d'une bobine propose les gammes et couleurs publiées par Bambu Lab avec Bambu Studio, sur GitHub. Le NAS cherche une nouvelle version au plus une fois par semaine, ou avec **Actualiser**. Sans accès à Internet, la copie livrée avec l'application est utilisée.
+
+## Vérifier un fichier 3MF
+
+Dans **Bobines**, choisissez **Vérifier un fichier 3MF** (ou déposez le fichier sur la page). L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur, il n'est pas envoyé au NAS. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées.
+
+## Bon à savoir
+
+- Le poids est celui calculé à la découpe, ce n'est pas une mesure. Pour une impression arrêtée, il est estimé selon l'avancement. Tout se corrige dans **Historique**, ou en pesant la bobine.
+- Une impression commencée et finie pendant que le NAS est éteint n'est pas vue. Ajoutez-la avec **Ajouter une consommation**.
+- L'application ne commande jamais l'imprimante. Le mode développeur n'est pas nécessaire.
+- N'ouvrez pas ce port sur Internet. Pour protéger la page chez vous, remplissez `APP_PASSWORD` dans `docker-compose.yml`.
+- Le code d'accès est enregistré en clair dans `data/filaments.db`.
+
+## Sauvegarde et mise à jour
+
+Tout est dans le dossier `data`. Pour mettre à jour, arrêtez le projet, remplacez le reste des fichiers sans toucher à `data`, puis choisissez **Construire** dans Container Manager.

@@ -1,0 +1,34 @@
+"""Sauvegarde et restauration de toutes les données dans un fichier JSON, sans le code d'accès."""
+from __future__ import annotations
+
+from .db import now
+
+TABLES = ("spools", "adjustments", "slots", "prints", "usages")   # dans l'ordre des dépendances
+
+
+def dump(db) -> dict:
+    with db:
+        data = {t: db.all(f"SELECT * FROM {t}") for t in TABLES}
+        data["settings"] = [r for r in db.all("SELECT * FROM settings") if r["key"] != "access_code"]
+    return {"application": "suivi-filament", "format": 1, "date": now(), "data": data}
+
+
+def restore(db, backup: dict) -> int:
+    """Remplace tout le contenu, ou ne change rien si le fichier est invalide."""
+    if backup.get("application") != "suivi-filament" or backup.get("format") != 1:
+        raise ValueError("Ce fichier n'est pas une sauvegarde de Suivi filament.")
+    data = backup.get("data")
+    with db:
+        for table in reversed(TABLES):
+            db.run(f"DELETE FROM {table}")
+        for table in TABLES:
+            known = {r["name"] for r in db.all(f"PRAGMA table_info({table})")}
+            for row in data[table]:
+                row = {k: v for k, v in row.items() if k in known}
+                if table == "prints":
+                    row["has_cover"] = 0          # les images ne sont pas dans la sauvegarde
+                    if row.get("ended_at") is None:
+                        row.update(ended_at=row["started_at"], status="unknown")
+                db.run(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+        db.set_settings({r["key"]: r["value"] for r in data.get("settings", []) if r["key"] in ("host", "serial", "verify_tls", "low_g")})
+    return len(data["spools"])

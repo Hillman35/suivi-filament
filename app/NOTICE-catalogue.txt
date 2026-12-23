@@ -1,0 +1,3 @@
+catalogue.json est tiré de resources/profiles/BBL/filament/filaments_color_codes.json, publié par Bambu Lab avec
+Bambu Studio (https://github.com/bambulab/BambuStudio, licence AGPL-3.0), révision 9d78c04efd9d du 21/12/2026.
+Seuls la gamme, le code, le nom français et les couleurs ont été repris.

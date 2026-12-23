@@ -1,0 +1,6 @@
+data
+tests
+*.md
+__pycache__
+synology
+paquets

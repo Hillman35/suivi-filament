@@ -1,0 +1,14 @@
+services:
+  filaments:
+    build: .
+    container_name: suivi-filament
+    restart: unless-stopped
+    ports:
+      # Le port de gauche est celui à ouvrir dans le navigateur. Changez-le s'il est déjà pris.
+      - "8484:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      TZ: Europe/Paris
+      # Facultatif : protège la page par un mot de passe (l'identifiant demandé peut être n'importe quoi).
+      APP_PASSWORD: ""
