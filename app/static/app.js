@@ -147,12 +147,13 @@ function renderPrinter() {
   $('#gear').setAttribute('aria-label', n ? 'Réglages, une action est requise' : 'Réglages');
   $('#todo').hidden = !S.todo; $('#todo').textContent = S.todo;
   $('#todo').title = 'Impressions à compléter';
+  $('#care-due').hidden = !S.care; $('#care-due').textContent = S.care; $('#care-due').title = 'Entretiens à faire';
 
   const state = `<p class="status ${p.status}"><i></i><span>${label}</span></p>`;
   const nobody = p.status === 'unconfigured';
   $('h1').textContent = tab === 'settings' ? 'Réglages' : 'Statut de l\'imprimante';
   box.hidden = tab === 'settings';
-  let html = `<div class="machine">${machine(p.frame)}<div><strong>${p.model ? `Bambu Lab ${esc(p.model)}` : nobody ? 'Aucune imprimante connectée' : 'Imprimante Bambu Lab'}</strong>
+  let html = alertsHtml() + `<div class="machine">${machine(p.frame)}<div><strong>${p.model ? `Bambu Lab ${esc(p.model)}` : nobody ? 'Aucune imprimante connectée' : 'Imprimante Bambu Lab'}</strong>
     ${nobody ? '<p class="small soft">Une fois connectée, son modèle, ses bobines et l\'impression en cours s\'affichent ici.</p><button class="main" data-act="settings">Connecter mon imprimante</button>' : state}</div>
     ${nobody ? '' : `<div class="reread"><button data-act="reread" aria-label="Actualiser l'état de l'imprimante"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg><span>Actualiser</span></button><span id="read-at" class="small soft num"></span></div>`}</div>`;
   if (!nobody || p.slots.some(sl => sl.spool_id)) html += diagram(p) + commands();
@@ -711,8 +712,9 @@ async function loadHistory(more) {
 const GROUPS = {
   filaments: { spools: ['Mes bobines'], others: ['Autres marques'], catalog: ['Catalogue Bambu Lab'], add: ['Importer une bobine'], qr: ['Générer un QR code'] },
   models: { import: ['Importer un fichier', 'Importer'], files: ['Catalogue de fichiers 3D', 'Fichiers 3D'] },
+  machine: { care: ['Carnet d\'entretien', 'Entretien'], alerts: ['Journal des messages', 'Messages'] },
 };
-const lastTab = { filaments: 'spools', models: 'import' };
+const lastTab = { filaments: 'spools', models: 'import', machine: 'care' };
 function renderTabs() {
   const group = Object.keys(GROUPS).find(g => tab in GROUPS[g]), box = $('#subtabs');
   if (group) lastTab[group] = tab;
@@ -735,6 +737,8 @@ async function show(name) {
   else if (name === 'qr') await renderLabels();
   else if (name === 'files') await loadLibrary();
   else if (name === 'others') await loadProducts();
+  else if (name === 'care') await loadCare();
+  else if (name === 'alerts') await loadAlerts();
   else if (name === 'catalog') { await loadCatalog(); if (tab === 'catalog') renderCatalog(); }
   else renderSpools();
 }
@@ -743,6 +747,7 @@ async function changed(text) {
   if (tab === 'history') await loadHistory();
   if (tab === 'files') await loadLibrary();
   if (tab === 'others') await loadProducts();
+  if (tab === 'care') await loadCare();
   await refresh();
   if (tab === 'qr') await renderLabels();
   if (text) toast(text);
@@ -1667,9 +1672,9 @@ async function purgeDialog() {
   const { counts } = await api('GET', '/api/settings');
   const choice = (value, title, text) => `<label class="wide check"><input type="radio" name="what" value="${value}" required><span>${title}<small>${text}</small></span></label>`;
   open(`<h2>Purger la base</h2><form>
-    ${choice('history', 'L\'historique seulement', `${cap(count(counts.prints, 'impression'))} et leurs fichiers découpés. Vos bobines gardent leur poids restant.`)}
+    ${choice('history', 'L\'historique seulement', `${cap(count(counts.prints, 'impression'))} leurs fichiers découpés et les anciens messages de l\'imprimante. Vos bobines gardent leur poids restant et le carnet d\'entretien ne change pas.`)}
     ${choice('spools', 'Les bobines seulement', `${cap(count(counts.spools, 'bobine'))}. L'historique reste, sans dire quelle bobine a servi.`)}
-    ${choice('all', 'Tout', `Bobines, historique, catalogue Autres marques, codes-barres associés et copies 3MF. Les fichiers rangés dans un dossier restent.`)}
+    ${choice('all', 'Tout', `Bobines, historique, messages de l\'imprimante, carnet d\'entretien, catalogue Autres marques, codes-barres associés et copies 3MF. Les fichiers rangés dans un dossier restent.`)}
     <p class="wide small">Les réglages et la connexion à l'imprimante sont conservés, ainsi que l'impression en cours. Une sauvegarde est gardée juste avant, pour revenir en arrière. <strong>Elle ne contient ni les fichiers 3MF ni les images : ceux des impressions effacées sont perdus.</strong></p>
     <label class="wide">Écrivez EFFACER pour confirmer<input name="confirm" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
     <div class="actions"><button class="main">Purger</button>${cancel}</div></form>`, async f => {
@@ -1679,6 +1684,7 @@ async function purgeDialog() {
 }
 
 const ACTIONS = {
+  ...CARE_ACTIONS,
   labels: b => labelDialog(+b.dataset.id),
   restore: () => restoreBackup(),
   'open-folder': b => { inFolder = b.dataset.name ?? null; return loadLibrary(); },
@@ -1784,5 +1790,6 @@ document.addEventListener('input', e => { if (e.target.id === 'filter') { filter
   const was = S.active && S.active.id;
   await refresh();
   if (!['settings', 'import', 'qr'].includes(tab) && !$('#dialog').open && outdated()) return;     // rien à perdre : ni réglages ni import en cours
+  if (tab === 'alerts' && journal.shown <= 50 && journal.live !== liveCodes()) await loadAlerts();
   if (tab === 'history' && was !== (S.active && S.active.id)) { await loadHistory(); renderHistory(); }
 }, 5000); })();

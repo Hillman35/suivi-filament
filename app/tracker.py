@@ -12,6 +12,8 @@ import re
 import threading
 import time
 
+from . import models
+from .alerts import Alerts
 from .archive import Archive
 from .catalog import visible_color
 from .db import DB, now
@@ -100,6 +102,7 @@ class Tracker:
         self.covers = os.path.join(data_dir, "covers")
         os.makedirs(self.covers, exist_ok=True)
         self.archive = Archive(db, data_dir)
+        self.alerts = Alerts(db)
         self.on_need_file = on_need_file
         self.lock = threading.RLock()
         self.reset()
@@ -124,6 +127,7 @@ class Tracker:
             if cur:
                 self._finish(cur, "unknown", live=False)
             self.db.run("DELETE FROM slots")
+            self.alerts.close()
             self.db.run("UPDATE prints SET file_path = ''")
             self.reset()
 
@@ -149,12 +153,17 @@ class Tracker:
                 if key not in ("ams", "vt_tray", "vir_slot"):
                     self.state[key] = value
             self._merge_trays(msg)
-            if self.need_sync:
+            first = self.need_sync
+            if first:
                 if "gcode_state" not in msg or "subtask_name" not in msg:
                     return
                 self.need_sync = False
                 self._sync()
+            before = self.current()
             self._lifecycle(msg)
+            if first or "hms" in msg or "print_error" in msg:
+                s, cur = self.db.settings(), self.current() or before      # l'erreur et la fin peuvent arriver ensemble
+                self.alerts.update(self.state, cur and cur["id"], s["model"] or models.PREFIXES.get(s["serial"][:3], ""))
 
     def _started_by(self, msg):
         if str(msg.get("result", "success")).lower() != "success":

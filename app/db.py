@@ -116,6 +116,27 @@ CREATE TABLE IF NOT EXISTS barcodes (   -- codes-barres déjà associés à une 
   core_g REAL NOT NULL,
   price REAL
 );
+CREATE TABLE IF NOT EXISTS alerts (   -- journal des messages de l'imprimante (alerts.py)
+  id INTEGER PRIMARY KEY,
+  code TEXT NOT NULL,            -- 16 chiffres hexadécimaux, ou 8 pour une erreur d'impression
+  model TEXT NOT NULL DEFAULT '',
+  print_id INTEGER REFERENCES prints(id) ON DELETE SET NULL,
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS care (     -- entretiens faits (care.py) ; tâche vide : début du carnet de cette imprimante
+  id INTEGER PRIMARY KEY,
+  serial TEXT NOT NULL,
+  task TEXT NOT NULL,
+  done_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wear (     -- heures et bobines des impressions purgées, pour le carnet d'entretien
+  id INTEGER PRIMARY KEY,
+  at INTEGER NOT NULL,
+  hours REAL NOT NULL,
+  plain REAL NOT NULL,
+  abrasive REAL NOT NULL
+);
 CREATE INDEX IF NOT EXISTS usages_print ON usages(print_id);
 CREATE INDEX IF NOT EXISTS usages_spool ON usages(spool_id);
 """
@@ -150,6 +171,7 @@ DEFAULTS = {
     "backup_dir": "",  # Windows : dossier des sauvegardes automatiques ; vide pour celui de départ
     "awake": "1",      # Windows : pas de mise en veille pendant une impression
     "todo_from": "0",  # bobines effacées à cette date : les impressions d'avant ne sont plus « à compléter »
+    "care_hours": "{}",    # limites en heures choisies par la personne, par tâche d'entretien (care.py)
     "seen": "",        # l'imprimante a déjà répondu avec ces réglages
 }
 

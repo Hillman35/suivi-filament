@@ -2,10 +2,13 @@
 toutes les machines : elle passe du NAS à Windows ou au Mac, et inversement."""
 from __future__ import annotations
 
+from .care import keep_wear
 from .db import now
 from .products import Products
 
-TABLES = ("spools", "adjustments", "slots", "prints", "usages", "barcodes", "products")   # dans l'ordre des dépendances
+TABLES = ("spools", "adjustments", "slots", "prints", "usages", "barcodes", "products", "alerts", "care", "wear")   # dans l'ordre des dépendances
+
+NEWER = ("barcodes", "products", "alerts", "care", "wear")      # absentes des sauvegardes d'avant la 1.10, la 1.33 et la 1.38
 
 
 def dump(db) -> dict:
@@ -26,7 +29,7 @@ def restore(db, backup: dict) -> int:
             db.run(f"DELETE FROM {table}")
         for table in TABLES:
             known = {r["name"] for r in db.all(f"PRAGMA table_info({table})")}
-            for row in data.get(table, []) if table in ("barcodes", "products") else data[table]:   # absents des sauvegardes d'avant la 1.10 et la 1.33
+            for row in data.get(table, []) if table in NEWER else data[table]:
                 row = {k: v for k, v in row.items() if k in known}
                 if table == "prints":
                     if row.get("project_id") not in projects:
@@ -34,10 +37,12 @@ def restore(db, backup: dict) -> int:
                     row["has_cover"] = 0          # les images ne sont pas dans la sauvegarde
                     if row.get("ended_at") is None:
                         row.update(ended_at=row["started_at"], status="unknown")
+                if table == "alerts" and row.get("ended_at") is None:
+                    row["ended_at"] = row["started_at"]
                 db.run(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
         if "products" not in data:
             Products(db).gather()
-        keys = {"low_g", "scanner", "files_gb"}
+        keys = {"low_g", "scanner", "files_gb", "care_hours"}
         if not db.settings()["access_code"]:    # sinon un fichier piégé enverrait le code d'accès à une autre adresse
             keys |= {"host", "serial", "verify_tls"}
         db.set_settings({"todo_from": "0", **{r["key"]: r["value"] for r in data.get("settings", []) if r["key"] in keys | {"todo_from"}}})
@@ -60,9 +65,13 @@ def purge(db, what: str) -> list[int]:
                                    WHERE p.ended_at IS NOT NULL AND u.spool_id IS NOT NULL GROUP BY u.spool_id"""):
                     if s["grams"]:
                         db.run("INSERT INTO adjustments (spool_id, delta_g, created_at) VALUES (?, ?, ?)", (s["id"], -s["grams"], now()))
+                keep_wear(db)
             gone = [p["id"] for p in db.all("SELECT id FROM prints WHERE ended_at IS NOT NULL")]
             db.run("DELETE FROM usages WHERE print_id IN (SELECT id FROM prints WHERE ended_at IS NOT NULL)")
             db.run("DELETE FROM prints WHERE ended_at IS NOT NULL")
+            db.run("DELETE FROM alerts WHERE ended_at IS NOT NULL")
+        if what == "all":
+            db.run("DELETE FROM care"), db.run("DELETE FROM wear")
         if what in ("spools", "all"):
             db.run("UPDATE usages SET spool_id = NULL")
             db.run("UPDATE prints SET slots_snapshot = '{}'")       # un numéro de bobine peut resservir
