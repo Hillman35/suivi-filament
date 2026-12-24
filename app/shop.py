@@ -51,9 +51,9 @@ def form(name: str) -> bool | None:
     return True if re.search(r"/\s*refill", name, re.I) else False if re.search("with spool", name, re.I) else None
 
 
-def variants(html: str) -> dict[str, list[dict]]:
-    """Offres par code couleur, d'après la fiche publique : « PLA Basic - Orange (10300) / Refill / 1kg »."""
-    out: dict[str, list[dict]] = {}
+def listed(html: str) -> tuple[str, list[dict]]:
+    """Titre et variantes d'une fiche publique de la boutique, avec leur prix et leur disponibilité."""
+    title, out = "", []
     # Le retour prévu d'un article en rupture n'est que dans les données internes de la page, coupées en morceaux.
     inner = re.sub(r'"\]\)</script><script>self\.__next_f\.push\(\[1,"', "", html).replace('\\"', '"')
     back = dict(re.findall(r'\{"id":"(\d+)","price":[^{}]*?"isSoldOut":true,"eta":"(\d{13})"', inner))
@@ -66,19 +66,29 @@ def variants(html: str) -> dict[str, list[dict]]:
             for v in (group.get("hasVariant") or []) if isinstance(group, dict) else []:
                 offer = v.get("offers") or {}
                 offer = offer[0] if isinstance(offer, list) and offer else offer
-                code = re.search(r"\((\d{5})\)", str(v.get("name")))
                 number = re.search(r"[?&]id=(\d+)", str(offer.get("url")))
-                if not code or not number:
+                if not number:
                     continue
-                name = str(v["name"])
+                title = title or str(group.get("name") or "")
                 price = offer.get("price")
-                weight = re.search(r"\d+(\.\d+)?\s*k?g\b", name)
-                out.setdefault(code[1], []).append({
-                    "id": number[1], "image": str(v.get("image") or ""), "refill": form(name),
-                    "weight": weight[0] if weight else "", "currency": str(offer.get("priceCurrency") or ""),
+                out.append({
+                    "id": number[1], "name": str(v.get("name")), "image": str(v.get("image") or ""),
+                    "currency": str(offer.get("priceCurrency") or ""),
                     "price": float(price) if re.fullmatch(r"\d+(\.\d+)?", str(price)) else None,
                     "stock": str(offer.get("availability", "")).endswith("InStock"),
                     "back": int(back[number[1]]) // 1000 if number[1] in back else None})
+    return title, out
+
+
+def variants(html: str) -> dict[str, list[dict]]:
+    """Offres par code couleur, d'après la fiche publique : « PLA Basic - Orange (10300) / Refill / 1kg »."""
+    out: dict[str, list[dict]] = {}
+    for offer in listed(html)[1]:
+        name = offer.pop("name")
+        code = re.search(r"\((\d{5})\)", name)
+        if code:
+            weight = re.search(r"\d+(\.\d+)?\s*k?g\b", name)
+            out.setdefault(code[1], []).append({**offer, "refill": form(name), "weight": weight[0] if weight else ""})
     return out
 
 
@@ -149,10 +159,15 @@ class Shop:
         pages = sorted({p for p in map(page_of, missing) if p})
         with ThreadPoolExecutor(6) as pool:
             known = dict(zip(pages, pool.map(lambda p: self._page(p, FRESH)[1], pages)))
-            links = {i["code"]: next((o["image"] for o in known.get(page_of(i), {}).get(i["code"], []) if o["image"]), "")
-                     for i in missing}
-            out.update(zip(links, pool.map(self._download, links, links.values())))
+        out.update(self.pictures({i["code"]: next((o["image"] for o in known.get(page_of(i), {}).get(i["code"], []) if o["image"]), "")
+                                  for i in missing}))
         return out
+
+    def pictures(self, links: dict[str, str]) -> dict[str, bytes | None]:
+        """Petites photos de la boutique : nom de la copie sur le NAS -> adresse."""
+        os.makedirs(self.photo_dir, exist_ok=True)
+        with ThreadPoolExecutor(6) as pool:
+            return dict(zip(links, pool.map(lambda code, link: self._saved(code) or self._download(code, link), links, links.values())))
 
     def _path(self, code: str) -> str:
         return os.path.join(self.photo_dir, re.sub(r"\W", "", code))

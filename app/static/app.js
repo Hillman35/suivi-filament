@@ -724,7 +724,7 @@ async function loadHistory(more) {
 const GROUPS = {
   filaments: { spools: ['Mes bobines'], others: ['Autres marques'], catalog: ['Catalogue Bambu Lab'], shopping: ['Liste de courses'], drying: ['Séchage'], add: ['Importer une bobine'], qr: ['Générer un QR code'] },
   models: { import: ['Importer un fichier', 'Importer'], files: ['Catalogue de fichiers 3D', 'Fichiers 3D'] },
-  machine: { care: ['Carnet d\'entretien', 'Entretien'], alerts: ['Journal des messages', 'Messages'] },
+  machine: { care: ['Carnet d\'entretien', 'Entretien'], parts: ['Pièces et consommables', 'Pièces'], alerts: ['Journal des messages', 'Messages'] },
 };
 const lastTab = { filaments: 'spools', models: 'import', machine: 'care' };
 function renderTabs() {
@@ -753,6 +753,7 @@ async function show(name) {
   else if (name === 'shopping') { renderShopping.failed = false; renderShopping(); }
   else if (name === 'stats') await loadStats();
   else if (name === 'care') await loadCare();
+  else if (name === 'parts') await loadParts();
   else if (name === 'alerts') await loadAlerts();
   else if (name === 'catalog') { await loadCatalog(); if (tab === 'catalog') renderCatalog(); }
   else renderSpools();
@@ -1731,7 +1732,7 @@ async function purgeDialog() {
 }
 
 const ACTIONS = {
-  ...CARE_ACTIONS, ...SHOPPING_ACTIONS, ...DRYING_ACTIONS, ...STATS_ACTIONS, ...INTAKE_ACTIONS,
+  ...CARE_ACTIONS, ...SHOPPING_ACTIONS, ...DRYING_ACTIONS, ...STATS_ACTIONS, ...INTAKE_ACTIONS, ...PARTS_ACTIONS,
   labels: b => labelDialog(+b.dataset.id),
   restore: () => restoreBackup(),
   'open-folder': b => { inFolder = b.dataset.name ?? null; return loadLibrary(); },

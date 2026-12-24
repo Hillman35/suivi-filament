@@ -67,7 +67,7 @@ function renderCare() {
       <progress max="1" value="${t.due ? 1 : t.used}"></progress>
       <p class="small">${esc(t.how)}</p>
       <p class="small soft">${cap(t.every)}${t.limit ? `, ou toutes les ${hoursText(t.limit)}` : ''}. ${t.done.length ? `Fait le ${dayText(t.done[0].at, true)}` : 'Jamais noté'}, ${hoursText(t.hours)} d'impression depuis.</p>
-      <div class="row"><button class="${t.due ? 'main' : ''}" data-act="care-done" data-task="${t.key}">C'est fait</button><button class="link small" data-act="care-more" data-task="${t.key}">Dates et heures</button></div></article>`).join('')}</div>
+      <div class="row"><button class="${t.due ? 'main' : ''}" data-act="care-done" data-task="${t.key}">C'est fait</button><button class="link small" data-act="care-more" data-task="${t.key}">Dates et heures</button>${t.supplies.map(supplyLink).join('')}</div></article>`).join('')}</div>
     <p class="small soft after">Le carnet a commencé le ${dayText(care.start, true)}. Il ne sait pas ce qui a été fait avant : notez-le avec « Dates et heures ». Il compte ${hoursText(care.hours)} d'impression${care.first ? ` depuis le ${dayText(care.first, true)}` : ''}, seulement celles que l'application a suivies jusqu'au bout. Une bobine compte pour 1 kg de filament utilisé.</p>
     <p class="small soft">Courroies, chaussette en silicone, buse : à vérifier en cas d'usure, de défaut ou de message de l'imprimante.</p>`);
 }

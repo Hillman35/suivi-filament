@@ -185,6 +185,8 @@ DEFAULTS = {
     "kwh": "",         # prix de l'électricité en €/kWh ; vide pour celui de costs.py
     "watts": "",       # puissance moyenne choisie par la personne ; vide pour les mesures de Bambu Lab
     "care_hours": "{}",    # limites en heures choisies par la personne, par tâche d'entretien (care.py)
+    "parts_ams": "",   # AMS retenus pour les pièces de rechange, séparés par des virgules ; « none » pour aucun, vide pour celui du modèle
+    "parts_model": "", # modèle choisi pour les pièces, tant qu'aucune imprimante n'est enregistrée
     "seen": "",        # l'imprimante a déjà répondu avec ces réglages
 }
 

@@ -1,7 +1,7 @@
 {
-  "version": "1.44.0-0055",
-  "file": "SuiviFilament-1.44.0-0055.spk",
-  "md5": "dd64a93ab6cc7d850ae38e4273bcdfd9",
-  "size": 1464320,
-  "changelog": "Importer tout un stock depuis un fichier Excel ou CSV, avec un modèle à remplir. Joindre le fichier découpé à une impression dont le poids manque, utile sur les P2S, X2D et H2."
+  "version": "1.45.0-0056",
+  "file": "SuiviFilament-1.45.0-0056.spk",
+  "md5": "a41228d28d56fba13e0600df2ca55779",
+  "size": 1474560,
+  "changelog": "Nouvel onglet Pièces et consommables, dans Imprimante : les articles que Bambu Lab indique compatibles avec votre modèle, avec photo, prix, stock en ligne et bouton Acheter. Le carnet d'entretien mène à l'huile, à la graisse ou à la lame utile."
 }

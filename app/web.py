@@ -25,6 +25,7 @@ from .dsm import Sessions
 from .handoff import PORT, Handoff, lan_address
 from .intake import FIELDS, Intake, open_table, template
 from .needs import Needs
+from .parts import AMS, SOONEST, Parts
 from .printer import explain
 from .products import Products, identity
 from .safety import Safety
@@ -526,6 +527,9 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
     def photos_get():
         wanted = set(request.args.get("codes", "").split(",")[:60])
         found = shop.photos([i for i in catalog.current["items"] if i["code"] in wanted])
+        numbers = [w[5:] for w in wanted if re.fullmatch(r"piece\d{1,24}", w)]
+        if numbers:
+            found.update(shop.pictures({f"piece{n}": link for n, link in spares.images(numbers).items()}))
         return jsonify({code: data and {"type": image_type(data), "data": base64.b64encode(data).decode()}
                         for code, data in found.items()})
 
@@ -534,6 +538,42 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
         wanted = set(request.args.get("codes", "").split(",")[:60])
         return jsonify(shop.offers([i for i in catalog.current["items"] if i["code"] in wanted],
                                     request.args.get("max_age", FRESH, type=int)))
+
+    spares = Parts(os.path.dirname(tracker.covers))
+
+    def spare_devices():
+        """Imprimante enregistrée, ou à défaut le modèle choisi dans l'onglet, et les AMS de la personne."""
+        s, own = db.settings(), printer.model()
+        model = own or s["parts_model"]
+        ams = [a for a in s["parts_ams"].split(",") if a in AMS] if s["parts_ams"] else ["AMS lite"] if model in ("A1", "A1 mini") else []
+        return own, model, ams
+
+    @app.get("/api/parts")
+    def parts_get():
+        own, model, ams = spare_devices()
+        return jsonify({**spares.view(model, ams), "own": own, "model": model, "ams_choices": list(AMS), "models": sorted(set(models.CODES.values()))})
+
+    @app.put("/api/parts")
+    def parts_set():
+        data, new = body(), {}
+        if "ams" in data:
+            if not isinstance(data["ams"], list) or any(a not in AMS for a in data["ams"]):
+                bad("Modèle d'AMS inconnu.")
+            new["parts_ams"] = ",".join(data["ams"]) or "none"
+        if "model" in data:
+            if data["model"] not in set(models.CODES.values()):
+                bad("Modèle d'imprimante inconnu.")
+            new["parts_model"] = data["model"]
+        db.set_settings(new)
+        return jsonify(ok=True)
+
+    @app.post("/api/parts/refresh")
+    def parts_refresh():
+        _, model, ams = spare_devices()
+        if not model:
+            bad("Choisissez d'abord un modèle d'imprimante.")
+        spares.start(model, ams, SOONEST)
+        return parts_get()
 
     def unpriced():
         """Bobines Bambu Lab en stock dont le prix manque."""
@@ -785,7 +825,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
     def settings_get():
         s = db.settings()
         code = s.pop("access_code")
-        s.pop("sd_keep"), s.pop("files_dir"), s.pop("control_key"), s.pop("backup_dir"), s.pop("share_seen"), s.pop("scan_found"), s.pop("care_hours"), s.pop("kwh"), s.pop("watts"), s.pop("products_ready", None)
+        s.pop("sd_keep"), s.pop("files_dir"), s.pop("control_key"), s.pop("backup_dir"), s.pop("share_seen"), s.pop("scan_found"), s.pop("care_hours"), s.pop("kwh"), s.pop("watts"), s.pop("parts_ams"), s.pop("parts_model"), s.pop("products_ready", None)
         return jsonify({**s, "label_hint": f"http://{lan_address(s['host']) or '127.0.0.1'}:{PORT}", "model": printer.model(), "costs": {**costs.view(), "unpriced": len(unpriced())}, "has_code": bool(code), "files": tracker.archive.usage(), "files_choices": CHOICES, "backups": auto and auto.view(), "safeties": safety.view(),
                         "counts": {t: db.one(f"SELECT COUNT(*) n FROM {t}")["n"] for t in ("spools", "prints")}})
 

@@ -15,6 +15,13 @@ WEEK, MONTH, QUARTER = 7, 30, 90        # jours
 DAY = 86400
 ABRASIVE = re.compile(r"(CF|GF)\d*\b", re.I)       # fibres de carbone ou de verre
 OIL, GREASE = "huile Bambu Lab", "graisse Bambu Lab"
+# Article de la boutique Bambu Lab utile à une tâche (parts.py). L'onglet Pièces ne montre que ceux prévus pour le modèle.
+SUPPLIES = {"cutter": "replacement-filament-cutter", "ptfe": "ptfe-tubes", "filter": "activated-carbon-air-filter-x1-p1-series"}
+
+
+def supplies(key: str, how: str) -> list[str]:
+    return [h for h, on in (("lubricant-oil", OIL in how or how == IDLERS), ("lubricant-grease", GREASE in how), (SUPPLIES.get(key), key in SUPPLIES)) if on]
+
 
 # clé : (nom, comment faire, jours, bobines ordinaires, bobines abrasives, fréquence écrite)
 FANS = ("Ventilateurs de la tête", "Retirez la poussière et les brins de filament du ventilateur de pièce et de celui de la buse.", WEEK, None, None, "chaque semaine")
@@ -148,7 +155,7 @@ class Care:
             if limit:
                 parts.append((hours / limit, "hours", limit - hours))
             used, unit, left = max(parts)
-            tasks.append({"key": key, "name": name, "how": how, "every": every, "hours": round(hours, 1), "limit": limit,
+            tasks.append({"key": key, "name": name, "how": how, "supplies": supplies(key, how), "every": every, "hours": round(hours, 1), "limit": limit,
                           "done": done.get(key, [])[::-1][:10], "asked": key in asked, "due": used >= 1 or key in asked,
                           "used": round(min(max(used, 0), 1), 3), "unit": unit, "left": round(left, 1)})
         tasks.sort(key=lambda t: (not t["due"], -t["used"]))
