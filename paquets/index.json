@@ -1,7 +1,7 @@
 {
-  "version": "1.32.0-0043",
-  "file": "SuiviFilament-1.32.0-0043.spk",
-  "md5": "f550911dd966b84e36d918e56bebc5f1",
+  "version": "1.33.0-0044",
+  "file": "SuiviFilament-1.33.0-0044.spk",
+  "md5": "0b05c6cd5ba839ef61e5a1cd7a6c422e",
   "size": 1024000,
-  "changelog": "Dans l'onglet Fichiers, une pastille rouge signale les fichiers pour lesquels il manque des filaments. Un appui sur « Il manque … filaments » affiche la liste, avec les liens pour les acheter."
+  "changelog": "Les onglets sont regroupés : Filaments (Mes bobines, Catalogue Bambu Lab, Autres marques), Impression 3D (Importer un fichier, Catalogue de fichiers 3D) et Historique. Autres marques est un nouveau catalogue pour vos filaments non Bambu."
 }

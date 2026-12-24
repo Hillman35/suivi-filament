@@ -51,7 +51,7 @@ class AutoBackup:
                     if not os.path.isdir(self.share):
                         raise OSError("dossier partagé absent")
                     os.makedirs(folder, exist_ok=True)
-                if not (data["data"]["spools"] or data["data"]["prints"]):
+                if not any(data["data"][t] for t in ("spools", "prints", "products")):
                     self.error = ""
                     return False
                 os.makedirs(folder, exist_ok=True)

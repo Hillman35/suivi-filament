@@ -62,5 +62,5 @@ def test_deposited_files(nas, tmp_path):
 def test_folder_is_there_from_the_start(nas):
     db, share, auto, c = nas
     share.mkdir()
-    db.run("DELETE FROM slots"), db.run("DELETE FROM spools")
+    db.run("DELETE FROM slots"), db.run("DELETE FROM spools"), db.run("DELETE FROM products")
     assert not auto.run() and os.listdir(share) == [autobackup.SUBFOLDER] and os.listdir(share / autobackup.SUBFOLDER) == []

@@ -101,6 +101,11 @@ nav { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin: 26
 nav button { border: 0; background: none; border-radius: 0; padding: 8px 0 10px; color: var(--soft); border-bottom: 3px solid transparent; }
 nav button[aria-selected=true] { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
 nav b { background: var(--warn-bg); color: var(--warn); border-radius: 99px; padding: 1px 8px; font-size: .8rem; }
+#subtabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; }
+#subtabs button { border-radius: 99px; padding: 6px 16px; color: var(--soft); }
+#subtabs button[aria-selected=true] { color: var(--ink); font-weight: 600; border-color: var(--accent); }
+.short { display: none; }
+@media (max-width: 560px) { .short { display: inline; } #subtabs { gap: 6px; } #subtabs button { padding: 6px 11px; font-size: .9rem; white-space: nowrap; } }
 .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
 .bar .grow { flex: 1; min-width: 160px; }
 input, select { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px; min-height: 42px; }
@@ -119,7 +124,7 @@ input, select { width: 100%; background: var(--panel); border: 1px solid var(--l
 .grams { font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .archived { opacity: .6; }
 .drop p:last-child { margin-bottom: 0; }
-@media (max-width: 560px) { nav { gap: 10px; justify-content: space-between; overflow-x: auto; } nav button { font-size: .94rem; white-space: nowrap; flex: none; padding-inline: 0; } nav .long { display: none; } }
+@media (max-width: 560px) { nav { gap: 10px; justify-content: space-between; overflow-x: auto; } nav button { font-size: .94rem; white-space: nowrap; flex: none; padding-inline: 0; } .long { display: none; } }
 .empty { text-align: center; padding: 46px 20px; border: 1px dashed var(--line); border-radius: 12px; }
 
 .print { display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
@@ -276,3 +281,4 @@ a.button.main { background: var(--accent); border-color: var(--accent); color: v
 .badge { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--bg); z-index: 1; background: #35c46a; }
 .badge.unsure { background: var(--bg); box-shadow: inset 0 0 0 3px #35c46a; }
 .badge.lack { background: #e5484d; }
+#ref-list .shop { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }

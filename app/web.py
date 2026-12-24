@@ -22,6 +22,7 @@ from .dsm import Sessions
 from .handoff import PORT, Handoff, lan_address
 from .needs import Needs
 from .printer import explain
+from .products import Products, identity
 from .safety import Safety
 from .shop import FRESH, Shop, image_type
 from .threemf import picture
@@ -176,6 +177,38 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
             spools=[{**s, "color_code": catalog.code(s)} for s in db.spools()], active=active[0] if active else None, month=month, todo=todo,
             low_g=float(s["low_g"]), actions=actions, keep_files=s["files_gb"] != "0", scanner=s["scanner"] == "1")
 
+    # ---------------------------------------------------------------- autres marques (products.py)
+
+    products = Products(db)
+
+    def in_products(work):
+        try:
+            return work()
+        except ValueError as error:
+            return bad(str(error))
+
+    @app.get("/api/products")
+    def products_get():
+        return jsonify(products.view())
+
+    @app.post("/api/products")
+    def product_add():
+        return jsonify(id=in_products(lambda: products.add(spool_fields(body())))), 201
+
+    @app.patch("/api/products/<int:product_id>")
+    def product_edit(product_id):
+        return jsonify(spools=in_products(lambda: products.edit(need("products", product_id), spool_fields(body(), partial=True))))
+
+    @app.delete("/api/products/<int:product_id>")
+    def product_delete(product_id):
+        need("products", product_id)
+        db.run("DELETE FROM products WHERE id = ?", (product_id,))
+        return jsonify(ok=True)
+
+    @app.post("/api/products/<int:product_id>/stock")
+    def product_stock(product_id):
+        return jsonify(db.spool(products.stock(need("products", product_id)))), 201
+
     # ---------------------------------------------------------------- bobines
 
     @app.post("/api/spools")
@@ -196,15 +229,18 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
                 db.assign_slot(slot_no(data["slot"]), spool_id)
             if data.get("barcode"):
                 barcodes.learn(data["barcode"], db.spool(spool_id))
+            products.learn(db.spool(spool_id))
         return jsonify(db.spool(spool_id)), 201
 
     @app.patch("/api/spools/<int:spool_id>")
     def spool_edit(spool_id):
-        need("spools", spool_id)
+        before = need("spools", spool_id)
         f = spool_fields(body(), partial=True)
         with db:
             if f:
                 db.run(f"UPDATE spools SET {', '.join(k + ' = ?' for k in f)} WHERE id = ?", (*f.values(), spool_id))
+                if identity(before) != identity({**before, **f}):      # une référence supprimée ne revient pas toute seule
+                    products.learn(db.spool(spool_id))
             if f.get("archived"):
                 db.run("DELETE FROM slots WHERE spool_id = ?", (spool_id,))
         return jsonify(db.spool(spool_id))
@@ -586,7 +622,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
     def settings_get():
         s = db.settings()
         code = s.pop("access_code")
-        s.pop("sd_keep"), s.pop("files_dir"), s.pop("control_key"), s.pop("backup_dir"), s.pop("share_seen"), s.pop("scan_found")
+        s.pop("sd_keep"), s.pop("files_dir"), s.pop("control_key"), s.pop("backup_dir"), s.pop("share_seen"), s.pop("scan_found"), s.pop("products_ready", None)
         return jsonify({**s, "model": printer.model(), "has_code": bool(code), "files": tracker.archive.usage(), "files_choices": CHOICES, "backups": auto and auto.view(), "safeties": safety.view(),
                         "counts": {t: db.one(f"SELECT COUNT(*) n FROM {t}")["n"] for t in ("spools", "prints")}})
 

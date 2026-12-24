@@ -613,14 +613,14 @@ async function refresh() {
   catch (e) {
     const out = e instanceof NoSession;
     if (out || (DSM && !S)) {
-      S = null; $('nav').hidden = true; $('#view').innerHTML = ''; delete $('#view').dataset.html; delete $('#printer').dataset.html;
+      S = null; $('nav').hidden = $('#subtabs').hidden = true; $('#view').innerHTML = ''; delete $('#view').dataset.html; delete $('#printer').dataset.html;
       $('#gear').hidden = true; $('#printer').hidden = false;
       $('#printer').innerHTML = out ? `<p>Connectez-vous à DSM, puis rouvrez cette page.</p><p><a href="/" target="_top">Ouvrir DSM</a></p><p class="small soft">${esc(e.message)}</p>`
         : `<p>${esc(e.message)}</p>`;
     } else toast('Application injoignable. Nouvel essai en cours.');
     return;
   }
-  $('#gear').hidden = false; $('nav').hidden = tab === 'settings';
+  $('#gear').hidden = false; renderTabs();
   renderPrinter();
   if (tab === 'files' && library) renderFiles();
   if (tab === 'spools') renderSpools();
@@ -632,15 +632,32 @@ async function loadHistory(more) {
   const page = await api('GET', `/api/prints?offset=${more ? history.prints.length : 0}`);
   history = { prints: more ? history.prints.concat(page.prints) : page.prints, more: page.more };
 }
+/* Sous-onglets : [nom, nom court pour un téléphone]. Chaque groupe rouvre le dernier consulté. */
+const GROUPS = {
+  filaments: { spools: ['Mes bobines'], catalog: ['Catalogue Bambu Lab', 'Bambu Lab'], others: ['Autres marques'] },
+  models: { import: ['Importer un fichier', 'Importer'], files: ['Catalogue de fichiers 3D', 'Fichiers 3D'] },
+};
+const lastTab = { filaments: 'spools', models: 'import' };
+function renderTabs() {
+  const group = Object.keys(GROUPS).find(g => tab in GROUPS[g]), box = $('#subtabs');
+  if (group) lastTab[group] = tab;
+  $('nav').hidden = tab === 'settings'; box.hidden = !group;
+  if (group && box.dataset.group !== group) {
+    box.dataset.group = group; box.setAttribute('aria-label', $(`[data-group=${group}]`).textContent);
+    box.innerHTML = Object.entries(GROUPS[group]).map(([k, [name, short]]) => `<button role="tab" data-tab="${k}">${short ? `<span class="long">${name}</span><span class="short">${short}</span>` : name}</button>`).join('');
+  }
+  document.querySelectorAll('nav [data-group]').forEach(b => b.setAttribute('aria-selected', b.dataset.group === group));
+  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+}
 async function show(name) {
   tab = name;
-  $('nav').hidden = name === 'settings';
   renderPrinter();
-  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
+  renderTabs();
   if (name === 'history') { await loadHistory(); renderHistory(); }
   else if (name === 'settings') await renderSettings();
   else if (name === 'import') renderImport();
   else if (name === 'files') await loadLibrary();
+  else if (name === 'others') await loadProducts();
   else if (name === 'catalog') { await loadCatalog(); if (tab === 'catalog') renderCatalog(); }
   else renderSpools();
 }
@@ -648,6 +665,7 @@ async function changed(text) {
   $('#dialog').close();
   if (tab === 'history') await loadHistory();
   if (tab === 'files') await loadLibrary();
+  if (tab === 'others') await loadProducts();
   await refresh();
   if (text) toast(text);
 }
@@ -1016,6 +1034,42 @@ function renderCatalog() {
   rangeWatch = new IntersectionObserver(seen => seen.filter(x => x.isIntersecting).forEach(x => { rangeWatch.unobserve(x.target); const codes = x.target.dataset.codes.split(','); askPhotos(codes); askOffers(codes); }), { rootMargin: '200px' });
   list.querySelectorAll('.range').forEach(x => rangeWatch.observe(x));
 }
+/* ------------------------------------------------------------ Autres marques : références de la personne */
+let products = [], otherWords = '';
+async function loadProducts() {
+  products = await api('GET', '/api/products');
+  if (tab === 'others') renderProducts();
+}
+function renderProducts() {
+  if (!$('#ref-list')) {
+    setHtml(`<div class="bar"><input id="ref-words" class="grow" type="search" placeholder="Chercher une marque, une matière, une couleur" aria-label="Chercher dans les autres marques" value="${esc(otherWords)}">
+      <button class="main" data-act="new-ref">Ajouter<span class="long"> une référence</span></button></div><div id="ref-list"></div>`);
+    $('#ref-words').oninput = e => { otherWords = e.target.value; renderProducts(); };
+  }
+  const want = plain(otherWords).split(/\s+/).filter(Boolean), groups = new Map();
+  for (const p of products.filter(p => want.every(w => plain(`${p.brand} ${spoolName(p)}`).includes(w)))) groups.set(p.brand, [...(groups.get(p.brand) || []), p]);
+  $('#ref-list').innerHTML = [...groups].map(([brand, items]) => `<section class="range"><h2>${esc(brand || 'Marque non précisée')}</h2><div class="spools">${items.map(p => `<div class="color ${p.count ? 'have' : ''}"><i class="dot" style="background:${color(p.color_hex)}"></i><div>
+      <strong>${esc(p.color_name || spoolKind(p))}</strong>${p.color_name ? ` <span class="small soft">${esc(spoolKind(p))}</span>` : ''}
+      <div class="small ${p.count ? 'ok' : 'soft'}">${p.count ? `Chez moi : ${count(p.count, 'bobine')}, ${grams(p.grams)}` : 'Pas chez moi'}</div></div>
+      <div class="shop"><button data-act="stock-ref" data-id="${p.id}" aria-label="Ajouter au stock une bobine ${esc(`${p.brand} ${spoolName(p)}`)}">Ajouter au stock</button><button data-act="edit-ref" data-id="${p.id}" aria-label="Modifier ${esc(`${p.brand} ${spoolName(p)}`)}">Modifier</button></div></div>`).join('')}</div></section>`).join('')
+    || (products.length ? '<div class="empty"><p>Aucune référence ne correspond.</p></div>' : '<div class="empty"><p>Aucun filament d\'une autre marque pour le moment.</p><p class="soft">Enregistrez ici vos références, par exemple R3D ou eSUN. Une bobine d\'une autre marque ajoutée à votre stock y apparaît aussi.</p></div>');
+}
+function refForm(p) {
+  const v = p || { material: 'PLA', color_hex: '1F8A70', initial_g: 1000, core_g: 250 }, brands = [...new Set(products.map(x => x.brand).filter(Boolean))];
+  open(`<h2>${p ? 'Modifier la référence' : 'Ajouter une référence'}</h2><form>
+    <label>Marque<input name="brand" list="brands" required placeholder="R3D, eSUN" value="${esc(v.brand)}"><datalist id="brands">${brands.map(b => `<option value="${esc(b)}">`).join('')}</datalist></label>
+    <label>Matière<input name="material" list="mats" required value="${esc(v.material)}"><datalist id="mats">${MATERIALS.map(m => `<option value="${m}">`).join('')}</datalist></label>
+    <label>Variante<input name="variant" placeholder="Mat, Silk" value="${esc(v.variant)}"></label>
+    <label>Nom de la couleur<input name="color_name" value="${esc(v.color_name)}"></label>
+    <label>Couleur<input name="color_hex" type="color" value="${color(v.color_hex)}"></label>
+    <label>Prix (€)<input name="price" inputmode="decimal" value="${esc(v.price)}"></label>
+    <label>Filament par bobine (g)<input name="initial_g" inputmode="decimal" required value="${v.initial_g}"></label>
+    <label>Bobine vide (g)<input name="core_g" inputmode="decimal" required value="${v.core_g}"></label>
+    ${p && p.count ? '<p class="wide small soft">La marque, la matière et la couleur seront aussi corrigées sur vos bobines de cette référence.</p>' : ''}
+    <div class="actions"><button class="main">Enregistrer</button>${p ? `<button type="button" class="danger" data-act="del-ref" data-id="${p.id}">Supprimer</button>` : ''}${cancel}</div></form>`,
+  async f => { await api(p ? 'PATCH' : 'POST', p ? `/api/products/${p.id}` : '/api/products', f); await changed('Référence enregistrée'); });
+}
+const refById = b => products.find(p => p.id === +b.dataset.id);
 const readAt = code => { const s = shopOffers[code]; return s && s.read ? `Stock en ligne lu le ${new Date(s.at * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : ''; };
 let checkedAt = 0;
 let rangeWatch = null;
@@ -1359,7 +1413,7 @@ function fileDialog(file, data, placed) {
     ${data.sliced ? '' : '<p class="small soft">Ce fichier n\'est pas découpé, il n\'indique donc aucun poids. Découpez-le dans Bambu Studio et exportez le plateau découpé pour l\'avoir, ou saisissez le poids ci-dessous.</p>'}
     ${data.sliced && data.total > data.plates.length ? `<p class="small warn">Seulement ${data.plates.length} plateau(x) sur ${data.total} sont découpés dans ce fichier. Les autres ne sont pas comptés.</p>` : ''}
     <div id="needs"></div><div id="buy"></div><div id="studio" role="status">${placed ? `<p class="small soft">${esc(placed.folder ? `Rangé dans ${placed.folder}.` : 'Sans dossier.')}</p>` : ''}</div>
-    ${Scan.phone ? '<p class="small soft">Vous pouvez importer ce fichier ici, puis l\'envoyer vers Bambu Studio depuis l\'ordinateur, avec l\'onglet Fichiers.</p>' : ''}
+    ${Scan.phone ? '<p class="small soft">Vous pouvez importer ce fichier ici, puis l\'envoyer vers Bambu Studio depuis l\'ordinateur, dans Impression 3D, Catalogue de fichiers 3D.</p>' : ''}
     <div class="actions">${Scan.phone ? '' : '<button type="button" class="main" id="send">Envoyer vers Bambu Studio</button>'}${placed ? '' : `<button type="button" class="${Scan.phone ? 'main' : ''}" id="import">Importer</button>`}<button type="button" data-act="check-file">Autre fichier</button><button type="button" class="push" data-act="close">Fermer</button></div>`);
   $('#dialog').addEventListener('close', () => pictures.forEach(p => URL.revokeObjectURL(p.url)), { once: true });
   // Un fichier déjà rangé garde sa place : l'envoi ne redemande rien.
@@ -1404,7 +1458,7 @@ async function purgeDialog() {
   open(`<h2>Purger la base</h2><form>
     ${choice('history', 'L\'historique seulement', `${cap(count(counts.prints, 'impression'))} et leurs fichiers découpés. Vos bobines gardent leur poids restant.`)}
     ${choice('spools', 'Les bobines seulement', `${cap(count(counts.spools, 'bobine'))}. L'historique reste, sans dire quelle bobine a servi.`)}
-    ${choice('all', 'Tout', `Bobines, historique, codes-barres associés et copies 3MF. Les fichiers rangés dans un dossier restent.`)}
+    ${choice('all', 'Tout', `Bobines, historique, catalogue Autres marques, codes-barres associés et copies 3MF. Les fichiers rangés dans un dossier restent.`)}
     <p class="wide small">Les réglages et la connexion à l'imprimante sont conservés, ainsi que l'impression en cours. Une sauvegarde est gardée juste avant, pour revenir en arrière. <strong>Elle ne contient ni les fichiers 3MF ni les images : ceux des impressions effacées sont perdus.</strong></p>
     <label class="wide">Écrivez EFFACER pour confirmer<input name="confirm" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
     <div class="actions"><button class="main">Purger</button>${cancel}</div></form>`, async f => {
@@ -1452,6 +1506,10 @@ const ACTIONS = {
   slot: async b => slotDialog(+b.dataset.slot),
   spool: b => spoolDetail(byId(+b.dataset.id)),
   'new-spool': () => spoolForm(null),
+  'new-ref': () => refForm(null),
+  'edit-ref': b => refForm(refById(b)),
+  'del-ref': b => { const p = refById(b); confirmBox('Supprimer cette référence ?', `${p.brand} ${spoolName(p)} quittera ce catalogue. ${p.count ? 'Vos bobines restent dans votre stock.' : ''}`, 'Supprimer', async () => { await api('DELETE', `/api/products/${p.id}`); await changed('Référence supprimée'); }); },
+  'stock-ref': async b => { const p = refById(b); b.disabled = true; try { await api('POST', `/api/products/${p.id}/stock`); await changed(`Bobine neuve ajoutée au stock, ${grams(p.initial_g)}`); } finally { b.disabled = false; } },
   'edit-spool': b => spoolForm(byId(+b.dataset.id)),
   archived: () => { showArchived = !showArchived; renderSpools(); },
   archive: async b => { const s = byId(+b.dataset.id); await api('PATCH', `/api/spools/${s.id}`, { archived: !s.archived }); await changed(s.archived ? 'Bobine désarchivée' : 'Bobine archivée'); },
@@ -1481,6 +1539,7 @@ document.addEventListener('click', guard(async e => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.tab) await show(b.dataset.tab);
+  else if (b.dataset.group) await show(lastTab[b.dataset.group]);
   else if (b.dataset.pick) await onPick(+b.dataset.pick);
   else if (b.dataset.act) await ACTIONS[b.dataset.act](b);
 }));

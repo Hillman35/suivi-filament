@@ -23,6 +23,18 @@ CREATE TABLE IF NOT EXISTS spools (
   archived INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS products (   -- catalogue « Autres marques » (products.py)
+  id INTEGER PRIMARY KEY,
+  brand TEXT NOT NULL,
+  material TEXT NOT NULL,
+  variant TEXT NOT NULL DEFAULT '',
+  color_name TEXT NOT NULL DEFAULT '',
+  color_hex TEXT NOT NULL DEFAULT '888888',
+  initial_g REAL NOT NULL,
+  core_g REAL NOT NULL DEFAULT 250,
+  price REAL,
+  created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS adjustments (
   id INTEGER PRIMARY KEY,
   spool_id INTEGER NOT NULL REFERENCES spools(id) ON DELETE CASCADE,

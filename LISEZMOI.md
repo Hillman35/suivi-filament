@@ -84,7 +84,7 @@ Les copies occupent 5 Go au maximum, à changer dans les **Réglages**. Au-delà
 
 ### Ranger par dossier
 
-Après la vérification d'un fichier 3MF, **Importer** et **Envoyer vers Bambu Studio** demandent le dossier de destination (Figurines, Bureau, Garage..., à créer sur place si besoin) et le nom du fichier. Fermer sans choisir n'enregistre rien. L'onglet **Fichiers** montre ces dossiers : créer, renommer, supprimer, déplacer ou renommer un fichier, le rouvrir, l'enregistrer ou l'effacer. Supprimer un dossier n'efface aucun fichier 3MF, ils passent dans **Sans dossier**.
+Après la vérification d'un fichier 3MF, **Importer** et **Envoyer vers Bambu Studio** demandent le dossier de destination (Figurines, Bureau, Garage..., à créer sur place si besoin) et le nom du fichier. Fermer sans choisir n'enregistre rien. **Impression 3D**, **Catalogue de fichiers 3D** montre ces dossiers : créer, renommer, supprimer, déplacer ou renommer un fichier, le rouvrir, l'enregistrer ou l'effacer. Supprimer un dossier n'efface aucun fichier 3MF, ils passent dans **Sans dossier**.
 
 Ce sont de vrais sous-dossiers du dossier des copies : vous pouvez aussi les gérer dans File Station ou l'Explorateur, l'application suit. Un fichier importé ou rangé ne compte pas dans la place maximale et n'est jamais effacé tout seul, même par une purge. Un même contenu importé deux fois n'est gardé qu'une fois, dans le dernier dossier choisi.
 
@@ -108,19 +108,23 @@ L'application ne supprime rien pendant une impression, ne formate pas la carte e
 
 La fiche d'une bobine propose les gammes et couleurs publiées par Bambu Lab avec Bambu Studio, sur GitHub. Le NAS cherche une nouvelle version au plus une fois par semaine, ou avec **Actualiser**. Sans accès à Internet, la copie livrée avec l'application est utilisée.
 
-L'onglet **Catalogue Bambu** montre toutes les couleurs, celles que vous avez en stock, et un lien vers leur page dans la boutique européenne. Le stock en ligne est affiché séparément pour la recharge et la version avec bobine. **Vérifier le stock en ligne** le relit tout de suite, au plus une fois par minute.
+**Filaments**, **Catalogue Bambu Lab** montre toutes les couleurs, celles que vous avez en stock, et un lien vers leur page dans la boutique européenne. Le stock en ligne est affiché séparément pour la recharge et la version avec bobine. **Vérifier le stock en ligne** le relit tout de suite, au plus une fois par minute.
 
 Les photos des couleurs appartiennent à Bambu Lab. Elles ne sont ni dans ce dépôt ni dans le paquet : le NAS lit une petite version de chacune sur la boutique, une seule fois, pour votre usage.
 
+## Autres marques
+
+**Filaments**, **Autres marques** est un catalogue que vous remplissez vous-même : marque, matière, couleur, poids et prix. **Ajouter au stock** crée une bobine neuve de la référence dans **Mes bobines**. Une bobine d'une autre marque que Bambu Lab, ajoutée au stock, entre aussi dans ce catalogue. Corriger une référence corrige ses bobines ; la supprimer ne touche pas au stock.
+
 ## Scanner les codes-barres
 
-Dans **Bobines**, **Scanner** ouvre l'appareil photo du téléphone (ou un choix de photo sur ordinateur). Le code est lu dans le navigateur, la photo n'est pas envoyée au NAS. Un lecteur USB ou Bluetooth qui écrit comme un clavier convient aussi : déclarez-le et essayez-le dans les **Réglages**, puis scannez directement sur la page Bobines.
+Dans **Mes bobines**, **Scanner** ouvre l'appareil photo du téléphone (ou un choix de photo sur ordinateur). Le code est lu dans le navigateur, la photo n'est pas envoyée au NAS. Un lecteur USB ou Bluetooth qui écrit comme un clavier convient aussi : déclarez-le et essayez-le dans les **Réglages**, puis scannez directement sur cette page.
 
 Bambu Lab ne publie pas ses codes-barres. La liste livrée vient de l'[Open Filament Database](https://github.com/SimplyPrint/open-filament-database) (licence MIT) et ne couvre pas toutes les couleurs. Un code inconnu est retenu dès la première bobine enregistrée avec lui, quelle que soit la marque. `python3 outils/codes_barres.py` prépare une liste à jour. Les licences des éléments d'autres auteurs sont dans `app/LICENCES.md`.
 
 ## Importer un fichier 3MF
 
-Dans l'onglet **Importer un fichier**, choisissez votre 3MF ou déposez-le. Vous pouvez aussi le déposer sur n'importe quelle page de l'application. L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur. Rien n'est enregistré tant que vous n'avez pas choisi **Importer** ou **Envoyer vers Bambu Studio**. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées, plateau par plateau.
+Dans **Impression 3D**, **Importer un fichier**, choisissez votre 3MF ou déposez-le. Vous pouvez aussi le déposer sur n'importe quelle page de l'application. L'application compare les filaments du fichier avec votre stock. Le fichier est lu dans le navigateur. Rien n'est enregistré tant que vous n'avez pas choisi **Importer** ou **Envoyer vers Bambu Studio**. Seul un fichier découpé contient les poids ; sinon, seules les matières et les couleurs sont comparées, plateau par plateau.
 
 L'image de l'objet est celle que Bambu Studio enregistre dans le fichier. S'il n'y en a pas, l'application le dit.
 

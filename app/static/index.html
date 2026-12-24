@@ -17,12 +17,11 @@
 <main>
   <section id="printer" aria-label="Sur l'imprimante"></section>
   <nav role="tablist">
-    <button role="tab" data-tab="spools">Bobines</button>
-    <button role="tab" data-tab="catalog">Catalogue<span class="long"> Bambu</span></button>
-    <button role="tab" data-tab="import">Importer<span class="long"> un fichier</span></button>
-    <button role="tab" data-tab="files">Fichiers</button>
+    <button role="tab" data-group="filaments">Filaments</button>
+    <button role="tab" data-group="models">Impression 3D</button>
     <button role="tab" data-tab="history">Historique <b id="todo" hidden></b></button>
   </nav>
+  <div id="subtabs" role="tablist"></div>
   <section id="view" role="tabpanel"></section>
 </main>
 <dialog id="dialog"></dialog>

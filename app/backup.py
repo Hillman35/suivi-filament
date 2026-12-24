@@ -3,14 +3,15 @@ toutes les machines : elle passe du NAS à Windows ou au Mac, et inversement."""
 from __future__ import annotations
 
 from .db import now
+from .products import Products
 
-TABLES = ("spools", "adjustments", "slots", "prints", "usages", "barcodes")   # dans l'ordre des dépendances
+TABLES = ("spools", "adjustments", "slots", "prints", "usages", "barcodes", "products")   # dans l'ordre des dépendances
 
 
 def dump(db) -> dict:
     with db:
         data = {t: db.all(f"SELECT * FROM {t}") for t in TABLES}
-        data["settings"] = [r for r in db.all("SELECT * FROM settings") if r["key"] not in ("access_code", "control_key", "mode", "scan_found")]
+        data["settings"] = [r for r in db.all("SELECT * FROM settings") if r["key"] not in ("access_code", "control_key", "mode", "scan_found", "products_ready")]
     return {"application": "suivi-filament", "format": 1, "date": now(), "data": data}
 
 
@@ -25,7 +26,7 @@ def restore(db, backup: dict) -> int:
             db.run(f"DELETE FROM {table}")
         for table in TABLES:
             known = {r["name"] for r in db.all(f"PRAGMA table_info({table})")}
-            for row in data.get(table, []) if table == "barcodes" else data[table]:   # absents des sauvegardes d'avant la 1.10
+            for row in data.get(table, []) if table in ("barcodes", "products") else data[table]:   # absents des sauvegardes d'avant la 1.10 et la 1.33
                 row = {k: v for k, v in row.items() if k in known}
                 if table == "prints":
                     if row.get("project_id") not in projects:
@@ -34,6 +35,8 @@ def restore(db, backup: dict) -> int:
                     if row.get("ended_at") is None:
                         row.update(ended_at=row["started_at"], status="unknown")
                 db.run(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+        if "products" not in data:
+            Products(db).gather()
         keys = {"low_g", "scanner", "files_gb"}
         if not db.settings()["access_code"]:    # sinon un fichier piégé enverrait le code d'accès à une autre adresse
             keys |= {"host", "serial", "verify_tls"}
@@ -69,5 +72,6 @@ def purge(db, what: str) -> list[int]:
         if what == "all":
             db.run("UPDATE prints SET project_id = NULL, project_set = 0")
             db.run("DELETE FROM barcodes")
+            db.run("DELETE FROM products")
             db.run("DELETE FROM projects WHERE file_key NOT IN (SELECT key FROM files WHERE pinned = 1)")      # rangés par la personne
     return gone
