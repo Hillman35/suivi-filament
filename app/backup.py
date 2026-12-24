@@ -6,9 +6,9 @@ from .care import keep_wear
 from .db import now
 from .products import Products
 
-TABLES = ("spools", "adjustments", "slots", "prints", "usages", "barcodes", "products", "alerts", "care", "wear")   # dans l'ordre des dépendances
+TABLES = ("spools", "adjustments", "slots", "prints", "usages", "barcodes", "products", "minimums", "alerts", "care", "wear")   # dans l'ordre des dépendances
 
-NEWER = ("barcodes", "products", "alerts", "care", "wear")      # absentes des sauvegardes d'avant la 1.10, la 1.33 et la 1.38
+NEWER = ("barcodes", "products", "minimums", "alerts", "care", "wear")      # absentes des sauvegardes d'avant la 1.10, la 1.33, la 1.38 et la 1.40
 
 
 def dump(db) -> dict:
@@ -71,7 +71,7 @@ def purge(db, what: str) -> list[int]:
             db.run("DELETE FROM prints WHERE ended_at IS NOT NULL")
             db.run("DELETE FROM alerts WHERE ended_at IS NOT NULL")
         if what == "all":
-            db.run("DELETE FROM care"), db.run("DELETE FROM wear")
+            db.run("DELETE FROM care"), db.run("DELETE FROM wear"), db.run("DELETE FROM minimums")
         if what in ("spools", "all"):
             db.run("UPDATE usages SET spool_id = NULL")
             db.run("UPDATE prints SET slots_snapshot = '{}'")       # un numéro de bobine peut resservir

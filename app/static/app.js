@@ -147,6 +147,8 @@ function renderPrinter() {
   $('#gear').setAttribute('aria-label', n ? 'Réglages, une action est requise' : 'Réglages');
   $('#todo').hidden = !S.todo; $('#todo').textContent = S.todo;
   $('#todo').title = 'Impressions à compléter';
+  const buy = S.shopping.filter(m => m.missing).length;
+  $('#to-buy').hidden = !buy; $('#to-buy').textContent = buy; $('#to-buy').title = 'Filaments à racheter';
   $('#care-due').hidden = !S.care; $('#care-due').textContent = S.care; $('#care-due').title = 'Entretiens à faire';
 
   const state = `<p class="status ${p.status}"><i></i><span>${label}</span></p>`;
@@ -701,6 +703,7 @@ async function refresh() {
   if (tab === 'files' && library) renderFiles();
   if (tab === 'spools') renderSpools();
   if (tab === 'catalog') renderCatalog();
+  if (tab === 'shopping') renderShopping();
   if (tab === 'import') renderImport();
   if (tab === 'history') renderHistory();
 }
@@ -710,7 +713,7 @@ async function loadHistory(more) {
 }
 /* Sous-onglets : [nom, nom court pour un téléphone]. Chaque groupe rouvre le dernier consulté. */
 const GROUPS = {
-  filaments: { spools: ['Mes bobines'], others: ['Autres marques'], catalog: ['Catalogue Bambu Lab'], add: ['Importer une bobine'], qr: ['Générer un QR code'] },
+  filaments: { spools: ['Mes bobines'], others: ['Autres marques'], catalog: ['Catalogue Bambu Lab'], shopping: ['Liste de courses'], add: ['Importer une bobine'], qr: ['Générer un QR code'] },
   models: { import: ['Importer un fichier', 'Importer'], files: ['Catalogue de fichiers 3D', 'Fichiers 3D'] },
   machine: { care: ['Carnet d\'entretien', 'Entretien'], alerts: ['Journal des messages', 'Messages'] },
 };
@@ -737,6 +740,7 @@ async function show(name) {
   else if (name === 'qr') await renderLabels();
   else if (name === 'files') await loadLibrary();
   else if (name === 'others') await loadProducts();
+  else if (name === 'shopping') { renderShopping.failed = false; renderShopping(); }
   else if (name === 'care') await loadCare();
   else if (name === 'alerts') await loadAlerts();
   else if (name === 'catalog') { await loadCatalog(); if (tab === 'catalog') renderCatalog(); }
@@ -813,7 +817,7 @@ function spoolForm(s, preset = {}) {
   const buttons = `<div class="actions"><button class="main">Enregistrer</button>${scan ? '<button value="next">Enregistrer et scanner la suivante</button>' : ''}${cancel}</div>`;
   open(`<h2>${s ? 'Modifier la bobine' : 'Ajouter une bobine'}</h2>${scan ? scanNote(scan) : ''}<form>
     ${known ? `${buttons}<p class="wide small soft">Si besoin, corrigez les détails ci-dessous avant d'enregistrer.</p>` : ''}
-    <details class="wide" id="catalog-box" ${s || preset.tag || known ? '' : 'open'}><summary>Choisir dans le catalogue Bambu Lab</summary><div id="catalog"><p class="small soft">Chargement…</p></div></details>
+    <details class="wide" id="catalog-box" ${s || preset.tag || known || preset.chosen ? '' : 'open'}><summary>Choisir dans le catalogue Bambu Lab</summary><div id="catalog"><p class="small soft">Chargement…</p></div></details>
     <label>Matière<input name="material" list="mats" required value="${esc(v.material)}"><datalist id="mats">${MATERIALS.map(m => `<option value="${m}">`).join('')}</datalist></label>
     <label>Variante<input name="variant" placeholder="Basic, Matte, Silk" value="${esc(v.variant)}"></label>
     <label>Nom de la couleur<input name="color_name" value="${esc(v.color_name)}"></label>
@@ -824,15 +828,30 @@ function spoolForm(s, preset = {}) {
     ${s ? '' : `<label>Filament restant (g)<input name="remaining_g" inputmode="decimal" placeholder="Bobine neuve"></label>`}
     <label>Format<select name="format"><option value="">Non précisé</option>${Object.entries(Stock.FORMATS).map(([k, name]) => `<option value="${k}" ${v.format === k ? 'selected' : ''}>${name}</option>`).join('')}</select><small>Tel que vous l'avez acheté.</small></label>
     <label>Bobine vide (g)<input name="core_g" inputmode="decimal" required value="${v.core_g}"><small>Sert à calculer le restant par pesée.</small></label>
-    <label>Prix (€)<input name="price" inputmode="decimal" value="${esc(v.price)}"></label>
+    ${s || preset.tag ? '' : `<label>Nombre de bobines<input name="count" type="number" min="1" max="50" step="1" required value="${preset.count || 1}"><small>Identiques et neuves si vous en ajoutez plusieurs.</small></label>`}
+    <label><span id="price-label">Prix (€)</span><input name="price" inputmode="decimal" value="${esc(v.price)}"><small id="price-each"></small></label>
     ${known ? '' : buttons}</form>`,
   async (f, button) => {
     if (s) await api('PATCH', `/api/spools/${s.id}`, f);
     else await api('POST', '/api/spools', { ...f, tag: preset.tag, slot: preset.slot, barcode: scan && scan.barcode });
-    await changed('Bobine enregistrée');
+    await changed(f.count > 1 ? `${f.count} bobines enregistrées` : 'Bobine enregistrée');
     if (button && button.value === 'next') scanDialog(useBarcode);
     else if (tab === 'add') await show('spools');
   });
+  const lot = $('#dialog form').elements;
+  if (lot.count) {
+    const each = () => {
+      const n = +lot.count.value, paid = parseFloat(lot.price.value.replace(',', '.'));
+      $('#price-label').textContent = n > 1 ? `Prix payé pour les ${n} bobines (€)` : 'Prix (€)';
+      $('#price-each').textContent = n > 1 && paid > 0 ? `Soit ${euros(paid / n)} par bobine.` : '';
+      lot.remaining_g.disabled = n > 1;
+    };
+    const unit = parseFloat(v.price);       // prix repris de la référence : celui d'une bobine, tant qu'il n'est pas corrigé
+    let typed = false;
+    lot.price.oninput = () => { typed = true; each(); };
+    lot.count.oninput = () => { if (!typed && unit > 0 && +lot.count.value > 0) lot.price.value = +(unit * lot.count.value).toFixed(2); each(); };
+    lot.count.oninput();
+  }
   // Un second scan ne doit pas écrire dans la fiche.
   if (known) $('#dialog button.main').focus({ preventScroll: true });
   loadCatalog().then(() => $('#catalog') && catalogPicker([v.material, v.variant].filter(Boolean).join(' ')))
@@ -844,7 +863,7 @@ function spoolDetail(s, scanned) {
     <div><div class="grams">${percent(s)}</div><div class="small soft">${grams1(s.remaining_g)} sur ${grams(s.initial_g)}${s.tag ? ', reconnue par sa puce' : ''}</div><div class="small soft">Format : ${s.format ? Stock.FORMATS[s.format].toLowerCase() : 'non précisé, à indiquer dans Modifier'}</div></div></div>
     <form><label>Filament restant (g)<input name="remaining_g" inputmode="decimal" value="${Math.round(s.remaining_g)}"></label>
     <label>Ou poids sur la balance (g)<input name="gross" inputmode="decimal"><small>Bobine comprise. ${grams(s.core_g)} seront déduits.</small></label>
-    <div class="actions"><button class="main">Corriger le restant</button><button type="button" data-act="edit-spool" data-id="${s.id}">Modifier</button><button type="button" data-act="labels" data-id="${s.id}">Étiquette</button>
+    <div class="actions"><button class="main">Corriger le restant</button><button type="button" data-act="edit-spool" data-id="${s.id}">Modifier</button><button type="button" data-act="labels" data-id="${s.id}">Étiquette</button><button type="button" data-act="minimum" data-id="${s.id}">${minimumText(s)}</button>
     ${s.usage_count ? `<button type="button" data-act="archive" data-id="${s.id}">${s.archived ? 'Désarchiver' : 'Archiver'}</button>` : `<button type="button" class="danger" data-act="del-spool" data-id="${s.id}">Supprimer</button>`}
     <button type="button" class="push" data-act="close">Fermer</button></div></form>`,
   async f => {
@@ -1227,7 +1246,7 @@ function renderCatalog() {
   const html = [...groups].map(([range, items]) => `<section class="range" data-codes="${items.map(i => esc(i.code)).join(',')}"><h2>${esc(range)}</h2><p class="small soft" data-at="${esc(items[0].code)}">${readAt(items[0].code)}</p><div class="spools">${items.map(i => {
     const have = stock.get(i.code);
     return `<div class="color ${have ? 'have' : ''}">${photo(i.code, `<i class="dot" style="background:${swatch(i.colors)}"></i>`, null, false)}<div><strong>${esc(i.name || i.code)}</strong> <span class="small soft">(${esc(i.code)})</span>
-      <div class="small ${have ? 'ok' : 'soft'}">${have ? `Chez moi : ${have.n} bobine${have.n > 1 ? 's' : ''}, ${grams(have.g)}` : 'Pas chez moi'}</div></div><div class="shop" data-shop="${esc(i.code)}">${storeLink(i.code)}</div></div>`;
+      <div class="small ${have ? 'ok' : 'soft'}">${have ? `Chez moi : ${have.n} bobine${have.n > 1 ? 's' : ''}, ${grams(have.g)}` : 'Pas chez moi'}</div></div><div class="shop" data-shop="${esc(i.code)}">${storeLink(i.code)}</div><button class="link small follow" data-act="minimum" data-code="${esc(i.code)}">${minimumText(i)}</button></div>`;
   }).join('')}</div></section>`).join('') || (waiting ? '' : '<div class="empty"><p>Aucune couleur ne correspond.</p></div>');
   const list = $('#cat-list');
   if (list.dataset.html === html) return;
@@ -1254,7 +1273,7 @@ function renderProducts() {
   $('#ref-list').innerHTML = [...groups].map(([brand, items]) => `<section class="range"><h2>${esc(brand || 'Marque non précisée')}</h2><div class="spools">${items.map(p => `<div class="color ${p.count ? 'have' : ''}"><i class="dot" style="background:${color(p.color_hex)}"></i><div>
       <strong>${esc(p.color_name || spoolKind(p))}</strong>${p.color_name ? ` <span class="small soft">${esc(spoolKind(p))}</span>` : ''}
       <div class="small ${p.count ? 'ok' : 'soft'}">${p.count ? `Chez moi : ${count(p.count, 'bobine')}, ${grams(p.grams)}` : 'Pas chez moi'}</div></div>
-      <div class="shop"><button data-act="stock-ref" data-id="${p.id}" aria-label="Ajouter au stock une bobine ${esc(`${p.brand} ${spoolName(p)}`)}">Ajouter au stock</button><button data-act="edit-ref" data-id="${p.id}" aria-label="Modifier ${esc(`${p.brand} ${spoolName(p)}`)}">Modifier</button></div></div>`).join('')}</div></section>`).join('')
+      <div class="shop"><button data-act="stock-ref" data-id="${p.id}" aria-label="Ajouter au stock une bobine ${esc(`${p.brand} ${spoolName(p)}`)}">Ajouter au stock</button><button data-act="edit-ref" data-id="${p.id}" aria-label="Modifier ${esc(`${p.brand} ${spoolName(p)}`)}">Modifier</button><button class="link small" data-act="minimum" data-ref="${p.id}">${minimumText(p)}</button></div></div>`).join('')}</div></section>`).join('')
     || (products.length ? '<div class="empty"><p>Aucune référence ne correspond.</p></div>' : '<div class="empty"><p>Aucun filament d\'une autre marque pour le moment.</p><p class="soft">Enregistrez ici vos références, par exemple R3D ou eSUN. Une bobine d\'une autre marque ajoutée à votre stock y apparaît aussi.</p></div>');
 }
 function refForm(p) {
@@ -1674,7 +1693,7 @@ async function purgeDialog() {
   open(`<h2>Purger la base</h2><form>
     ${choice('history', 'L\'historique seulement', `${cap(count(counts.prints, 'impression'))} leurs fichiers découpés et les anciens messages de l\'imprimante. Vos bobines gardent leur poids restant et le carnet d\'entretien ne change pas.`)}
     ${choice('spools', 'Les bobines seulement', `${cap(count(counts.spools, 'bobine'))}. L'historique reste, sans dire quelle bobine a servi.`)}
-    ${choice('all', 'Tout', `Bobines, historique, messages de l\'imprimante, carnet d\'entretien, catalogue Autres marques, codes-barres associés et copies 3MF. Les fichiers rangés dans un dossier restent.`)}
+    ${choice('all', 'Tout', `Bobines, historique, messages de l\'imprimante, carnet d\'entretien, liste de courses, catalogue Autres marques, codes-barres associés et copies 3MF. Les fichiers rangés dans un dossier restent.`)}
     <p class="wide small">Les réglages et la connexion à l'imprimante sont conservés, ainsi que l'impression en cours. Une sauvegarde est gardée juste avant, pour revenir en arrière. <strong>Elle ne contient ni les fichiers 3MF ni les images : ceux des impressions effacées sont perdus.</strong></p>
     <label class="wide">Écrivez EFFACER pour confirmer<input name="confirm" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
     <div class="actions"><button class="main">Purger</button>${cancel}</div></form>`, async f => {
@@ -1684,7 +1703,7 @@ async function purgeDialog() {
 }
 
 const ACTIONS = {
-  ...CARE_ACTIONS,
+  ...CARE_ACTIONS, ...SHOPPING_ACTIONS,
   labels: b => labelDialog(+b.dataset.id),
   restore: () => restoreBackup(),
   'open-folder': b => { inFolder = b.dataset.name ?? null; return loadLibrary(); },

@@ -26,6 +26,7 @@ from .printer import explain
 from .products import Products, identity
 from .safety import Safety
 from .shop import FRESH, Shop, image_type
+from .shopping import Shopping
 from .threemf import picture
 from .system import MACHINE, PERSONAL, WINDOWS
 from .tracker import AMS_SLOTS, EXTERNALS
@@ -188,11 +189,12 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
               (p.has_data = 0 AND p.progress > 0 AND NOT EXISTS (SELECT 1 FROM usages u WHERE u.print_id = p.id))
               OR EXISTS (SELECT 1 FROM usages u WHERE u.print_id = p.id AND u.spool_id IS NULL AND u.used_g > 0))
               AND p.ended_at > ?""", (int(s["todo_from"]),))["n"]
+        spools = db.spools()
         active = with_usages(db.all(f"SELECT {PRINT_FIELDS} FROM prints WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1"))
         return jsonify(
             machine=MACHINE, version=installed(), printer={"model": printer.model(), **models.profile(printer.model()), "status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, "read_at": printer.last_message, **tracker.view()},
             control=control.view(), alerts=alerts(), care=sum(t["due"] for t in maintenance()["tasks"]),
-            spools=[{**s, "color_code": catalog.code(s)} for s in db.spools()], active=active[0] if active else None, month=month, todo=todo,
+            spools=[{**s, "color_code": catalog.code(s)} for s in spools], shopping=shopping.view(spools), active=active[0] if active else None, month=month, todo=todo,
             low_g=float(s["low_g"]), actions=actions, keep_files=s["files_gb"] != "0", scanner=s["scanner"] == "1")
 
     # ---------------------------------------------------------------- alertes et entretien (alerts.py, care.py)
@@ -262,6 +264,17 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
     def product_stock(product_id):
         return jsonify(db.spool(products.stock(need("products", product_id)))), 201
 
+    # ---------------------------------------------------------------- liste de courses (shopping.py)
+
+    @app.post("/api/minimums")
+    def minimum_set():
+        data = body()
+        try:
+            shopping.set(spool_fields({**data, "initial_g": 1000}), int(number(data.get("minimum"), "Minimum", high=1000)))
+        except ValueError as error:
+            return bad(str(error))
+        return jsonify(ok=True)
+
     # ---------------------------------------------------------------- bobines
 
     @app.post("/api/spools")
@@ -271,10 +284,16 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
         remaining = number(data.get("remaining_g"), "Poids restant", optional=True)
         if f.get("tag") and db.one("SELECT 1 FROM spools WHERE tag = ?", (f["tag"],)):
             bad("Cette bobine Bambu est déjà enregistrée.")
+        many = int(number(data.get("count") or 1, "Nombre de bobines", low=1, high=50))
+        if many > 1:
+            if f.get("tag") or remaining not in (None, f["initial_g"]):
+                bad("Pour ajouter plusieurs bobines à la fois, elles doivent être neuves et sans puce déjà lue.")
+            if f.get("price"):          # le prix donné est celui du lot
+                f["price"] = round(f["price"] / many, 2)
         with db:
             f["created_at"] = now()
-            spool_id = db.run(f"INSERT INTO spools ({', '.join(f)}) VALUES ({', '.join('?' * len(f))})",
-                              tuple(f.values())).lastrowid
+            spool_id, *_ = [db.run(f"INSERT INTO spools ({', '.join(f)}) VALUES ({', '.join('?' * len(f))})",
+                                   tuple(f.values())).lastrowid for _ in range(many)]
             if remaining is not None and remaining != f["initial_g"]:
                 db.run("INSERT INTO adjustments (spool_id, delta_g, created_at) VALUES (?, ?, ?)",
                        (spool_id, remaining - f["initial_g"], now()))
@@ -408,6 +427,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
     # ---------------------------------------------------------------- catalogue Bambu Lab
 
     catalog = Catalog(os.path.dirname(tracker.covers))
+    shopping = Shopping(db, catalog)
 
     barcodes = Barcodes(db, catalog)
 
