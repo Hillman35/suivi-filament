@@ -349,7 +349,7 @@ function renderSpools() {
       <span class="small soft num">${grams(s.remaining_g)} sur ${grams(s.initial_g)}${s.archived ? ', archivée' : s.remaining_g < S.low_g ? ', <b class="warn">bientôt vide</b>' : ''}</span></span></button>`;
   }).join('');
   if (!$('#cards')) {
-    setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, un code, une marque" aria-label="Chercher une bobine" value="${esc(filter)}"><button data-act="labels">Étiquettes</button></div><p id="summary" class="soft num"></p><div id="cards"></div>
+    setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, un code, une marque" aria-label="Chercher une bobine" value="${esc(filter)}"></div><p id="summary" class="soft num"></p><div id="cards"></div>
       <p id="arch" style="margin-top:16px"></p>`);
   }
   $('#summary').textContent = live.length
@@ -653,7 +653,7 @@ async function loadHistory(more) {
 }
 /* Sous-onglets : [nom, nom court pour un téléphone]. Chaque groupe rouvre le dernier consulté. */
 const GROUPS = {
-  filaments: { spools: ['Mes bobines'], others: ['Autres marques'], catalog: ['Catalogue Bambu Lab'], add: ['Importer une bobine'] },
+  filaments: { spools: ['Mes bobines'], others: ['Autres marques'], catalog: ['Catalogue Bambu Lab'], add: ['Importer une bobine'], qr: ['Générer un QR code'] },
   models: { import: ['Importer un fichier', 'Importer'], files: ['Catalogue de fichiers 3D', 'Fichiers 3D'] },
 };
 const lastTab = { filaments: 'spools', models: 'import' };
@@ -676,6 +676,7 @@ async function show(name) {
   else if (name === 'settings') await renderSettings();
   else if (name === 'import') renderImport();
   else if (name === 'add') renderAdd();
+  else if (name === 'qr') await renderLabels();
   else if (name === 'files') await loadLibrary();
   else if (name === 'others') await loadProducts();
   else if (name === 'catalog') { await loadCatalog(); if (tab === 'catalog') renderCatalog(); }
@@ -687,6 +688,7 @@ async function changed(text) {
   if (tab === 'files') await loadLibrary();
   if (tab === 'others') await loadProducts();
   await refresh();
+  if (tab === 'qr') await renderLabels();
   if (text) toast(text);
 }
 
@@ -802,14 +804,13 @@ function openLabel(number) {
   if (!s) throw new Error('Cette étiquette ne correspond à aucune bobine enregistrée. Elle a peut-être été supprimée.');
   spoolDetail(s, true);
 }
-let labelChoice = { format: 'cut', w: 62, h: 29 };
+let labelChoice = { format: 'cut', w: 50, h: 30 };
 try { labelChoice = { ...labelChoice, ...JSON.parse(localStorage.getItem('suivi-etiquettes') || '{}') }; } catch { /* navigation privée */ }
-async function labelDialog(only) {
+async function labelForm(only) {
   const [set] = await Promise.all([api('GET', '/api/settings'), Labels.load()]);
   const list = S.spools.filter(s => only ? s.id === only : !s.archived);
-  if (!list.length) return toast('Ajoutez d\'abord une bobine.');
   const c = labelChoice, base = onPC() ? location.origin : set.label_base || set.label_hint;
-  open(`<h2>${only ? 'Étiquette de la bobine' : 'Étiquettes à QR code'}</h2><form>
+  const html = `<form data-form="labels" class="labels">
     ${only ? '' : `<div class="wide row"><button type="button" class="link small" data-all="1">Tout cocher</button><button type="button" class="link small" data-all="">Tout décocher</button></div>
     <div class="wide choices" id="label-list">${list.map(s => `<label class="check"><input type="checkbox" data-label="${s.id}" checked><span>${esc(spoolName(s))}<small>${esc(s.brand)}, ${grams(s.remaining_g)}</small></span></label>`).join('')}</div>`}
     <label class="wide">Papier<select name="format">${Object.entries(Labels.FORMATS).map(([k, f]) => `<option value="${k}" ${k === c.format ? 'selected' : ''}>${f.name}</option>`).join('')}</select></label>
@@ -817,46 +818,80 @@ async function labelDialog(only) {
     <label class="wide a4">Commencer à la case<input name="first" inputmode="numeric" value="1"><small>Pour une feuille déjà entamée, comptez de gauche à droite, puis ligne par ligne.</small></label>
     ${onPC() ? '' : `<label class="wide">Adresse ouverte par le QR code<input name="base" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(base)}"><small>Celle du NAS sur votre Wi-Fi. Si elle change, les étiquettes déjà collées ne s'ouvrent plus sur le téléphone : réservez-la au NAS dans votre box. Le lecteur USB, lui, les reconnaîtra toujours.</small></label>`}
     <div class="wide"><div id="label-view"></div><p id="label-note" class="small soft" role="status"></p></div>
-    <div class="actions"><button class="main">Imprimer</button><button type="button" class="push" data-act="close">Fermer</button></div></form>`, async f => {
-    const plan = read();
-    if (!plan.items.length) throw new Error('Cochez au moins une bobine.');
-    if (!onPC() && f.base.trim() !== set.label_base) await api('PUT', '/api/settings', { label_base: f.base });
-    labelChoice = { format: f.format, w: plan.f.w, h: plan.f.h };
-    if (plan.f.cols) Object.assign(labelChoice, { w: c.w, h: c.h });
-    try { localStorage.setItem('suivi-etiquettes', JSON.stringify(labelChoice)); } catch { /* navigation privée */ }
-    const { css, html } = Labels.pages(plan.items, plan.f, plan.first);
-    $('#labels').innerHTML = `<style>${css}</style>${html}`;
-    $('#dialog').close();
-    window.print();
-  });
-  const form = $('#dialog form');
+    <div class="actions"><button class="main roll" value="image">Créer l'image</button><button id="label-print" value="print">Imprimer</button>${only ? '<button type="button" class="push" data-act="close">Fermer</button>' : ''}</div></form>`;
+  return { html, wire: form => wireLabels(form, { list, only, base, set }) };
+}
+async function labelDialog(only) {
+  const { html, wire } = await labelForm(only);
+  open(`<h2>Étiquette de la bobine</h2>${html}`);
+  wire($('#dialog form'));
+}
+async function renderLabels() {
+  if (!S.spools.some(s => !s.archived)) {
+    return setHtml('<div class="empty"><p>Aucune bobine à étiqueter pour le moment.</p><p class="soft">Chaque QR code ouvre la fiche d\'une bobine de votre stock. Enregistrez d\'abord une bobine.</p><p><button class="main" data-tab="add">Importer une bobine</button></p></div>');
+  }
+  const { html, wire } = await labelForm(0);
+  if (tab !== 'qr') return;
+  delete $('#view').dataset.html;
+  setHtml(`<p class="soft">Une étiquette par bobine. Le QR code ouvre sa fiche avec l'appareil photo du téléphone ou votre lecteur.</p>${html}`);
+  wire($('#view form'));
+}
+let labelSubmit = null;
+function wireLabels(form, { list, only, base, set }) {
+  const c = labelChoice, find = q => form.querySelector(q);
   const read = () => {
     const f = Object.fromEntries(new FormData(form)), format = Labels.FORMATS[f.format], mm = (v, name, low, high) => {
       const n = parseFloat(String(v).replace(',', '.'));
       if (!(n >= low && n <= high)) throw new Error(`${name} : entre ${low} et ${high} mm.`);
       return n;
     };
-    const size = format.cols ? format : { w: mm(f.w, 'Largeur', 20, 200), h: mm(f.h, 'Hauteur', 18, 280) };
+    const size = format.w ? format : { w: mm(f.w, 'Largeur', 20, 200), h: mm(f.h, 'Hauteur', 18, 280) };
     const first = format.cols ? parseInt(f.first, 10) - 1 : 0;
     if (!(first >= 0 && first < (format.cols ? format.cols * format.rows : 1))) throw new Error(`Commencer à la case : entre 1 et ${format.cols * format.rows}.`);
     const root = onPC() ? base : f.base.trim().replace(/\/+$/, '');
-    const picked = only ? list : list.filter(s => $(`[data-label="${s.id}"]`).checked);
-    return { f: size, first, items: picked.map(s => ({ qr: Labels.qr(`${root}/b/${Labels.number(s)}`), title: esc(spoolKind(s)), brand: esc(s.brand),
-      color: `<i style="background:${color(s.color_hex)}"></i>${esc(spoolColor(s) || 'Couleur non nommée')}` })) };
+    // Une étiqueteuse n'imprime qu'en noir : la pastille de couleur n'y servirait à rien.
+    const items = (only ? list : list.filter(s => find(`[data-label="${s.id}"]`).checked)).map(s => ({
+      url: `${root}/b/${Labels.number(s)}`, lines: [spoolKind(s), spoolColor(s) || 'Couleur non nommée', s.brand], title: esc(spoolKind(s)), brand: esc(s.brand),
+      color: `${format.cols ? `<i style="background:${color(s.color_hex)}"></i>` : ''}${esc(spoolColor(s) || 'Couleur non nommée')}` }));
+    return { key: f.format, f: size, first, items };
   };
+  const withQr = items => items.map(i => ({ ...i, qr: Labels.qr(i.url) }));
   const draw = () => {
-    const a4 = !!Labels.FORMATS[form.elements.format.value].cols, note = $('#label-note');
-    form.querySelectorAll('.own').forEach(x => { x.hidden = a4; }); form.querySelector('.a4').hidden = !a4;
+    const format = Labels.FORMATS[form.elements.format.value], a4 = !!format.cols, note = find('#label-note');
+    form.querySelectorAll('.own').forEach(x => { x.hidden = !!format.w; }); find('.a4').hidden = !a4; find('.roll').hidden = a4;
+    find('#label-print').classList.toggle('main', a4);
     try {
-      const { f, items, first } = read(), pages = f.cols ? Math.ceil((first + items.length) / (f.cols * f.rows)) : items.length;
-      $('#label-view').innerHTML = items.length ? Labels.one(items[0], f.w, f.h) : '';
+      const { f, items, first } = read(), pages = a4 ? Math.ceil((first + items.length) / (f.cols * f.rows)) : items.length;
+      find('#label-view').innerHTML = items.length ? Labels.one(withQr(items.slice(0, 1))[0], f.w, f.h) : '';
       note.className = 'small soft';
-      note.textContent = `${count(items.length, 'étiquette')}, ${count(pages, 'page')}. Dans la fenêtre d'impression, choisissez l'échelle 100 % et aucune marge.${onPC() ? ' Le QR code se lit avec un lecteur branché à cet ordinateur, pas avec un téléphone.' : ''}`;
-    } catch (e) { $('#label-view').innerHTML = ''; note.className = 'small warn'; note.textContent = e.message; }
+      note.textContent = `${a4 ? `${count(items.length, 'étiquette')}, ${count(pages, 'page')}. Dans la fenêtre d'impression, choisissez l'échelle 100 % et aucune marge.`
+        : `${count(items.length, 'étiquette')}. Si votre étiqueteuse a sa propre application, comme NIIMBOT, créez l'image puis ouvrez-la dans cette application. Le bouton Imprimer convient à une étiqueteuse installée comme imprimante sur cet appareil.`}${onPC() ? ' Le QR code se lit avec un lecteur branché à cet ordinateur, pas avec un téléphone.' : ''}`;
+    } catch (e) { find('#label-view').innerHTML = ''; note.className = 'small warn'; note.textContent = e.message; }
+  };
+  labelSubmit = async (f, button) => {
+    const plan = read();
+    if (!plan.items.length) throw new Error('Cochez au moins une bobine.');
+    if (!onPC() && f.base.trim() !== set.label_base) { await api('PUT', '/api/settings', { label_base: f.base }); set.label_base = f.base.trim(); }
+    labelChoice = { format: plan.key, w: c.w, h: c.h, ...(plan.key === 'single' ? { w: plan.f.w, h: plan.f.h } : {}) };
+    try { localStorage.setItem('suivi-etiquettes', JSON.stringify(labelChoice)); } catch { /* navigation privée */ }
+    if (button && button.value === 'image' && !button.hidden) return showImages(plan);
+    const { css, html } = Labels.pages(withQr(plan.items), plan.f, plan.first);
+    $('#labels').innerHTML = `<style>${css}</style>${html}`;
+    if ($('#dialog').open) $('#dialog').close();
+    window.print();
   };
   form.oninput = draw;
   form.querySelectorAll('[data-all]').forEach(b => { b.onclick = () => { form.querySelectorAll('[data-label]').forEach(x => { x.checked = !!b.dataset.all; }); draw(); }; });
   draw();
+}
+let labelUrls = [];
+async function showImages({ items, f }) {
+  labelUrls.forEach(u => URL.revokeObjectURL(u)); labelUrls = [];
+  for (const i of items) labelUrls.push(URL.createObjectURL(await Labels.image(i.url, i.lines, f.w, f.h)));
+  const name = i => `etiquette-${i.lines.join('-').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').slice(0, 60)}.png`.toLowerCase();
+  open(`<h2>${items.length > 1 ? 'Images des étiquettes' : 'Image de l\'étiquette'}</h2><p class="soft">${Scan.phone ? 'Gardez le doigt appuyé sur l\'image, puis enregistrez-la dans Photos.' : 'Téléchargez l\'image.'} Dans l'application de l'étiqueteuse, créez une étiquette de ${f.w.toLocaleString('fr-FR')} × ${f.h.toLocaleString('fr-FR')} mm, ajoutez l'image et étirez-la sur toute l'étiquette.</p>
+    <div class="images">${items.map((i, n) => `<figure><img src="${labelUrls[n]}" alt="${esc(i.lines.filter(Boolean).join(', '))}"><figcaption><a class="button" href="${labelUrls[n]}" download="${esc(name(i))}">Télécharger</a></figcaption></figure>`).join('')}</div>
+    <div class="actions"><button type="button" class="push" data-act="close">Fermer</button></div>`);
 }
 
 function choices(selected, hint) {
@@ -1586,7 +1621,7 @@ async function purgeDialog() {
 }
 
 const ACTIONS = {
-  labels: b => labelDialog(+b.dataset.id || 0),
+  labels: b => labelDialog(+b.dataset.id),
   restore: () => restoreBackup(),
   'open-folder': b => { inFolder = b.dataset.name ?? null; return loadLibrary(); },
   'open-file': b => fileSheet(library.files[+b.dataset.file]),
@@ -1672,7 +1707,8 @@ document.addEventListener('submit', guard(async e => {
     const save = async () => { await api('PUT', '/api/settings', f); if ($('#dialog').open) $('#dialog').close(); toast('Réglages enregistrés'); await renderSettings(); await refresh(); };
     if (!before || before === f.serial.trim().toUpperCase()) return save();
     confirmBox('Remplacer l\'imprimante ?', 'Vos bobines, l\'historique et les fichiers 3MF sont conservés. Les emplacements repartent de zéro : vous indiquerez quelle bobine est où. La suppression automatique des fichiers de l\'imprimante est désactivée.', 'Remplacer', save);
-  } else if (onSubmit) await onSubmit(f, e.submitter);
+  } else if (e.target.dataset.form === 'labels') await labelSubmit(f, e.submitter);
+  else if (onSubmit) await onSubmit(f, e.submitter);
 }));
 document.addEventListener('input', e => { if (e.target.id === 'filter') { filter = e.target.value; renderSpools(); } });
 
@@ -1684,6 +1720,6 @@ document.addEventListener('input', e => { if (e.target.id === 'filter') { filter
   if (!S) { await refresh(); if (S) await show('spools'); return; }
   const was = S.active && S.active.id;
   await refresh();
-  if (!['settings', 'import'].includes(tab) && !$('#dialog').open && outdated()) return;     // rien à perdre : ni réglages ni import en cours
+  if (!['settings', 'import', 'qr'].includes(tab) && !$('#dialog').open && outdated()) return;     // rien à perdre : ni réglages ni import en cours
   if (tab === 'history' && was !== (S.active && S.active.id)) { await loadHistory(); renderHistory(); }
 }, 5000); })();

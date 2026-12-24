@@ -124,7 +124,7 @@ Bambu Lab ne publie pas ses codes-barres. La liste livrée vient de l'[Open Fila
 
 ## Étiquettes à QR code
 
-Dans **Mes bobines**, **Étiquettes** imprime une étiquette par bobine : QR code, matière, couleur et marque. La fiche d'une bobine a aussi son bouton **Étiquette**. Le papier peut être une feuille A4 à découper ou autocollante (24 ou 21 étiquettes), ou une étiqueteuse dont vous donnez la taille. Imprimez à l'échelle 100 %, sans marges.
+Dans **Filaments**, **Générer un QR code** imprime une étiquette par bobine : QR code, matière, couleur et marque. La fiche d'une bobine a aussi son bouton **Étiquette**. Le papier peut être une feuille A4 à découper ou autocollante (24 ou 21 étiquettes), ou une étiqueteuse (rouleau de 50 × 30 mm, ou taille à régler). Imprimez à l'échelle 100 %, sans marges. Pour une étiqueteuse qui passe par sa propre application, comme NIIMBOT, **Créer l'image** donne une image de chaque étiquette, à ouvrir dans cette application.
 
 L'appareil photo du téléphone ouvre la fiche de la bobine, si le téléphone est sur le même réseau que le NAS et si le port 8484 est accessible. L'adresse du NAS est écrite dans le QR code : gardez-la fixe. Un lecteur 2D qui écrit comme un clavier ouvre aussi la fiche, dans l'application, quelle que soit cette adresse et même s'il est réglé en clavier américain.
 

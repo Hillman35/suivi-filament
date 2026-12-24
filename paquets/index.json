@@ -1,7 +1,7 @@
 {
-  "version": "1.35.0-0046",
-  "file": "SuiviFilament-1.35.0-0046.spk",
-  "md5": "94338ed0166dd31d7f8f79067adb54b2",
+  "version": "1.36.0-0047",
+  "file": "SuiviFilament-1.36.0-0047.spk",
+  "md5": "49a20efa81adfc1772e257ff1915babc",
   "size": 1064960,
-  "changelog": "Étiquettes à QR code pour les bobines : feuille A4 ou étiqueteuse. L'appareil photo du téléphone et un lecteur 2D ouvrent la fiche de la bobine."
+  "changelog": "Nouvel onglet Générer un QR code dans Filaments, à la place du bouton Étiquettes. Rouleau de 50 × 30 mm pour étiqueteuse NIIMBOT, avec une image à ouvrir dans son application."
 }
