@@ -176,8 +176,9 @@ const ThreeMF = (() => {
   const SAME = 8, CLOSE = 25;
 
   /* Attribue les bobines. Une bobine partagée par deux filaments n'est comptée qu'une fois.
-     statut : ok, several (plusieurs bobines), short (pas assez), none ; close = couleur seulement proche. */
-  function compare(needs, spools, picks = {}) {
+     statut : ok, several (plusieurs bobines), short (pas assez), none ; close = couleur seulement proche.
+     loaded : bobines dans l'imprimante, prises d'abord si elles suffisent ; weak : celles qui n'iront pas au bout. */
+  function compare(needs, spools, picks = {}, loaded = new Set()) {
     const free = new Map(spools.filter(s => !s.archived).map(s => [s.id, Math.max(0, s.remaining_g - (s.reserved_g || 0))]));
     const byId = new Map(spools.map(s => [s.id, s])), result = [];
     const order = needs.map((n, i) => i).sort((a, b) => !!picks[b] - !!picks[a] || (needs[b].grams || 0) - (needs[a].grams || 0));
@@ -191,15 +192,16 @@ const ThreeMF = (() => {
         if (!pool.length && (pool = same.filter(x => x.d <= CLOSE)).length) { close = true; if (!pool.some(x => x.g >= (n.grams || 0))) pool = pool.slice(0, 1); }
       }
       const others = same.filter(x => !pool.some(y => y.s.id === x.s.id)).map(x => x.s);
-      if (!pool.length) { result[i] = { status: 'none', use: [], have: 0, close, others }; continue; }
+      if (!pool.length) { result[i] = { status: 'none', use: [], weak: [], have: 0, close, others }; continue; }
       const have = pool.reduce((t, x) => t + x.g, 0);
-      if (n.grams === null) { result[i] = { status: 'ok', use: pool.map(x => x.s), have, close, others }; continue; }
-      // La plus entamée des bobines qui suffisent, pour finir les restes d'abord.
-      const enough = pool.filter(x => x.g >= n.grams).sort((a, b) => a.g - b.g)[0];
+      if (n.grams === null) { result[i] = { status: 'ok', use: [...pool].sort((a, b) => loaded.has(b.s.id) - loaded.has(a.s.id)).map(x => x.s), weak: [], have, close, others }; continue; }
+      // Une bobine déjà chargée, sinon la plus entamée de celles qui suffisent, pour finir les restes d'abord.
+      const enough = pool.filter(x => x.g >= n.grams).sort((a, b) => loaded.has(b.s.id) - loaded.has(a.s.id) || a.g - b.g)[0];
+      const weak = pool.filter(x => loaded.has(x.s.id) && x.g < n.grams);
       const use = enough ? [enough] : [...pool].sort((a, b) => b.g - a.g);
       let left = n.grams;
       const taken = use.filter(x => { if (left <= 0 && !enough) return false; const g = Math.min(left, x.g); free.set(x.s.id, x.g - g); left -= g; return true; });
-      result[i] = { status: enough ? 'ok' : left > .05 ? 'short' : 'several', use: taken.map(x => x.s), have: taken.reduce((t, x) => t + x.g, 0), missing: Math.max(left, 0), close, others };
+      result[i] = { status: enough ? 'ok' : left > .05 ? 'short' : 'several', use: taken.map(x => x.s), weak, left: enough ? enough.g - n.grams : 0, have: taken.reduce((t, x) => t + x.g, 0), missing: Math.max(left, 0), close, others };
     }
     return result;
   }

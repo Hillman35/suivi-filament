@@ -4,7 +4,7 @@
       "type": "app",
       "title": "MakerDesk",
       "desc": "Bobines, fichiers 3D et imprimante Bambu Lab",
-      "icon": "images/makerdesk-{0}.png",
+      "icon": "images/logo-{0}.png",
       "allUsers": true,
       "allowMultiInstance": false,
       "appWindow": "SYNO.SDS.SuiviFilament.AppWindow",
@@ -13,7 +13,7 @@
     "SYNO.SDS.SuiviFilament.AppWindow": {
       "type": "lib",
       "title": "MakerDesk",
-      "icon": "images/makerdesk-{0}.png",
+      "icon": "images/logo-{0}.png",
       "depend": []
     }
   }
