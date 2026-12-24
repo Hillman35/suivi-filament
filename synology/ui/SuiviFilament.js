@@ -14,9 +14,10 @@ Ext.define("SYNO.SDS.SuiviFilament.AppWindow", {
     extend: "SYNO.SDS.AppWindow",
     constructor: function (config) {
         var session = (window.SYNO && SYNO.SDS && SYNO.SDS.Session) || {};
-        var url = "/webman/3rdparty/SuiviFilament/index.html";
+        // Adresse différente à chaque ouverture : le navigateur ne ressort pas la page d'une ancienne version.
+        var url = "/webman/3rdparty/SuiviFilament/index.html?t=" + Date.now();
         if (session.SynoToken) {
-            url += "?SynoToken=" + encodeURIComponent(session.SynoToken);
+            url += "&SynoToken=" + encodeURIComponent(session.SynoToken);
         }
         this.callParent([Ext.apply({
             title: "Suivi filament",

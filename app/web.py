@@ -172,7 +172,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
               AND p.ended_at > ?""", (int(s["todo_from"]),))["n"]
         active = with_usages(db.all(f"SELECT {PRINT_FIELDS} FROM prints WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1"))
         return jsonify(
-            machine=MACHINE, printer={"model": printer.model(), **models.profile(printer.model()), "status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, "read_at": printer.last_message, **tracker.view()},
+            machine=MACHINE, version=installed(), printer={"model": printer.model(), **models.profile(printer.model()), "status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, "read_at": printer.last_message, **tracker.view()},
             control=control.view(),
             spools=[{**s, "color_code": catalog.code(s)} for s in db.spools()], active=active[0] if active else None, month=month, todo=todo,
             low_g=float(s["low_g"]), actions=actions, keep_files=s["files_gb"] != "0", scanner=s["scanner"] == "1")

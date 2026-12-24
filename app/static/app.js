@@ -34,6 +34,17 @@ let filter = '', showArchived = false;
 const DSM = location.pathname.startsWith('/webman/3rdparty/');
 /* Versions Windows et Mac : la page est servie par l'ordinateur lui-même. */
 const onPC = () => S && S.machine !== 'NAS', onMac = () => S && S.machine === 'Mac';
+/* Après une mise à jour, le navigateur peut garder l'ancienne page, ou la fenêtre être restée ouverte.
+   La page connaît sa version par l'adresse de ce script ; si le serveur en a une autre, elle se recharge
+   à une adresse nouvelle, donc jamais gardée en mémoire. Une seule fois par version, pour ne pas tourner en rond. */
+const PAGE_VERSION = new URL(document.currentScript.src).searchParams.get('v');
+function outdated() {
+  const here = new URL(location.href);
+  if (!DSM || !PAGE_VERSION || !S || !S.version || S.version === PAGE_VERSION || here.searchParams.get('v') === S.version) return false;
+  here.searchParams.set('v', S.version);
+  location.replace(here);
+  return true;
+}
 let synoToken = '';
 const link = (url, method) => !DSM ? url
   : `api.cgi?p=${encodeURIComponent(url)}${method ? `&m=${method}` : ''}${synoToken ? `&SynoToken=${encodeURIComponent(synoToken)}` : ''}`;
@@ -1557,10 +1568,11 @@ document.addEventListener('submit', guard(async e => {
 }));
 document.addEventListener('input', e => { if (e.target.id === 'filter') { filter = e.target.value; renderSpools(); } });
 
-(async () => { if (DSM) await findToken(); await refresh(); if (S) await show('spools'); setInterval(async () => {
+(async () => { if (DSM) await findToken(); await refresh(); if (outdated()) return; if (S) await show('spools'); setInterval(async () => {
   if (document.hidden || $('#dialog').open) return;
   if (!S) { await refresh(); if (S) await show('spools'); return; }
   const was = S.active && S.active.id;
   await refresh();
+  if (!['settings', 'import'].includes(tab) && !$('#dialog').open && outdated()) return;     // rien à perdre : ni réglages ni import en cours
   if (tab === 'history' && was !== (S.active && S.active.id)) { await loadHistory(); renderHistory(); }
 }, 5000); })();
