@@ -1,7 +1,7 @@
 {
-  "version": "1.37.0-0048",
-  "file": "SuiviFilament-1.37.0-0048.spk",
-  "md5": "cca41737702682be0d7a52d07546deae",
-  "size": 1198080,
-  "changelog": "Gestion du stock dans Mes bobines : Scanner montre tout le stock d'une couleur, matière par matière. Filtres par couleur, matière et format. Chaque bobine peut indiquer si elle a été achetée avec bobine ou en recharge."
+  "version": "1.38.0-0049",
+  "file": "SuiviFilament-1.38.0-0049.spk",
+  "md5": "e9225cabf3ced11b6dfa14c771edc5ca",
+  "size": 1382400,
+  "changelog": "Les erreurs et demandes d'entretien de l'imprimante s'affichent en français, avec un lien vers l'aide Bambu Lab. Nouvel onglet Imprimante : journal des messages et carnet d'entretien, avec un bouton C'est fait."
 }

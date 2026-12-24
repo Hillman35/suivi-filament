@@ -12,12 +12,12 @@ import secrets
 import threading
 import time
 
+from .alerts import REFUSED
 from .tracker import AMS_SLOTS, IDLE, to_int
 
 log = logging.getLogger("control")
 
 UNSIGNED = 0x20000000           # bit de « fun » : les commandes doivent être signées, donc refusées ici
-REFUSED = (0x05000500, 0x00010007)      # même refus, annoncé comme une alerte par les modèles sans « fun »
 REFILL = 1 << 10                # bit de « home_flag »
 TRIES, PAUSE = 5, 300
 NOT_ALLOWED = ("L'imprimante refuse les commandes. Sur son écran, activez le mode LAN, puis le mode développeur, "
@@ -70,7 +70,7 @@ class Control:
     def accepted(self) -> bool | None:
         """L'imprimante accepte-t-elle les commandes ? None tant qu'on ne sait pas."""
         state = self.tracker.state
-        for alert in state.get("hms") or []:
+        for alert in state.get("hms") or []:     # même refus, annoncé comme une alerte par les modèles sans « fun »
             if isinstance(alert, dict) and (to_int(alert.get("attr")), to_int(alert.get("code"))) == REFUSED:
                 return False
         try:

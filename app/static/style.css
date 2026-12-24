@@ -318,3 +318,17 @@ form.labels { max-width: 680px; }
 #stock-panel th { text-align: left; font-weight: 600; } #stock-panel th, #stock-panel td { padding: 8px 10px 8px 0; border-top: 1px solid var(--line); vertical-align: top; }
 #stock-panel td:last-child { text-align: right; padding-right: 0; white-space: nowrap; } #stock-panel td .small { display: block; }
 #stock-panel .push { margin-left: auto; }
+.messages { display: grid; gap: 10px; margin-bottom: 16px; }
+.message, .entry { border-left: 4px solid var(--soft); background: var(--bg); border-radius: 8px; padding: 12px 14px; }
+.message p, .entry p { margin-bottom: 8px; overflow-wrap: anywhere; } .message .row { gap: 8px; }
+.message.error, .entry.error { border-left-color: #e5484d; }
+.message.warning, .entry.warning { border-left-color: #ef8a22; }
+.message.care, .entry.care { border-left-color: var(--accent); }
+.messages details .message { margin-bottom: 10px; }
+.message .button, .message button { font-size: .9rem; padding: 7px 12px; }
+.entry { background: var(--panel); margin-bottom: 10px; } .entry .button { display: inline-block; font-size: .875rem; padding: 6px 12px; }
+.tasks { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.task { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 14px 16px; }
+.task p { margin-bottom: 8px; } .task .when { font-weight: 600; margin-bottom: 0; } .task .row { margin-top: auto; align-items: center; }
+.task.due { border-color: var(--warn); } .task.due .when { color: var(--warn); } .task.due progress { accent-color: var(--warn); }
+.after { margin-top: 16px; }

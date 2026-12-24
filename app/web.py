@@ -15,6 +15,7 @@ from flask import Flask, Response, abort, jsonify, redirect, request, send_file,
 from . import backup, discovery, models
 from .archive import CHOICES, folders
 from .barcodes import Barcodes
+from .care import Care
 from .catalog import Catalog
 from .control import LOCKED, Control, Locked
 from .db import now
@@ -139,6 +140,14 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
 
     sessions = Sessions()
     control = Control(db, tracker, printer)
+    care = Care(db)
+
+    def alerts():
+        """Alertes du moment. Imprimante éteinte ou injoignable : on ne sait plus."""
+        return tracker.alerts.active() if printer.status == "online" else []
+
+    def maintenance():
+        return care.view(printer.model(), alerts())
 
     @app.post("/dsm-check")
     def dsm_check():
@@ -182,9 +191,44 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
         active = with_usages(db.all(f"SELECT {PRINT_FIELDS} FROM prints WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1"))
         return jsonify(
             machine=MACHINE, version=installed(), printer={"model": printer.model(), **models.profile(printer.model()), "status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, "read_at": printer.last_message, **tracker.view()},
-            control=control.view(),
+            control=control.view(), alerts=alerts(), care=sum(t["due"] for t in maintenance()["tasks"]),
             spools=[{**s, "color_code": catalog.code(s)} for s in db.spools()], active=active[0] if active else None, month=month, todo=todo,
             low_g=float(s["low_g"]), actions=actions, keep_files=s["files_gb"] != "0", scanner=s["scanner"] == "1")
+
+    # ---------------------------------------------------------------- alertes et entretien (alerts.py, care.py)
+
+    @app.get("/api/alerts")
+    def alerts_get():
+        return jsonify(tracker.alerts.page(max(request.args.get("offset", 0, int), 0)))
+
+    @app.get("/api/care")
+    def care_get():
+        return jsonify(maintenance())
+
+    @app.post("/api/care/<task>")
+    def care_done(task):
+        try:
+            return jsonify(id=care.done(printer.model(), task, str(body().get("date") or ""))), 201
+        except KeyError:
+            abort(404)
+        except ValueError as error:
+            return bad(str(error))
+
+    @app.put("/api/care/<task>")
+    def care_limit(task):
+        hours = body().get("hours")
+        try:
+            care.limit(printer.model(), task, number(hours, "Heures", low=1, high=10000) if hours not in (None, "") else None)
+        except KeyError:
+            abort(404)
+        return jsonify(ok=True)
+
+    @app.delete("/api/care/<int:row_id>")
+    def care_delete(row_id):
+        if not need("care", row_id)["task"]:
+            abort(404)
+        db.run("DELETE FROM care WHERE id = ?", (row_id,))
+        return jsonify(ok=True)
 
     # ---------------------------------------------------------------- autres marques (products.py)
 
@@ -631,7 +675,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
     def settings_get():
         s = db.settings()
         code = s.pop("access_code")
-        s.pop("sd_keep"), s.pop("files_dir"), s.pop("control_key"), s.pop("backup_dir"), s.pop("share_seen"), s.pop("scan_found"), s.pop("products_ready", None)
+        s.pop("sd_keep"), s.pop("files_dir"), s.pop("control_key"), s.pop("backup_dir"), s.pop("share_seen"), s.pop("scan_found"), s.pop("care_hours"), s.pop("products_ready", None)
         return jsonify({**s, "label_hint": f"http://{lan_address(s['host']) or '127.0.0.1'}:{PORT}", "model": printer.model(), "has_code": bool(code), "files": tracker.archive.usage(), "files_choices": CHOICES, "backups": auto and auto.view(), "safeties": safety.view(),
                         "counts": {t: db.one(f"SELECT COUNT(*) n FROM {t}")["n"] for t in ("spools", "prints")}})
 
