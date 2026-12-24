@@ -167,6 +167,7 @@ FROM spools s
 DEFAULTS = {
     "host": "", "serial": "", "access_code": "", "verify_tls": "1",
     "low_g": "150",
+    "dry_days": "0",   # rappel du séchage, en jours après le dernier noté ; 0 pour jamais
     "scanner": "0",    # un lecteur de code-barres est branché
     "label_base": "",  # adresse mise dans les QR codes des étiquettes ; vide pour celle du NAS sur le réseau local
     "sd_auto": "0",    # supprimer le fichier de la carte SD après une impression réussie
@@ -214,6 +215,8 @@ class DB:
         for table in ("spools", "barcodes"):      # avant la 1.37 ; « spool » avec bobine, « refill » recharge, vide si non précisé
             if "format" not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:
                 self.conn.execute(f"ALTER TABLE {table} ADD COLUMN format TEXT NOT NULL DEFAULT ''")
+        if "dried_at" not in {r["name"] for r in self.conn.execute("PRAGMA table_info(spools)")}:      # avant la 1.43 ; dernier séchage noté
+            self.conn.execute("ALTER TABLE spools ADD COLUMN dried_at INTEGER")
         if "made_folders" not in before:         # avant la 1.28
             self.conn.execute("INSERT OR IGNORE INTO made_folders SELECT DISTINCT folder FROM files WHERE category != ''")
 

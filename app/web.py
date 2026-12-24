@@ -12,10 +12,10 @@ import sqlite3
 
 from flask import Flask, Response, abort, jsonify, redirect, request, send_file, send_from_directory
 
-from . import backup, discovery, models
+from . import backup, discovery, models, stats
 from .archive import CHOICES, folders
 from .barcodes import Barcodes
-from .care import Care
+from .care import Care, past_day
 from .catalog import Catalog
 from .control import LOCKED, Control, Locked
 from .db import now
@@ -79,6 +79,11 @@ def spool_fields(body, partial=False) -> dict:
         out["format"] = str(body["format"] or "")
         if out["format"] not in ("", "spool", "refill"):
             bad("Format invalide.")
+    if "dried" in body:
+        try:
+            out["dried_at"] = past_day(str(body["dried"])) if body["dried"] else None
+        except ValueError as e:
+            bad(str(e))
     if "archived" in body:
         out["archived"] = int(bool(body["archived"]))
     return out
@@ -198,7 +203,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
             machine=MACHINE, version=installed(), printer={"model": printer.model(), **models.profile(printer.model()), "status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, "read_at": printer.last_message, **tracker.view()},
             control=control.view(), alerts=alerts(), care=sum(t["due"] for t in maintenance()["tasks"]),
             spools=[{**s, "color_code": catalog.code(s)} for s in spools], shopping=shopping.view(spools), active=active[0] if active else None, month=month, todo=todo,
-            low_g=float(s["low_g"]), actions=actions, keep_files=s["files_gb"] != "0", scanner=s["scanner"] == "1")
+            low_g=float(s["low_g"]), dry_days=int(s["dry_days"]), actions=actions, keep_files=s["files_gb"] != "0", scanner=s["scanner"] == "1")
 
     # ---------------------------------------------------------------- alertes et entretien (alerts.py, care.py)
 
@@ -355,6 +360,14 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
         rows = db.all(f"SELECT {PRINT_FIELDS} FROM prints WHERE ended_at IS NOT NULL "
                       "ORDER BY started_at DESC, id DESC LIMIT 51 OFFSET ?", (offset,))
         return jsonify(prints=tracker.archive.attach(costs.attach(with_usages(rows[:50]))), more=len(rows) > 50)
+
+    @app.get("/api/stats")
+    def statistics():
+        span = min(max(request.args.get("months", 12, int), 0), 120)
+        first = db.one("SELECT MIN(ended_at) at FROM prints")["at"] or now()      # pas de mois vides avant la toute première
+        start = max(first, stats.since(span, now()) if span else 0)
+        rows = db.all(f"SELECT {PRINT_FIELDS} FROM prints WHERE ended_at >= ? ORDER BY id", (start,))
+        return jsonify(stats.view(costs.attach(with_usages(rows)), {s["id"]: s for s in db.spools()}, now(), start))
 
     @app.post("/api/prints")
     def print_add():
@@ -749,6 +762,8 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
             if key in data:
                 value = number(data[key], label, high=high, optional=True)
                 new[key] = "" if value is None or (key == "watts" and not value) else value
+        if "dry_days" in data:
+            new["dry_days"] = int(number(data["dry_days"], "Délai", high=3650))
         if "low_g" in data:
             new["low_g"] = number(data["low_g"], "Seuil d'alerte")
         # Une autre imprimante remplace celle qui a déjà servi, à ne pas confondre avec un numéro mal saisi au départ.

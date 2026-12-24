@@ -80,6 +80,21 @@ def duration(p: dict) -> int:
     return 0 if p["status"] == "unknown" else max((p["ended_at"] or now()) - p["started_at"], 0)
 
 
+def past_day(date: str) -> int:
+    """Heure retenue pour une date saisie ; maintenant si elle est vide ou si c'est aujourd'hui."""
+    at = now()
+    if not date:
+        return at
+    try:
+        day = time.strptime(date, "%Y-%m-%d")
+        chosen = int(time.mktime(day))
+    except (ValueError, OverflowError):
+        raise ValueError("Date invalide.")
+    if chosen > at or day.tm_year < 2015:
+        raise ValueError("Choisissez une date passée.")
+    return at if date == time.strftime("%Y-%m-%d") else chosen
+
+
 def prints(db: DB, where: str = "") -> list[tuple]:
     """Impressions suivies : début, heures, bobines ordinaires et abrasives. Une bobine compte pour 1 kg de filament."""
     work = {p["id"]: [p["started_at"], duration(p) / 3600, 0, 0]
@@ -148,17 +163,7 @@ class Care:
     def done(self, model: str, key: str, date: str = "") -> int:
         """Note une tâche comme faite, aujourd'hui ou à une date passée."""
         self._task(model, key)
-        at = now()
-        if date:
-            try:
-                day = time.strptime(date, "%Y-%m-%d")
-                chosen = int(time.mktime(day))
-            except (ValueError, OverflowError):
-                raise ValueError("Date invalide.")
-            if chosen > at or day.tm_year < 2015:
-                raise ValueError("Choisissez une date passée.")
-            if date != time.strftime("%Y-%m-%d"):
-                at = chosen
+        at = past_day(date)
         return self.db.run("INSERT INTO care (serial, task, done_at) VALUES (?, ?, ?)", (self.db.settings()["serial"], key, at)).lastrowid
 
     def limit(self, model: str, key: str, hours: float | None):
