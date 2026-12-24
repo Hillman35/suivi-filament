@@ -349,7 +349,7 @@ function renderSpools() {
       <span class="small soft num">${grams(s.remaining_g)} sur ${grams(s.initial_g)}${s.archived ? ', archivée' : s.remaining_g < S.low_g ? ', <b class="warn">bientôt vide</b>' : ''}</span></span></button>`;
   }).join('');
   if (!$('#cards')) {
-    setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, un code, une marque" aria-label="Chercher une bobine" value="${esc(filter)}"></div><p id="summary" class="soft num"></p><div id="cards"></div>
+    setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, un code, une marque" aria-label="Chercher une bobine" value="${esc(filter)}"><button data-act="labels">Étiquettes</button></div><p id="summary" class="soft num"></p><div id="cards"></div>
       <p id="arch" style="margin-top:16px"></p>`);
   }
   $('#summary').textContent = live.length
@@ -487,6 +487,8 @@ async function renderSettings() {
     e.preventDefault();
     const typed = e.target.value; e.target.value = '';
     if (!typed.trim()) return;
+    const label = Labels.parse(typed), mine = label && S.spools.find(s => Labels.number(s) === label);
+    if (label) { $('#scan-result').textContent = `Le lecteur fonctionne. QR code lu : ${mine ? spoolName(mine) : 'aucune bobine enregistrée ne correspond'}.`; return; }
     const r = await api('POST', '/api/barcode', { barcode: typed });
     $('#scan-result').textContent = `Le lecteur fonctionne. Code lu : ${r.barcode}, ${r.source ? spoolName(r.fields) : 'pas encore associé à une bobine'}.`;
   });
@@ -773,12 +775,12 @@ function spoolForm(s, preset = {}) {
     .catch(e => { if ($('#catalog')) $('#catalog').textContent = `Catalogue indisponible : ${e.message}`; });
 }
 
-function spoolDetail(s) {
-  open(`<h2>${esc(spoolName(s))}</h2><div class="row" style="align-items:center;margin-bottom:16px"><span class="big">${spoolArt(s)}</span>
+function spoolDetail(s, scanned) {
+  open(`<h2 ${scanned ? 'data-scanned' : ''}>${esc(spoolName(s))}</h2><div class="row" style="align-items:center;margin-bottom:16px"><span class="big">${spoolArt(s)}</span>
     <div><div class="grams">${percent(s)}</div><div class="small soft">${grams1(s.remaining_g)} sur ${grams(s.initial_g)}${s.tag ? ', reconnue par sa puce' : ''}</div></div></div>
     <form><label>Filament restant (g)<input name="remaining_g" inputmode="decimal" value="${Math.round(s.remaining_g)}"></label>
     <label>Ou poids sur la balance (g)<input name="gross" inputmode="decimal"><small>Bobine comprise. ${grams(s.core_g)} seront déduits.</small></label>
-    <div class="actions"><button class="main">Corriger le restant</button><button type="button" data-act="edit-spool" data-id="${s.id}">Modifier</button>
+    <div class="actions"><button class="main">Corriger le restant</button><button type="button" data-act="edit-spool" data-id="${s.id}">Modifier</button><button type="button" data-act="labels" data-id="${s.id}">Étiquette</button>
     ${s.usage_count ? `<button type="button" data-act="archive" data-id="${s.id}">${s.archived ? 'Désarchiver' : 'Archiver'}</button>` : `<button type="button" class="danger" data-act="del-spool" data-id="${s.id}">Supprimer</button>`}
     <button type="button" class="push" data-act="close">Fermer</button></div></form>`,
   async f => {
@@ -790,6 +792,71 @@ function spoolDetail(s) {
     await api('POST', `/api/spools/${s.id}/adjust`, { remaining_g: left });
     await changed('Poids corrigé');
   });
+  // Le lecteur tape comme un clavier : rien ne doit s'écrire dans la fiche au scan suivant.
+  if (scanned) $('#dialog [data-act=close]').focus({ preventScroll: true });
+}
+
+/* ------------------------------------------------------------ étiquettes à QR code */
+function openLabel(number) {
+  const s = S.spools.find(x => Labels.number(x) === number);
+  if (!s) throw new Error('Cette étiquette ne correspond à aucune bobine enregistrée. Elle a peut-être été supprimée.');
+  spoolDetail(s, true);
+}
+let labelChoice = { format: 'cut', w: 62, h: 29 };
+try { labelChoice = { ...labelChoice, ...JSON.parse(localStorage.getItem('suivi-etiquettes') || '{}') }; } catch { /* navigation privée */ }
+async function labelDialog(only) {
+  const [set] = await Promise.all([api('GET', '/api/settings'), Labels.load()]);
+  const list = S.spools.filter(s => only ? s.id === only : !s.archived);
+  if (!list.length) return toast('Ajoutez d\'abord une bobine.');
+  const c = labelChoice, base = onPC() ? location.origin : set.label_base || set.label_hint;
+  open(`<h2>${only ? 'Étiquette de la bobine' : 'Étiquettes à QR code'}</h2><form>
+    ${only ? '' : `<div class="wide row"><button type="button" class="link small" data-all="1">Tout cocher</button><button type="button" class="link small" data-all="">Tout décocher</button></div>
+    <div class="wide choices" id="label-list">${list.map(s => `<label class="check"><input type="checkbox" data-label="${s.id}" checked><span>${esc(spoolName(s))}<small>${esc(s.brand)}, ${grams(s.remaining_g)}</small></span></label>`).join('')}</div>`}
+    <label class="wide">Papier<select name="format">${Object.entries(Labels.FORMATS).map(([k, f]) => `<option value="${k}" ${k === c.format ? 'selected' : ''}>${f.name}</option>`).join('')}</select></label>
+    <label class="own">Largeur (mm)<input name="w" inputmode="decimal" value="${esc(c.w)}"></label><label class="own">Hauteur (mm)<input name="h" inputmode="decimal" value="${esc(c.h)}"></label>
+    <label class="wide a4">Commencer à la case<input name="first" inputmode="numeric" value="1"><small>Pour une feuille déjà entamée, comptez de gauche à droite, puis ligne par ligne.</small></label>
+    ${onPC() ? '' : `<label class="wide">Adresse ouverte par le QR code<input name="base" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(base)}"><small>Celle du NAS sur votre Wi-Fi. Si elle change, les étiquettes déjà collées ne s'ouvrent plus sur le téléphone : réservez-la au NAS dans votre box. Le lecteur USB, lui, les reconnaîtra toujours.</small></label>`}
+    <div class="wide"><div id="label-view"></div><p id="label-note" class="small soft" role="status"></p></div>
+    <div class="actions"><button class="main">Imprimer</button><button type="button" class="push" data-act="close">Fermer</button></div></form>`, async f => {
+    const plan = read();
+    if (!plan.items.length) throw new Error('Cochez au moins une bobine.');
+    if (!onPC() && f.base.trim() !== set.label_base) await api('PUT', '/api/settings', { label_base: f.base });
+    labelChoice = { format: f.format, w: plan.f.w, h: plan.f.h };
+    if (plan.f.cols) Object.assign(labelChoice, { w: c.w, h: c.h });
+    try { localStorage.setItem('suivi-etiquettes', JSON.stringify(labelChoice)); } catch { /* navigation privée */ }
+    const { css, html } = Labels.pages(plan.items, plan.f, plan.first);
+    $('#labels').innerHTML = `<style>${css}</style>${html}`;
+    $('#dialog').close();
+    window.print();
+  });
+  const form = $('#dialog form');
+  const read = () => {
+    const f = Object.fromEntries(new FormData(form)), format = Labels.FORMATS[f.format], mm = (v, name, low, high) => {
+      const n = parseFloat(String(v).replace(',', '.'));
+      if (!(n >= low && n <= high)) throw new Error(`${name} : entre ${low} et ${high} mm.`);
+      return n;
+    };
+    const size = format.cols ? format : { w: mm(f.w, 'Largeur', 20, 200), h: mm(f.h, 'Hauteur', 18, 280) };
+    const first = format.cols ? parseInt(f.first, 10) - 1 : 0;
+    if (!(first >= 0 && first < (format.cols ? format.cols * format.rows : 1))) throw new Error(`Commencer à la case : entre 1 et ${format.cols * format.rows}.`);
+    const root = onPC() ? base : f.base.trim().replace(/\/+$/, '');
+    const picked = only ? list : list.filter(s => $(`[data-label="${s.id}"]`).checked);
+    return { f: size, first, items: picked.map(s => ({ qr: Labels.qr(`${root}/b/${Labels.number(s)}`), title: esc(spoolKind(s)), brand: esc(s.brand),
+      color: `<i style="background:${color(s.color_hex)}"></i>${esc(spoolColor(s) || 'Couleur non nommée')}` })) };
+  };
+  const draw = () => {
+    const a4 = !!Labels.FORMATS[form.elements.format.value].cols, note = $('#label-note');
+    form.querySelectorAll('.own').forEach(x => { x.hidden = a4; }); form.querySelector('.a4').hidden = !a4;
+    try {
+      const { f, items, first } = read(), pages = f.cols ? Math.ceil((first + items.length) / (f.cols * f.rows)) : items.length;
+      $('#label-view').innerHTML = items.length ? Labels.one(items[0], f.w, f.h) : '';
+      note.className = 'small soft';
+      note.textContent = `${count(items.length, 'étiquette')}, ${count(pages, 'page')}. Dans la fenêtre d'impression, choisissez l'échelle 100 % et aucune marge.${onPC() ? ' Le QR code se lit avec un lecteur branché à cet ordinateur, pas avec un téléphone.' : ''}`;
+    } catch (e) { $('#label-view').innerHTML = ''; note.className = 'small warn'; note.textContent = e.message; }
+  };
+  form.oninput = draw;
+  form.querySelectorAll('[data-all]').forEach(b => { b.onclick = () => { form.querySelectorAll('[data-label]').forEach(x => { x.checked = !!b.dataset.all; }); draw(); }; });
+  draw();
 }
 
 function choices(selected, hint) {
@@ -946,6 +1013,8 @@ const scanNote = r => {
     : `<p><strong class="warn">Code ${esc(r.barcode)} inconnu.</strong> Choisissez la bobine cette fois-ci : l'application la reconnaîtra aux prochains scans.</p>`;
 };
 async function useBarcode(value) {
+  const label = Labels.parse(value);
+  if (label) return openLabel(label);
   const r = await api('POST', '/api/barcode', { barcode: value });
   spoolForm(null, { ...r.fields, scan: r });
 }
@@ -971,7 +1040,7 @@ function scanPhoto() {
       const code = await Scan.read(file);
       if (!state.isConnected) return;       // fenêtre fermée ou remplacée pendant la lecture
       if (code) return await useBarcode(code);
-      state.className = 'warn'; state.textContent = 'Aucun code-barres lisible sur cette photo. Rapprochez-vous, évitez les reflets, ou tapez les chiffres ci-dessous.';
+      state.className = 'warn'; state.textContent = `Aucun code-barres lisible sur cette photo. Rapprochez-vous, évitez les reflets, ou tapez les chiffres ci-dessous.${Scan.phone ? ' Une étiquette à QR code s\'ouvre avec l\'appareil photo du téléphone, sans passer par ici.' : ''}`;
     } catch (e) { state.className = 'warn'; state.textContent = e.message; }
     finally { if ($('#scan-photo')) $('#scan-photo').disabled = false; }
   });
@@ -980,7 +1049,7 @@ function scanPhoto() {
 /* Un lecteur « tape » le code très vite puis la touche Entrée. On ne l'écoute que s'il est déclaré dans les réglages. */
 Scan.listen(code => {
   if (!S || !S.scanner || tab === 'settings') return false;
-  if ($('#dialog').open) toast('Terminez d\'abord avec cette fenêtre, puis scannez à nouveau.');
+  if ($('#dialog').open && !$('#dialog [data-scanned]')) toast('Terminez d\'abord avec cette fenêtre, puis scannez à nouveau.');
   else guard(useBarcode)(code);
   return true;
 });
@@ -1517,6 +1586,7 @@ async function purgeDialog() {
 }
 
 const ACTIONS = {
+  labels: b => labelDialog(+b.dataset.id || 0),
   restore: () => restoreBackup(),
   'open-folder': b => { inFolder = b.dataset.name ?? null; return loadLibrary(); },
   'open-file': b => fileSheet(library.files[+b.dataset.file]),
@@ -1606,7 +1676,10 @@ document.addEventListener('submit', guard(async e => {
 }));
 document.addEventListener('input', e => { if (e.target.id === 'filter') { filter = e.target.value; renderSpools(); } });
 
-(async () => { if (DSM) await findToken(); await refresh(); if (outdated()) return; if (S) await show('spools'); setInterval(async () => {
+(async () => { if (DSM) await findToken(); await refresh(); if (outdated()) return; if (S) await show('spools');
+  const label = new URLSearchParams(location.search).get('b');      // étiquette ouverte avec l'appareil photo
+  if (S && label) { window.history.replaceState(null, '', location.pathname); await guard(openLabel)(+label); }
+  setInterval(async () => {
   if (document.hidden || $('#dialog').open) return;
   if (!S) { await refresh(); if (S) await show('spools'); return; }
   const was = S.active && S.active.id;

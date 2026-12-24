@@ -137,6 +137,7 @@ DEFAULTS = {
     "host": "", "serial": "", "access_code": "", "verify_tls": "1",
     "low_g": "150",
     "scanner": "0",    # un lecteur de code-barres est branché
+    "label_base": "",  # adresse mise dans les QR codes des étiquettes ; vide pour celle du NAS sur le réseau local
     "sd_auto": "0",    # supprimer le fichier de la carte SD après une impression réussie
     "sd_keep": "[]",   # fichiers présents à l'activation, à ne jamais supprimer tout seul
     "files_gb": "5",   # place maximale des copies de fichiers 3MF sur le NAS ; 0 pour ne rien garder

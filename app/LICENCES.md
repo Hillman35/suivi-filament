@@ -24,6 +24,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## qrcode-generator 2.0.4 (static/qrcode.js), https://github.com/kazuhikoarase/qrcode-generator
+
+Copyright (c) 2009 Kazuhiko Arase. Licence MIT : mêmes conditions que ci-dessus.
+« QR Code » est une marque déposée de DENSO WAVE INCORPORATED.
+
 ## Open Filament Database (codes-barres.json), https://github.com/SimplyPrint/open-filament-database
 
 MIT License
