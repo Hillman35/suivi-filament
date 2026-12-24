@@ -1,2 +1,2 @@
-Nouveau catalogue « Autres marques » : vos filaments d'autres marques que Bambu Lab, repris de vos bobines et à compléter.
-Les onglets sont regroupés en trois : Filaments, Impression 3D (vos fichiers et l'import) et Historique.
+Onglet Filaments réorganisé : l'ajout d'une bobine a son propre sous-onglet, « Importer une bobine ».
+Nouveaux filtres « Recharge » et « Avec bobine » pour les filaments Bambu Lab.
