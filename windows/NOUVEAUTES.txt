@@ -5,3 +5,4 @@ Nouveau sous-onglet « Générer un QR code » : des étiquettes pour vos bobine
 « Mes bobines » : filtres par couleur, matière et format, et un bouton Scanner qui montre le stock d'une couleur sans rien ajouter.
 Les messages de l'imprimante s'affichent en français et sont gardés dans un journal. Un carnet d'entretien rappelle les entretiens à faire.
 Une liste de courses, d'après les bobines que vous voulez garder d'avance, et l'ajout de plusieurs bobines identiques en une fois.
+Le coût de chaque impression, filament et électricité, et un avertissement avant de lancer un fichier si les bobines chargées ne suffisent pas.
