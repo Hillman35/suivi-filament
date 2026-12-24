@@ -1,7 +1,7 @@
 {
-  "version": "1.33.0-0044",
-  "file": "SuiviFilament-1.33.0-0044.spk",
-  "md5": "0b05c6cd5ba839ef61e5a1cd7a6c422e",
+  "version": "1.34.0-0045",
+  "file": "SuiviFilament-1.34.0-0045.spk",
+  "md5": "4ae5aa616579124365e0055e95fb5bae",
   "size": 1024000,
-  "changelog": "Les onglets sont regroupés : Filaments (Mes bobines, Catalogue Bambu Lab, Autres marques), Impression 3D (Importer un fichier, Catalogue de fichiers 3D) et Historique. Autres marques est un nouveau catalogue pour vos filaments non Bambu."
+  "changelog": "Onglet Filaments réorganisé : Mes bobines, Autres marques, Catalogue Bambu Lab et Importer une bobine, où se trouvent Scanner et Ajouter une bobine. Le catalogue se filtre par Recharge ou Avec bobine. Après une mise à jour, la page se recharge toute seule."
 }

@@ -46,6 +46,11 @@ def page_of(item: dict) -> str:
     return GRADIENT if item["range"] == "PLA Basic" and len(item["colors"]) > 1 else PAGES.get(item["range"], "")
 
 
+def form(name: str) -> bool | None:
+    """Recharge, avec bobine, ou rien : la boutique ne le précise pas pour toutes les gammes (TPU 85A et 90A)."""
+    return True if re.search(r"/\s*refill", name, re.I) else False if re.search("with spool", name, re.I) else None
+
+
 def variants(html: str) -> dict[str, list[dict]]:
     """Offres par code couleur, d'après la fiche publique : « PLA Basic - Orange (10300) / Refill / 1kg »."""
     out: dict[str, list[dict]] = {}
@@ -67,9 +72,10 @@ def variants(html: str) -> dict[str, list[dict]]:
                     continue
                 name = str(v["name"])
                 price = offer.get("price")
+                weight = re.search(r"\d+(\.\d+)?\s*k?g\b", name)
                 out.setdefault(code[1], []).append({
-                    "id": number[1], "image": str(v.get("image") or ""), "refill": bool(re.search(r"/\s*refill", name, re.I)),
-                    "weight": name.rsplit("/", 1)[-1].strip(), "currency": str(offer.get("priceCurrency") or ""),
+                    "id": number[1], "image": str(v.get("image") or ""), "refill": form(name),
+                    "weight": weight[0] if weight else "", "currency": str(offer.get("priceCurrency") or ""),
                     "price": float(price) if re.fullmatch(r"\d+(\.\d+)?", str(price)) else None,
                     "stock": str(offer.get("availability", "")).endswith("InStock"),
                     "back": int(back[number[1]]) // 1000 if number[1] in back else None})

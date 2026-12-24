@@ -105,7 +105,13 @@ nav b { background: var(--warn-bg); color: var(--warn); border-radius: 99px; pad
 #subtabs button { border-radius: 99px; padding: 6px 16px; color: var(--soft); }
 #subtabs button[aria-selected=true] { color: var(--ink); font-weight: 600; border-color: var(--accent); }
 .short { display: none; }
-@media (max-width: 560px) { .short { display: inline; } #subtabs { gap: 6px; } #subtabs button { padding: 6px 11px; font-size: .9rem; white-space: nowrap; } }
+@media (max-width: 560px) { .short { display: inline; } #subtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } #subtabs button { padding: 6px 8px; font-size: .9rem; white-space: nowrap; } }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.pills button { border-radius: 99px; padding: 5px 14px; font-size: .92rem; color: var(--soft); }
+.pills button[aria-pressed=true] { color: var(--ink); font-weight: 600; border-color: var(--accent); }
+.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; }
+.ways section { padding: 20px; border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; }
+.ways h2 { margin-top: 0; } .ways p:last-child { margin: auto 0 0; }
 .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
 .bar .grow { flex: 1; min-width: 160px; }
 input, select { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px; min-height: 42px; }

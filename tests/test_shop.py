@@ -13,6 +13,14 @@ PAGE = '<script type="application/ld+json">{abîmé</script><script type="applic
 ORANGE = {"code": "10300", "range": "PLA Basic", "colors": ["FF6A13"]}
 
 
+def test_format_and_weight():
+    names = ["PETG-CF - Black (31100) / Refill / 1 kg", "PVA - Filament with spool / 0.5 kg / Clear (66400)",
+             "TPU 85A / TPU 90A - TPU 90A / 1 kg / White (51105)"]
+    page = '<script type="application/ld+json">' + json.dumps({"hasVariant": [
+        {"name": n, "offers": {"url": f"https://x/?id={i}"}} for i, n in enumerate(names)]}) + "</script>"
+    assert [(o[0]["refill"], o[0]["weight"]) for o in variants(page).values()] == [(True, "1 kg"), (False, "0.5 kg"), (None, "1 kg")]
+
+
 def test_variants():
     found = variants(PAGE)
     assert list(found) == ["10300"]

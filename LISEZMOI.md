@@ -108,7 +108,7 @@ L'application ne supprime rien pendant une impression, ne formate pas la carte e
 
 La fiche d'une bobine propose les gammes et couleurs publiées par Bambu Lab avec Bambu Studio, sur GitHub. Le NAS cherche une nouvelle version au plus une fois par semaine, ou avec **Actualiser**. Sans accès à Internet, la copie livrée avec l'application est utilisée.
 
-**Filaments**, **Catalogue Bambu Lab** montre toutes les couleurs, celles que vous avez en stock, et un lien vers leur page dans la boutique européenne. Le stock en ligne est affiché séparément pour la recharge et la version avec bobine. **Vérifier le stock en ligne** le relit tout de suite, au plus une fois par minute.
+**Filaments**, **Catalogue Bambu Lab** montre toutes les couleurs, celles que vous avez en stock, et un lien vers leur page dans la boutique européenne. Le stock en ligne est affiché séparément pour la recharge et la version avec bobine, et les boutons **Recharge** et **Avec bobine** ne gardent que les couleurs vendues sous ce format, en stock ou non. Le format vient des fiches de la boutique : quand elle ne le précise pas, l'application l'indique. **Vérifier le stock en ligne** le relit tout de suite, au plus une fois par minute.
 
 Les photos des couleurs appartiennent à Bambu Lab. Elles ne sont ni dans ce dépôt ni dans le paquet : le NAS lit une petite version de chacune sur la boutique, une seule fois, pour votre usage.
 
@@ -118,7 +118,7 @@ Les photos des couleurs appartiennent à Bambu Lab. Elles ne sont ni dans ce dé
 
 ## Scanner les codes-barres
 
-Dans **Mes bobines**, **Scanner** ouvre l'appareil photo du téléphone (ou un choix de photo sur ordinateur). Le code est lu dans le navigateur, la photo n'est pas envoyée au NAS. Un lecteur USB ou Bluetooth qui écrit comme un clavier convient aussi : déclarez-le et essayez-le dans les **Réglages**, puis scannez directement sur cette page.
+Dans **Filaments**, **Importer une bobine**, **Scanner** ouvre l'appareil photo du téléphone (ou un choix de photo sur ordinateur). Le code est lu dans le navigateur, la photo n'est pas envoyée au NAS. Un lecteur USB ou Bluetooth qui écrit comme un clavier convient aussi : déclarez-le et essayez-le dans les **Réglages**, puis scannez directement sur cette page.
 
 Bambu Lab ne publie pas ses codes-barres. La liste livrée vient de l'[Open Filament Database](https://github.com/SimplyPrint/open-filament-database) (licence MIT) et ne couvre pas toutes les couleurs. Un code inconnu est retenu dès la première bobine enregistrée avec lui, quelle que soit la marque. `python3 outils/codes_barres.py` prépare une liste à jour. Les licences des éléments d'autres auteurs sont dans `app/LICENCES.md`.
 

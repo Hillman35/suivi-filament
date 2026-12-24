@@ -349,16 +349,22 @@ function renderSpools() {
       <span class="small soft num">${grams(s.remaining_g)} sur ${grams(s.initial_g)}${s.archived ? ', archivée' : s.remaining_g < S.low_g ? ', <b class="warn">bientôt vide</b>' : ''}</span></span></button>`;
   }).join('');
   if (!$('#cards')) {
-    setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, un code, une marque" aria-label="Chercher une bobine" value="${esc(filter)}">
-      <button data-act="scan">Scanner</button><button class="main" data-act="new-spool">Ajouter une bobine</button></div><p id="summary" class="soft num"></p><div id="cards"></div>
+    setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, un code, une marque" aria-label="Chercher une bobine" value="${esc(filter)}"></div><p id="summary" class="soft num"></p><div id="cards"></div>
       <p id="arch" style="margin-top:16px"></p>`);
   }
   $('#summary').textContent = live.length
     ? `${live.length} bobine${live.length > 1 ? 's' : ''}, ${(live.reduce((t, s) => t + Math.max(s.remaining_g, 0), 0) / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} kg en stock. ${grams(S.month.grams)} utilisés ce mois-ci${S.month.cost ? `, soit ${euros(S.month.cost)}` : ''}.` : '';
   const body = cards ? `<div class="spools">${cards}</div>`
-    : `<div class="empty"><p>${S.spools.length ? 'Aucune bobine ne correspond.' : 'Aucune bobine enregistrée pour le moment.'}</p>${S.spools.length ? '' : '<p class="soft">Ajoutez celles que vous avez, avec le poids qu\'il leur reste.</p>'}</div>`;
+    : `<div class="empty"><p>${S.spools.length ? 'Aucune bobine ne correspond.' : 'Aucune bobine enregistrée pour le moment.'}</p>${S.spools.length ? '' : '<p class="soft">Ajoutez celles que vous avez, avec le poids qu\'il leur reste.</p><p><button class="main" data-tab="add">Importer une bobine</button></p>'}</div>`;
   if ($('#cards').dataset.html !== body) { $('#cards').innerHTML = body; $('#cards').dataset.html = body; }
   $('#arch').innerHTML = S.spools.some(s => s.archived) ? `<button class="link" data-act="archived">${showArchived ? 'Masquer' : 'Afficher'} les bobines archivées</button>` : '';
+}
+
+function renderAdd() {
+  setHtml(`<div class="ways"><section><h2>Scanner l'étiquette</h2><p class="soft">${Scan.phone ? 'Photographiez le code-barres de la boîte.' : 'Utilisez votre lecteur de codes-barres, une photo, ou tapez les chiffres.'} La bobine est reconnue et vous vérifiez avant d'enregistrer.</p>
+    <p><button class="main" data-act="scan">Scanner</button></p></section>
+    <section><h2>Ajouter à la main</h2><p class="soft">Choisissez la couleur dans le catalogue Bambu Lab, ou remplissez les champs pour une autre marque.</p>
+    <p><button class="main" data-act="new-spool">Ajouter une bobine</button></p></section></div>`);
 }
 
 function renderImport() {
@@ -645,7 +651,7 @@ async function loadHistory(more) {
 }
 /* Sous-onglets : [nom, nom court pour un téléphone]. Chaque groupe rouvre le dernier consulté. */
 const GROUPS = {
-  filaments: { spools: ['Mes bobines'], catalog: ['Catalogue Bambu Lab', 'Bambu Lab'], others: ['Autres marques'] },
+  filaments: { spools: ['Mes bobines'], others: ['Autres marques'], catalog: ['Catalogue Bambu Lab'], add: ['Importer une bobine'] },
   models: { import: ['Importer un fichier', 'Importer'], files: ['Catalogue de fichiers 3D', 'Fichiers 3D'] },
 };
 const lastTab = { filaments: 'spools', models: 'import' };
@@ -667,6 +673,7 @@ async function show(name) {
   if (name === 'history') { await loadHistory(); renderHistory(); }
   else if (name === 'settings') await renderSettings();
   else if (name === 'import') renderImport();
+  else if (name === 'add') renderAdd();
   else if (name === 'files') await loadLibrary();
   else if (name === 'others') await loadProducts();
   else if (name === 'catalog') { await loadCatalog(); if (tab === 'catalog') renderCatalog(); }
@@ -758,6 +765,7 @@ function spoolForm(s, preset = {}) {
     else await api('POST', '/api/spools', { ...f, tag: preset.tag, slot: preset.slot, barcode: scan && scan.barcode });
     await changed('Bobine enregistrée');
     if (button && button.value === 'next') scanDialog();
+    else if (tab === 'add') await show('spools');
   });
   // Un second scan ne doit pas écrire dans la fiche.
   if (known) $('#dialog button.main').focus({ preventScroll: true });
@@ -978,7 +986,11 @@ Scan.listen(code => {
 });
 
 /* ------------------------------------------------------------ catalogue Bambu et stock */
-const browse = { range: 'PLA Basic', words: '', stock: '' };
+const browse = { range: 'PLA Basic', words: '', stock: '', form: '' };
+/* Format d'une offre, comme l'écrit la boutique. Elle ne le précise pas pour toutes les gammes. */
+const FORMS = [[true, 'Recharge'], [false, 'Avec bobine'], [null, 'Format non précisé']];
+const formName = refill => FORMS.find(f => f[0] === refill)[1];
+const FORM_FILTER = { refill: true, spool: false };
 
 /* Stock en ligne d'une couleur, séparé entre la recharge et la version avec bobine. */
 function storeLink(code) {
@@ -986,9 +998,10 @@ function storeLink(code) {
   if (!shop) return '<span class="small soft">Boutique…</span>';
   const out = (url, text) => `<a class="button" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
   if (!shop.offers.length) return `<div class="offer"><span class="small soft">${shop.read ? 'Plus en vente' : 'Stock en ligne inconnu'}</span>${out(shop.url, shop.read ? 'Voir la gamme' : 'Boutique')}</div>`;
-  return [[true, 'Recharge'], [false, 'Avec bobine']].map(([refill, label]) => {
+  const unsaid = shop.offers.some(o => o.refill === null);
+  return FORMS.filter(([refill]) => browse.form ? refill === FORM_FILTER[browse.form] : refill !== null || unsaid).map(([refill, label]) => {
     const list = shop.offers.filter(o => o.refill === refill);
-    if (!list.length) return `<div class="offer"><span class="small soft">${label} : non proposé</span></div>`;
+    if (!list.length) return unsaid ? '' : `<div class="offer"><span class="small soft">${label} : non proposé</span></div>`;
     return list.map(o => `<div class="offer"><span class="small"><strong>${label}</strong>${/^1\s*kg$/i.test(o.weight) ? '' : ` ${esc(o.weight)}`}${o.price && o.currency === 'EUR' ? `, ${euros(o.price)}` : ''}<br>
       <span class="${o.stock ? 'ok' : 'warn'}">${o.stock ? 'En stock en ligne' : `En rupture${o.back ? `, retour prévu le ${new Date(o.back * 1000).toLocaleDateString('fr-FR')}` : ''}`}</span></span>${out(o.url, 'Boutique')}</div>`).join('');
   }).join('');
@@ -1006,6 +1019,7 @@ function renderCatalog() {
     setHtml(`<div class="bar"><input id="browse-words" class="grow" type="search" placeholder="Chercher une couleur ou un code dans tout le catalogue" aria-label="Chercher dans le catalogue" value="${esc(browse.words)}">
       <select id="browse-range" aria-label="Gamme"><option value="">Toutes les gammes</option>${ranges.map(r => `<option ${r === browse.range ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
       <select id="browse-stock" aria-label="Stock"><option value="">Tout afficher</option><option value="yes" ${browse.stock === 'yes' ? 'selected' : ''}>Chez moi</option><option value="no" ${browse.stock === 'no' ? 'selected' : ''}>Pas chez moi</option></select></div>
+      <div id="browse-form" class="pills" role="group" aria-label="Format">${[['', 'Tous'], ['refill', 'Recharge'], ['spool', 'Avec bobine']].map(([k, name]) => `<button type="button" data-form-filter="${k}">${name}</button>`).join('')}</div>
       <div class="bar"><p id="browse-sum" class="soft num grow"></p><button id="browse-check">Vérifier le stock en ligne</button></div><div id="cat-list"></div>`);
     $('#browse-words').oninput = e => { browse.words = e.target.value; renderCatalog(); };
     $('#browse-range').onchange = e => { browse.range = e.target.value; browse.words = $('#browse-words').value = ''; renderCatalog(); };
@@ -1013,7 +1027,7 @@ function renderCatalog() {
       e.target.disabled = true; e.target.textContent = 'Vérification…';
       try {
         // Les prix se relisent gamme par gamme, celles à l'écran d'abord.
-        checkedAt = Date.now();
+        checkedAt = Date.now(); formAsked.clear();
         Object.keys(shopOffers).forEach(c => delete shopOffers[c]);
         const colors = api('POST', '/api/catalog/refresh').then(c => { catalog = c; }, () => toast('Liste des couleurs non actualisée. Le stock est vérifié quand même.'));
         const first = [...document.querySelectorAll('.range')].find(x => x.getBoundingClientRect().bottom > 0);
@@ -1024,19 +1038,30 @@ function renderCatalog() {
         toast(known && known.read && known.at * 1000 > checkedAt - 65000 ? 'Stock en ligne vérifié' : 'La boutique n\'a pas répondu. Réessayez plus tard.');
       } finally { e.target.disabled = false; e.target.textContent = 'Vérifier le stock en ligne'; }
     });
+    $('#browse-form').onclick = e => { const b = e.target.closest('button'); if (b) { browse.form = b.dataset.formFilter; formAsked.clear(); renderCatalog(); } };
     $('#browse-stock').onchange = e => { browse.stock = e.target.value; renderCatalog(); };
   }
   const want = plain(browse.words).split(/\s+/).filter(Boolean);
   const base = catalog.items.filter(i => want.length ? want.every(w => plain(`${i.range} ${i.name} ${i.code}`).includes(w)) : !browse.range || i.range === browse.range);
-  const found = base.filter(i => !browse.stock || stock.has(i.code) === (browse.stock === 'yes'));
+  document.querySelectorAll('[data-form-filter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.formFilter === browse.form));
+  const mine = base.filter(i => !browse.stock || stock.has(i.code) === (browse.stock === 'yes'));
+  const offersOf = i => (shopOffers[i.code] || { offers: [] }).offers;
+  const found = browse.form ? mine.filter(i => offersOf(i).some(o => o.refill === FORM_FILTER[browse.form])) : mine;
+  const waiting = browse.form ? askForms(mine) : false;
   $('#browse-sum').textContent = `${base.filter(i => stock.has(i.code)).length} couleur(s) chez moi sur ${base.length}.`;
+  if (browse.form) {
+    const unsaid = mine.filter(i => offersOf(i).some(o => o.refill === null)).length;
+    const unread = mine.filter(i => !(shopOffers[i.code] || {}).read).length;
+    $('#browse-sum').textContent = waiting ? 'Lecture de la boutique Bambu Lab…'
+      : `${count(found.length, 'couleur')} ${browse.form === 'refill' ? 'en recharge' : 'avec bobine'} sur ${mine.length}.${unsaid ? ` Format non précisé par la boutique pour ${unsaid}.` : ''}${unread ? ` Pas d\'information dans la boutique pour ${unread}.` : ''}`;
+  }
   const groups = new Map();
   for (const i of found) groups.set(i.range, [...(groups.get(i.range) || []), i]);
   const html = [...groups].map(([range, items]) => `<section class="range" data-codes="${items.map(i => esc(i.code)).join(',')}"><h2>${esc(range)}</h2><p class="small soft" data-at="${esc(items[0].code)}">${readAt(items[0].code)}</p><div class="spools">${items.map(i => {
     const have = stock.get(i.code);
     return `<div class="color ${have ? 'have' : ''}">${photo(i.code, `<i class="dot" style="background:${swatch(i.colors)}"></i>`, null, false)}<div><strong>${esc(i.name || i.code)}</strong> <span class="small soft">(${esc(i.code)})</span>
       <div class="small ${have ? 'ok' : 'soft'}">${have ? `Chez moi : ${have.n} bobine${have.n > 1 ? 's' : ''}, ${grams(have.g)}` : 'Pas chez moi'}</div></div><div class="shop" data-shop="${esc(i.code)}">${storeLink(i.code)}</div></div>`;
-  }).join('')}</div></section>`).join('') || '<div class="empty"><p>Aucune couleur ne correspond.</p></div>';
+  }).join('')}</div></section>`).join('') || (waiting ? '' : '<div class="empty"><p>Aucune couleur ne correspond.</p></div>');
   const list = $('#cat-list');
   if (list.dataset.html === html) return;
   list.innerHTML = html; list.dataset.html = html;
@@ -1083,6 +1108,18 @@ function refForm(p) {
 const refById = b => products.find(p => p.id === +b.dataset.id);
 const readAt = code => { const s = shopOffers[code]; return s && s.read ? `Stock en ligne lu le ${new Date(s.at * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : ''; };
 let checkedAt = 0;
+/* Le filtre Recharge ou Avec bobine a besoin des fiches de toutes les gammes affichées. Chaque couleur n'est demandée
+   qu'une fois par choix de filtre, par petits groupes, et la liste se complète au fur et à mesure. */
+const formAsked = new Set();
+let formBusy = false;
+function askForms(items) {
+  const next = items.filter(i => !shopOffers[i.code] && !formAsked.has(i.code)).slice(0, 60).map(i => i.code);
+  if (next.length && !formBusy) {
+    formBusy = true; next.forEach(c => formAsked.add(c));
+    askOffers(next).finally(() => { formBusy = false; if (tab === 'catalog') renderCatalog(); });
+  }
+  return formBusy || items.some(i => asked.has(i.code));
+}
 let rangeWatch = null;
 const asked = new Set();
 async function askOffers(codes) {
@@ -1095,6 +1132,7 @@ async function askOffers(codes) {
   finally { codes.forEach(c => asked.delete(c)); }
   document.querySelectorAll('[data-shop]').forEach(x => { if (codes.includes(x.dataset.shop)) x.innerHTML = storeLink(x.dataset.shop); });
   document.querySelectorAll('[data-at]').forEach(x => { x.textContent = readAt(x.dataset.at); });
+  if (browse.form && tab === 'catalog') renderCatalog();
 }
 
 /* ------------------------------------------------------------ onglet Fichiers : rangement par dossier */
@@ -1249,7 +1287,7 @@ async function showShopping(needs, res) {
     box.innerHTML = `<h3>À acheter chez Bambu Lab</h3>${list.map(p => {
       const shop = shopOffers[p.item.code], best = shop && shop.offers;
       const buttons = !shop ? '<span class="small soft">Recherche dans la boutique…</span>'
-        : best.length ? best.map(o => `<a class="button ${o.stock ? 'main' : ''}" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${o.refill ? 'Recharge' : 'Avec bobine'}${o.weight ? ` ${esc(o.weight)}` : ''}${o.price && o.currency === 'EUR' ? `, ${euros(o.price)}` : ''}${o.stock ? '' : ', en rupture'}</a>`).join('')
+        : best.length ? best.map(o => `<a class="button ${o.stock ? 'main' : ''}" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${formName(o.refill)}${o.weight ? ` ${esc(o.weight)}` : ''}${o.price && o.currency === 'EUR' ? `, ${euros(o.price)}` : ''}${o.stock ? '' : ', en rupture'}</a>`).join('')
           : `${shop.read ? '<span class="small warn">Cette couleur n\'est pas en vente sur la boutique européenne en ce moment.</span>' : ''}<a class="button ${shop.read ? '' : 'main'}" href="${esc(shop.url)}" target="_blank" rel="noopener noreferrer">${shop.read ? 'Voir la gamme' : 'Acheter sur Bambu'}</a>`;
       return `<div class="need">${photo(p.item.code, `<i class="dot" style="background:${swatch(p.item.colors)}"></i>`)}<div>
         <div class="needhead"><strong>${esc(`${p.item.range} ${p.item.name} (${p.item.code})`)}</strong><span class="num">${p.count} bobine${p.count > 1 ? 's' : ''}</span></div>
