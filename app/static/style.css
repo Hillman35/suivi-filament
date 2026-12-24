@@ -288,3 +288,20 @@ a.button.main { background: var(--accent); border-color: var(--accent); color: v
 .badge.unsure { background: var(--bg); box-shadow: inset 0 0 0 3px #35c46a; }
 .badge.lack { background: #e5484d; }
 #ref-list .shop { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+/* Étiquettes : toujours noir sur blanc, à l'écran comme sur le papier. */
+.label { box-sizing: border-box; display: flex; align-items: center; gap: 1mm; padding: 1mm; background: #fff; color: #000; overflow: hidden; line-height: 1.2; }
+.label > div { flex: none; } .label svg { display: block; width: 100%; }
+.label .text { flex: 1; min-width: 0; display: grid; gap: .25em; }
+.label .text > * { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.label b { font-size: 1.25em; }
+.label i { display: inline-block; width: .8em; height: .8em; border-radius: 50%; border: .2mm solid #000; margin-right: .35em; vertical-align: -.05em; }
+.label.tall { flex-direction: column; justify-content: center; } .label.tall .text { flex: none; width: 100%; text-align: center; gap: 0; }
+#label-view .label { max-width: 100%; border-radius: 4px; margin-bottom: 10px; }
+#labels { display: none; }
+@media print {
+  body:has(#labels .page) { background: #fff; margin: 0; padding: 0; max-width: none; }
+  body:has(#labels .page) > :not(#labels) { display: none !important; }
+  #labels { display: block; } #labels .page { position: relative; overflow: hidden; break-after: page; } #labels .page:last-child { break-after: auto; }
+  #labels .cell { position: absolute; } #labels .lines { outline: .1mm dashed #999; outline-offset: -.05mm; }
+  #labels * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
