@@ -1,3 +1,1 @@
-Importer tout un stock de bobines depuis un fichier Excel ou CSV, avec un modèle à remplir et une vérification avant l'enregistrement.
-Joindre le fichier découpé à une impression dont l'imprimante ne donne pas le poids.
-Conseils corrigés pour les imprimantes à clé USB (P2S, X2D, H2, H3C, P3C).
+Onglet Imprimante, « Pièces et consommables » : les articles de la boutique Bambu Lab compatibles avec votre imprimante, avec leur prix et leur stock. Choisissez votre AMS en haut de l'onglet.
