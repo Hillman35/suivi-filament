@@ -19,7 +19,7 @@ import webbrowser
 import winreg
 
 NAME = "SuiviFilament"
-TITLE = "Suivi filament"
+TITLE = "MakerDesk"
 DATA = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), NAME)
 PORT_FILE = os.path.join(DATA, "port.txt")
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"

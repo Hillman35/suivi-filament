@@ -108,8 +108,12 @@ printer.state = {"gcode_state": "IDLE", "subtask_name": "", "subtask_id": "0", "
                          "tray_exist_bits": "3", "tray_now": "255"}, "vt_tray": {"id": "254", "tray_type": ""}}
 
 step("installation")
+MENU, DESKTOP = os.path.join(os.environ["APPDATA"], r"Microsoft\Windows\Start Menu\Programs"), os.path.join(os.environ["USERPROFILE"], "Desktop")
+for place in (MENU, DESKTOP):           # raccourcis d'une version d'avant la 1.39
+    open(os.path.join(place, "Suivi filament.lnk"), "w").close()
 subprocess.run([FIRST, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={os.path.join(PROOF, 'installation.log')}"], check=True, timeout=300)
 check("programme installé sans droits d'administrateur", os.path.isfile(EXE))
+check("raccourcis au nouveau nom, anciens retirés", all(os.path.isfile(os.path.join(p, "MakerDesk.lnk")) and not os.path.exists(os.path.join(p, "Suivi filament.lnk")) for p in (MENU, DESKTOP)))
 check("démarrage avec Windows", autostart() == f'"{EXE}" --fond')
 subprocess.Popen([EXE])
 version = wait("l'application répond", saved_port)

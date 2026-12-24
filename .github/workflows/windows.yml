@@ -74,4 +74,4 @@ jobs:
         run: |
           VERSION=$(tr -d '\r\n' < windows/VERSION)
           if gh release view "windows-$VERSION" > /dev/null 2>&1; then echo "Version $VERSION déjà publiée"; exit 0; fi
-          gh release create "windows-$VERSION" --title "Suivi filament pour Windows $VERSION" --notes-file windows/NOUVEAUTES.txt --target "$GITHUB_SHA" "sortie/SuiviFilament-Windows-$VERSION.exe"
+          gh release create "windows-$VERSION" --title "MakerDesk pour Windows $VERSION" --notes-file windows/NOUVEAUTES.txt --target "$GITHUB_SHA" "sortie/SuiviFilament-Windows-$VERSION.exe"

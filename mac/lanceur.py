@@ -10,7 +10,7 @@ import subprocess
 import sys
 import threading
 
-TITLE = "Suivi filament"
+TITLE = "MakerDesk"
 DATA = os.path.expanduser("~/Library/Application Support/SuiviFilament")
 PORTS = range(8484, 8500)
 BROWSERS = ("Google Chrome", "Microsoft Edge")      # ils savent ouvrir une page dans sa propre fenêtre
@@ -46,7 +46,7 @@ def listener() -> socket.socket:
 
 def main():
     if "/AppTranslocation/" in sys.executable or sys.executable.startswith("/Volumes/"):
-        return alert("Glissez d'abord Suivi filament dans le dossier Applications, puis ouvrez-le depuis ce dossier.")
+        return alert("Glissez d'abord MakerDesk dans le dossier Applications, puis ouvrez-le depuis ce dossier.")
     os.makedirs(DATA, exist_ok=True)
     handler = logging.handlers.RotatingFileHandler(os.path.join(DATA, "journal.log"), maxBytes=1_000_000, backupCount=1, encoding="utf-8")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s : %(message)s", handlers=[handler])
