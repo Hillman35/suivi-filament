@@ -100,11 +100,11 @@ class Updates:
         if not e:
             return {"packages": []}
         return {"packages": [{
-            "package": "SuiviFilament", "version": e["version"], "dname": "Suivi filament",
-            "desc": "Suit les bobines de filament et la consommation d'une imprimante Bambu Lab.",
+            "package": "SuiviFilament", "version": e["version"], "dname": "MakerDesk",
+            "desc": "Gère les bobines de filament, les fichiers 3D et l'entretien d'une imprimante Bambu Lab.",
             "link": e["link"], "md5": e["md5"], "size": e["size"], "changelog": e["changelog"],
-            "thumbnail": [self.base + "icone-72.png", self.base + "icone-256.png"],
-            "thumbnail_retina": [self.base + "icone-256.png"] * 2, "snapshot": [],
+            "thumbnail": [self.base + "makerdesk-72.png", self.base + "makerdesk-256.png"],
+            "thumbnail_retina": [self.base + "makerdesk-256.png"] * 2, "snapshot": [],
             "maintainer": "Hillman", "maintainer_url": f"https://github.com/{REPO}",
             "price": 0, "download_count": 0, "recent_download_count": 0,
             "qinst": True, "qupgrade": True, "qstart": True, "deppkgs": None, "conflictpkgs": None, "depsers": None,

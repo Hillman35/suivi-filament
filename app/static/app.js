@@ -503,7 +503,7 @@ async function renderSettings() {
     <p class="soft small">Il faut un modèle USB ou Bluetooth qui écrit comme un clavier et lit les formats EAN-13 et Code 128. S'il n'envoie pas la touche Entrée après chaque code, activez-la avec son manuel.${onPC() ? '' : ' Avec un téléphone, il n\'y a rien à régler : le bouton Scanner ouvre l\'appareil photo.'}</p></div>
     <div data-panel="base"><h2>Base de données</h2><p>${count(s.counts.spools, 'bobine')} et ${count(s.counts.prints, 'impression')} enregistrées sur ce ${S.machine}.</p>
     <div class="row" style="margin-bottom:14px"><a class="button" href="${esc(link('/api/backup'))}">Sauvegarder la base</a><button data-act="restore">Importer une sauvegarde</button><button class="danger" data-act="purge">Purger la base</button></div>
-    <p class="soft small">La sauvegarde contient les bobines, l'historique, les codes-barres et les réglages. Elle s'importe dans Suivi filament sur n'importe quel appareil. Elle ne contient ni le code d'accès de l'imprimante, ni les images, ni les fichiers 3MF.</p>
+    <p class="soft small">La sauvegarde contient les bobines, l'historique, les codes-barres et les réglages. Elle s'importe dans MakerDesk sur n'importe quel appareil. Elle ne contient ni le code d'accès de l'imprimante, ni les images, ni les fichiers 3MF.</p>
     ${s.safeties.length ? `<details><summary>Revenir en arrière</summary><p class="small">Une sauvegarde est gardée avant chaque purge et chaque import. Les 5 dernières restent ici.</p>
       <ul class="printers wraps">${s.safeties.map(f => `<li><span>${f.reason === 'purge' ? 'Avant une purge' : 'Avant un import'}<br><span class="small soft">${new Date(f.date + 'T12:00').toLocaleDateString('fr-FR')} à ${esc(f.time)}</span></span><span class="row"><a class="button" href="${esc(link(`/api/backup?name=${encodeURIComponent(f.name)}`))}" aria-label="Télécharger cette sauvegarde">Télécharger</a><button data-act="undo" data-name="${esc(f.name)}">Remettre</button></span></li>`).join('')}</ul></details>` : ''}
     ${s.backups ? `<h3 style="margin:22px 0 10px">Sauvegarde automatique</h3><p>Une sauvegarde est écrite chaque jour où la base change, dans <strong>${esc(s.backups.folder)}</strong>. ${s.backups.fixed ? 'Vous la trouvez dans File Station.' : '<button class="link" data-act="backup-folder">Changer</button>'}</p>
@@ -605,7 +605,7 @@ async function findPrinter(button) {
     box.innerHTML = printers.length ? `<ul class="printers">${printers.map((p, i) => `<li><span><strong>${esc(p.name || p.model || 'Imprimante Bambu Lab')}</strong><br><span class="small soft">${esc([p.name && p.model, p.ip, `n° ${p.serial}`].filter(Boolean).join(', '))}</span></span>
         ${p.serial === known && p.ip === host ? '<span class="small ok">Déjà enregistrée</span>' : `<button type="button" data-found="${i}">${p.serial === known ? 'Mettre à jour l\'adresse' : 'Choisir'}</button>`}</li>`).join('')}</ul>`
       : `<div class="help"><p><strong>Aucune imprimante trouvée.</strong> Vérifiez que :</p><ol><li>l'imprimante est allumée et connectée au Wi-Fi ;</li><li>elle est sur le même réseau que le ${S.machine}, pas sur un réseau invité ;</li>
-        ${onPC() ? `<li>aucun VPN n'est actif sur ce ${S.machine}${onMac() ? ' ;</li><li>Suivi filament est autorisé dans <strong>Réglages Système</strong>, <strong>Confidentialité et sécurité</strong>, <strong>Réseau local</strong>' : ''}.</li>` : '<li>le pare-feu de DSM, s\'il est activé, laisse entrer le port UDP 2021.</li>'}</ol><p>Vous pouvez aussi remplir les champs à la main.</p></div>`;
+        ${onPC() ? `<li>aucun VPN n'est actif sur ce ${S.machine}${onMac() ? ' ;</li><li>MakerDesk est autorisé dans <strong>Réglages Système</strong>, <strong>Confidentialité et sécurité</strong>, <strong>Réseau local</strong>' : ''}.</li>` : '<li>le pare-feu de DSM, s\'il est activé, laisse entrer le port UDP 2021.</li>'}</ol><p>Vous pouvez aussi remplir les champs à la main.</p></div>`;
     box.querySelectorAll('[data-found]').forEach(b => { b.onclick = () => {
       const p = printers[+b.dataset.found], code = form.elements.access_code;
       form.elements.host.value = p.ip; form.elements.serial.value = p.serial;
@@ -631,7 +631,7 @@ async function showUpdate(force) {
   box.innerHTML = `<p>${u.installed ? `Version installée : ${esc(u.installed)}. ` : ''}${u.available ? `<strong class="warn">La version ${esc(u.latest)} est disponible.</strong>` : u.latest ? 'Vous avez la dernière version.' : esc(u.error)}</p>
     ${u.available ? `${u.changelog ? `<p class="soft">${esc(u.changelog)}</p>` : ''}${DSM ? '<p><button class="main" data-act="offer-update">Proposer la mise à jour dans le Centre de paquets</button></p><p id="offer" class="soft" role="status"></p>' + `<p class="small">Sinon, <a href="${esc(u.link)}" target="_blank" rel="noopener noreferrer">téléchargez le paquet</a> et passez par Installation manuelle, par-dessus la version actuelle.</p>`
       : '<p>Pour l\'installer, ouvrez cette application depuis DSM, puis revenez dans les réglages.</p>'}` : ''}
-    <details><summary>Recevoir les mises à jour dans le Centre de paquets</summary><p class="small">À faire une seule fois : dans <strong>Centre de paquets</strong>, <strong>Paramètres</strong>, <strong>Sources de paquets</strong>, choisissez <strong>Ajouter</strong>. Nom : <strong>Suivi filament</strong>. Emplacement :</p>
+    <details><summary>Recevoir les mises à jour dans le Centre de paquets</summary><p class="small">À faire une seule fois : dans <strong>Centre de paquets</strong>, <strong>Paramètres</strong>, <strong>Sources de paquets</strong>, choisissez <strong>Ajouter</strong>. Nom : <strong>MakerDesk</strong>. Emplacement :</p>
     <p><code>http://127.0.0.1:8484/paquets</code></p>
     <p class="small soft">${u.asked ? `Dernière demande du Centre de paquets : ${new Date(u.asked.at * 1000).toLocaleString('fr-FR')}, réponse en ${u.asked.seconds.toLocaleString('fr-FR')} s${u.asked.version ? '' : ', sans version à proposer'}.` : 'Le Centre de paquets n\'a rien demandé depuis le démarrage de l\'application.'}</p></details>
     <p style="margin-top:12px"><button data-act="check-update">Vérifier maintenant</button></p>`;
@@ -674,7 +674,7 @@ async function offerUpdate(button) {
     const { latest } = await api('GET', '/api/update?force=1');
     const feeds = (await dsm('SYNO.Core.Package.Feed', 'list', 1)).items || [];
     if (!feeds.some(f => f.feed.replace(/\/+$/, '') === FEED))
-      await dsm('SYNO.Core.Package.Feed', 'add', 1, { list: JSON.stringify({ name: 'Suivi filament', feed: FEED }) });
+      await dsm('SYNO.Core.Package.Feed', 'add', 1, { list: JSON.stringify({ name: 'MakerDesk', feed: FEED }) });
     const answer = await dsm('SYNO.Core.Package.Server', 'list', 2, { blforcereload: true, blloadothers: true });
     const mine = (answer.packages || []).find(p => (p.id || p.package) === 'SuiviFilament');
     say(mine && mine.version === latest ? `DSM a bien reçu la version ${latest}. Fermez puis rouvrez le Centre de paquets, et cliquez sur Mettre à jour.`
@@ -1662,7 +1662,7 @@ function restoreBackup() {
     if (!input.files[0]) return;
     let data;
     try { data = JSON.parse(await input.files[0].text()); } catch { throw new Error('Ce fichier n\'est pas une sauvegarde.'); }
-    if (!data || data.application !== 'suivi-filament' || !data.data) throw new Error('Ce fichier n\'est pas une sauvegarde de Suivi filament.');
+    if (!data || data.application !== 'suivi-filament' || !data.data) throw new Error('Ce fichier n\'est pas une sauvegarde de MakerDesk.');
     const d = data.data;
     confirmRestore(data, `Elle date du ${new Date(data.date * 1000).toLocaleDateString('fr-FR')} et contient ${count((d.spools || []).length, 'bobine')} et ${count((d.prints || []).length, 'impression')}.`);
   });

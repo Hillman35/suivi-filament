@@ -113,7 +113,7 @@ def main():
         text = error.read(400).decode("utf-8", "replace")
         fail(error.code, text if error.code in (400, 415, 423) else f"Erreur {error.code}")
     except (OSError, ValueError):
-        fail(502, "L'application est arrêtée. Démarrez « Suivi filament » dans le Centre de paquets.")
+        fail(502, "L'application est arrêtée. Démarrez « MakerDesk » dans le Centre de paquets.")
 
 
 if __name__ == "__main__":
