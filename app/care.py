@@ -75,10 +75,15 @@ GENERAL = "/en/general/maintenance"
 ASKED = {"0001": ("carbon",), "0002": ("screws",), "0003": ("rods", "y_rods", "rails"), "0004": ("x_rail", "rods", "y_rods"), "0007": ("filter",)}
 
 
+def duration(p: dict) -> int:
+    """Secondes. Une fin non observée ne dit rien : l'imprimante a pu rester injoignable pendant des jours."""
+    return 0 if p["status"] == "unknown" else max((p["ended_at"] or now()) - p["started_at"], 0)
+
+
 def prints(db: DB, where: str = "") -> list[tuple]:
     """Impressions suivies : début, heures, bobines ordinaires et abrasives. Une bobine compte pour 1 kg de filament."""
-    work = {p["id"]: [p["started_at"], max((p["ended_at"] or now()) - p["started_at"], 0) / 3600, 0, 0]
-            for p in db.all(f"SELECT id, started_at, ended_at FROM prints {where}")}
+    work = {p["id"]: [p["started_at"], duration(p) / 3600, 0, 0]
+            for p in db.all(f"SELECT id, started_at, ended_at, status FROM prints {where}")}
     for u in db.all("SELECT u.print_id, u.material, u.used_g, COALESCE(s.material, '') AS spool FROM usages u LEFT JOIN spools s ON s.id = u.spool_id"):
         if u["print_id"] in work:
             work[u["print_id"]][3 if ABRASIVE.search(u["material"] or u["spool"]) else 2] += u["used_g"] / 1000

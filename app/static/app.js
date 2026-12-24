@@ -167,7 +167,7 @@ function renderPrinter() {
       <progress max="100" value="${a.progress}"></progress>
       <span class="small soft num">${Math.round(a.progress)} %${left}</span>
       ${a.usages.map(u => `<div class="use"><i class="dot" style="background:${color(u.color_hex)}"></i><span>${esc(u.spool_id ? spoolName(byId(u.spool_id)) : `${u.material}, bobine à préciser`)}</span><span class="num">${grams1(u.planned_g)}</span></div>`).join('')
-        || `<div class="small soft">${esc(a.note || 'Lecture du poids prévu…')}</div>`}</div></div>`;
+        || `<div class="small soft">${esc(a.note || 'Lecture du poids prévu…')}</div>`}${costLine(a, true)}</div></div>`;
     for (const s of S.spools.filter(s => s.reserved_g > s.remaining_g))
       html += `<p class="notice">Il reste ${grams(s.remaining_g)} de ${esc(spoolName(s))} et l'impression en demande ${grams(s.reserved_g)}.</p>`;
   }
@@ -444,6 +444,7 @@ function renderHistory() {
         <i class="dot" style="background:${color(s ? s.color_hex : u.color_hex)}"></i><span class="${s ? '' : 'warn'}">${s ? esc(spoolName(s)) : `${esc(u.material)} : choisir la bobine`}</span>
         <span class="num">${partial && !u.edited ? 'environ ' : ''}${grams1(u.used_g)}</span></button>`; }).join('')}
       ${missing ? `<p class="small warn">${esc(p.note || 'Poids inconnu.')}</p>` : p.note ? `<p class="small warn">${esc(p.note)}</p>` : ''}
+      ${costLine(p)}
       ${p.has_file || p.project || p.status !== 'manual' ? `<div class="files">
         ${p.project ? `<button data-act="save-file" data-kind="original" data-print="${p.id}">Enregistrer l'original</button>` : ''}
         ${p.has_file ? `<button data-act="save-file" data-kind="sliced" data-print="${p.id}">Enregistrer le ${p.file_model ? 'fichier imprimé' : 'découpé'}</button>` : ''}
@@ -457,7 +458,7 @@ function renderHistory() {
 }
 
 /* Les volets sont tous dans la page : changer d'onglet ne perd pas une saisie en cours. */
-const PANES = { printer: 'Imprimante', spools: 'Bobines et lecteur', files: 'Fichiers 3MF', base: 'Base de données', update: 'Mises à jour', machine: 'Ce PC' };
+const PANES = { printer: 'Imprimante', spools: 'Bobines et lecteur', costs: 'Coûts', files: 'Fichiers 3MF', base: 'Base de données', update: 'Mises à jour', machine: 'Ce PC' };
 let pane = 'printer';
 function setPane(name) {
   pane = name;
@@ -514,6 +515,7 @@ async function renderSettings() {
       <ul class="printers wraps">${s.backups.files.map(f => `<li><span>${esc(f.name)}<br><span class="small soft">${new Date(f.date * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span></span><button data-act="copy" data-name="${esc(f.name)}">Importer</button></li>`).join('')}</ul></details>` : ''}` : ''}
     <h3 style="margin:22px 0 10px">Exporter pour un tableur</h3>
     <div class="row"><a href="${esc(link('/api/export/bobines.csv'))}">Bobines (CSV)</a><a href="${esc(link('/api/export/impressions.csv'))}">Impressions (CSV)</a></div></div>
+    ${costsPane(s.costs)}
     <div data-panel="files"><h2>Fichiers 3MF</h2><p>Le ${S.machine} garde le fichier découpé de chaque impression et l'original des fichiers que vous importez. Vous les enregistrez depuis l'historique.</p>
     <p id="files-dir"></p>
     <label>Place maximale sur le ${S.machine}<select id="files-gb">${s.files_choices.map(g => `<option value="${g}" ${g === +s.files_gb ? 'selected' : ''}>${g ? `${g} Go` : 'Ne rien garder'}</option>`).join('')}</select></label>
@@ -522,6 +524,7 @@ async function renderSettings() {
     ${S.machine === 'PC' ? `<div data-panel="machine"><h2>Sur ce ${S.machine}</h2>    <label class="check"><input type="checkbox" id="awake" ${s.awake === '1' ? 'checked' : ''}><span>Garder le PC éveillé pendant une impression<small>L'application ne voit que ce qui se passe quand le PC est allumé. L'écran peut s'éteindre. Fermer le capot d'un portable le met quand même en veille.</small></span></label>
     <p class="small soft" style="margin-top:12px">Fermer cette fenêtre n'arrête pas le suivi. Pour quitter, ou choisir le démarrage avec Windows, utilisez l'icône près de l'horloge.</p></div>` : ''}</div>`);
   setPane(pane);
+  wireCosts();
   $('#low-g').onchange = guard(async e => { await api('PUT', '/api/settings', { low_g: e.target.value }); await refresh(); toast('Seuil enregistré'); });
   if ($('#awake')) $('#awake').onchange = guard(async e => { await api('PUT', '/api/settings', { awake: e.target.checked }); toast('Réglage enregistré'); });
   $('#mode').onchange = guard(e => setMode(e.target.value));
@@ -802,6 +805,7 @@ function catalogPicker(start) {
     f.material.value = i.material; f.variant.value = i.variant; f.color_name.value = i.name;
     f.color_hex.value = color(i.colors[0]); f.brand.value = 'Bambu Lab';
     box.querySelectorAll('[data-code]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    f.material.dispatchEvent(new Event('change', { bubbles: true }));
   };
   $('#cat-refresh').onclick = guard(async e => {
     e.target.disabled = true;
@@ -851,6 +855,7 @@ function spoolForm(s, preset = {}) {
     lot.price.oninput = () => { typed = true; each(); };
     lot.count.oninput = () => { if (!typed && unit > 0 && +lot.count.value > 0) lot.price.value = +(unit * lot.count.value).toFixed(2); each(); };
     lot.count.oninput();
+    fillPrice(lot, () => typed || unit > 0, each);
   }
   // Un second scan ne doit pas écrire dans la fiche.
   if (known) $('#dialog button.main').focus({ preventScroll: true });
@@ -1752,6 +1757,7 @@ const ACTIONS = {
   'edit-ref': b => refForm(refById(b)),
   'del-ref': b => { const p = refById(b); confirmBox('Supprimer cette référence ?', `${p.brand} ${spoolName(p)} quittera ce catalogue. ${p.count ? 'Vos bobines restent dans votre stock.' : ''}`, 'Supprimer', async () => { await api('DELETE', `/api/products/${p.id}`); await changed('Référence supprimée'); }); },
   'stock-ref': async b => { const p = refById(b); b.disabled = true; try { await api('POST', `/api/products/${p.id}/stock`); await changed(`Bobine neuve ajoutée au stock, ${grams(p.initial_g)}`); } finally { b.disabled = false; } },
+  'fill-prices': b => fillPrices(b),
   'edit-spool': b => spoolForm(byId(+b.dataset.id)),
   archived: () => { showArchived = !showArchived; renderSpools(); },
   archive: async b => { const s = byId(+b.dataset.id); await api('PATCH', `/api/spools/${s.id}`, { archived: !s.archived }); await changed(s.archived ? 'Bobine désarchivée' : 'Bobine archivée'); },
