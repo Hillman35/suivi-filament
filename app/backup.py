@@ -42,7 +42,7 @@ def restore(db, backup: dict) -> int:
                 db.run(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
         if "products" not in data:
             Products(db).gather()
-        keys = {"low_g", "scanner", "files_gb", "care_hours"}
+        keys = {"low_g", "scanner", "files_gb", "care_hours", "kwh", "watts"}
         if not db.settings()["access_code"]:    # sinon un fichier piégé enverrait le code d'accès à une autre adresse
             keys |= {"host", "serial", "verify_tls"}
         db.set_settings({"todo_from": "0", **{r["key"]: r["value"] for r in data.get("settings", []) if r["key"] in keys | {"todo_from"}}})

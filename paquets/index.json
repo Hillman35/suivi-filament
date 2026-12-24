@@ -1,7 +1,7 @@
 {
-  "version": "1.40.0-0051",
-  "file": "SuiviFilament-1.40.0-0051.spk",
-  "md5": "022a934afe9111db3f9ff541e1f2955c",
-  "size": 1372160,
-  "changelog": "Nouvelle Liste de courses : fixez un minimum par filament, ceux qui manquent s'y ajoutent avec le lien de la boutique. Ajout de plusieurs bobines à la fois, avec le prix payé pour le lot."
+  "version": "1.42.0-0053",
+  "file": "SuiviFilament-1.42.0-0053.spk",
+  "md5": "8d0ff2e85b8c02c129497a057f9af0ff",
+  "size": 1433600,
+  "changelog": "Nouveau logo. Avant de lancer un fichier, l'application dit quelle bobine sera vide avant la fin et laquelle mettre à la place."
 }

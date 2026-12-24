@@ -181,6 +181,8 @@ DEFAULTS = {
     "backup_dir": "",  # Windows : dossier des sauvegardes automatiques ; vide pour celui de départ
     "awake": "1",      # Windows : pas de mise en veille pendant une impression
     "todo_from": "0",  # bobines effacées à cette date : les impressions d'avant ne sont plus « à compléter »
+    "kwh": "",         # prix de l'électricité en €/kWh ; vide pour celui de costs.py
+    "watts": "",       # puissance moyenne choisie par la personne ; vide pour les mesures de Bambu Lab
     "care_hours": "{}",    # limites en heures choisies par la personne, par tâche d'entretien (care.py)
     "seen": "",        # l'imprimante a déjà répondu avec ces réglages
 }

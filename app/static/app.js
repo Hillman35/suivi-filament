@@ -167,9 +167,9 @@ function renderPrinter() {
       <progress max="100" value="${a.progress}"></progress>
       <span class="small soft num">${Math.round(a.progress)} %${left}</span>
       ${a.usages.map(u => `<div class="use"><i class="dot" style="background:${color(u.color_hex)}"></i><span>${esc(u.spool_id ? spoolName(byId(u.spool_id)) : `${u.material}, bobine à préciser`)}</span><span class="num">${grams1(u.planned_g)}</span></div>`).join('')
-        || `<div class="small soft">${esc(a.note || 'Lecture du poids prévu…')}</div>`}</div></div>`;
+        || `<div class="small soft">${esc(a.note || 'Lecture du poids prévu…')}</div>`}${costLine(a, true)}</div></div>`;
     for (const s of S.spools.filter(s => s.reserved_g > s.remaining_g))
-      html += `<p class="notice">Il reste ${grams(s.remaining_g)} de ${esc(spoolName(s))} et l'impression en demande ${grams(s.reserved_g)}.</p>`;
+      html += `<p class="notice">Il reste ${grams(s.remaining_g)} de ${esc(spoolName(s))} et l'impression en demande ${grams(s.reserved_g)}.${esc(relief(s))}</p>`;
   }
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
   drawPaths();
@@ -444,6 +444,7 @@ function renderHistory() {
         <i class="dot" style="background:${color(s ? s.color_hex : u.color_hex)}"></i><span class="${s ? '' : 'warn'}">${s ? esc(spoolName(s)) : `${esc(u.material)} : choisir la bobine`}</span>
         <span class="num">${partial && !u.edited ? 'environ ' : ''}${grams1(u.used_g)}</span></button>`; }).join('')}
       ${missing ? `<p class="small warn">${esc(p.note || 'Poids inconnu.')}</p>` : p.note ? `<p class="small warn">${esc(p.note)}</p>` : ''}
+      ${costLine(p)}
       ${p.has_file || p.project || p.status !== 'manual' ? `<div class="files">
         ${p.project ? `<button data-act="save-file" data-kind="original" data-print="${p.id}">Enregistrer l'original</button>` : ''}
         ${p.has_file ? `<button data-act="save-file" data-kind="sliced" data-print="${p.id}">Enregistrer le ${p.file_model ? 'fichier imprimé' : 'découpé'}</button>` : ''}
@@ -457,7 +458,7 @@ function renderHistory() {
 }
 
 /* Les volets sont tous dans la page : changer d'onglet ne perd pas une saisie en cours. */
-const PANES = { printer: 'Imprimante', spools: 'Bobines et lecteur', files: 'Fichiers 3MF', base: 'Base de données', update: 'Mises à jour', machine: 'Ce PC' };
+const PANES = { printer: 'Imprimante', spools: 'Bobines et lecteur', costs: 'Coûts', files: 'Fichiers 3MF', base: 'Base de données', update: 'Mises à jour', machine: 'Ce PC' };
 let pane = 'printer';
 function setPane(name) {
   pane = name;
@@ -514,6 +515,7 @@ async function renderSettings() {
       <ul class="printers wraps">${s.backups.files.map(f => `<li><span>${esc(f.name)}<br><span class="small soft">${new Date(f.date * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span></span><button data-act="copy" data-name="${esc(f.name)}">Importer</button></li>`).join('')}</ul></details>` : ''}` : ''}
     <h3 style="margin:22px 0 10px">Exporter pour un tableur</h3>
     <div class="row"><a href="${esc(link('/api/export/bobines.csv'))}">Bobines (CSV)</a><a href="${esc(link('/api/export/impressions.csv'))}">Impressions (CSV)</a></div></div>
+    ${costsPane(s.costs)}
     <div data-panel="files"><h2>Fichiers 3MF</h2><p>Le ${S.machine} garde le fichier découpé de chaque impression et l'original des fichiers que vous importez. Vous les enregistrez depuis l'historique.</p>
     <p id="files-dir"></p>
     <label>Place maximale sur le ${S.machine}<select id="files-gb">${s.files_choices.map(g => `<option value="${g}" ${g === +s.files_gb ? 'selected' : ''}>${g ? `${g} Go` : 'Ne rien garder'}</option>`).join('')}</select></label>
@@ -522,6 +524,7 @@ async function renderSettings() {
     ${S.machine === 'PC' ? `<div data-panel="machine"><h2>Sur ce ${S.machine}</h2>    <label class="check"><input type="checkbox" id="awake" ${s.awake === '1' ? 'checked' : ''}><span>Garder le PC éveillé pendant une impression<small>L'application ne voit que ce qui se passe quand le PC est allumé. L'écran peut s'éteindre. Fermer le capot d'un portable le met quand même en veille.</small></span></label>
     <p class="small soft" style="margin-top:12px">Fermer cette fenêtre n'arrête pas le suivi. Pour quitter, ou choisir le démarrage avec Windows, utilisez l'icône près de l'horloge.</p></div>` : ''}</div>`);
   setPane(pane);
+  wireCosts();
   $('#low-g').onchange = guard(async e => { await api('PUT', '/api/settings', { low_g: e.target.value }); await refresh(); toast('Seuil enregistré'); });
   if ($('#awake')) $('#awake').onchange = guard(async e => { await api('PUT', '/api/settings', { awake: e.target.checked }); toast('Réglage enregistré'); });
   $('#mode').onchange = guard(e => setMode(e.target.value));
@@ -802,6 +805,7 @@ function catalogPicker(start) {
     f.material.value = i.material; f.variant.value = i.variant; f.color_name.value = i.name;
     f.color_hex.value = color(i.colors[0]); f.brand.value = 'Bambu Lab';
     box.querySelectorAll('[data-code]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    f.material.dispatchEvent(new Event('change', { bubbles: true }));
   };
   $('#cat-refresh').onclick = guard(async e => {
     e.target.disabled = true;
@@ -851,6 +855,7 @@ function spoolForm(s, preset = {}) {
     lot.price.oninput = () => { typed = true; each(); };
     lot.count.oninput = () => { if (!typed && unit > 0 && +lot.count.value > 0) lot.price.value = +(unit * lot.count.value).toFixed(2); each(); };
     lot.count.oninput();
+    fillPrice(lot, () => typed || unit > 0, each);
   }
   // Un second scan ne doit pas écrire dans la fiche.
   if (known) $('#dialog button.main').focus({ preventScroll: true });
@@ -1367,11 +1372,11 @@ async function loadNeeds() {
    mais le poids est inconnu ou une couleur seulement proche), lack (il manque quelque chose), '' (le fichier ne dit rien). */
 function stockFor(plates) {
   if (!plates) return { state: '', missing: [] };
-  const needs = ThreeMF.merge(plates), res = ThreeMF.compare(needs, S.spools.filter(s => !s.archived)), missing = lacking(needs, res);
+  const needs = ThreeMF.merge(plates), res = ThreeMF.compare(needs, S.spools.filter(s => !s.archived), {}, new Set(loadedSlots().keys())), missing = lacking(needs, res);
   if (missing.length) return { state: 'lack', needs, res, missing, text: missing.length > 1 ? `Il manque ${missing.length} filaments` : 'Il manque 1 filament' };
   const close = needs.some((n, i) => !n.maybe && res[i].close);
-  if (needs.some(n => n.grams === null)) return { state: 'unsure', missing, text: `${close ? 'Une couleur seulement proche' : 'Couleurs en stock'}, poids inconnu` };
-  return close ? { state: 'unsure', missing, text: 'Une couleur seulement proche en stock' } : { state: 'ok', missing, text: 'Tous les filaments en stock' };
+  if (needs.some(n => n.grams === null)) return { state: 'unsure', needs, res, missing, text: `${close ? 'Une couleur seulement proche' : 'Couleurs en stock'}, poids inconnu` };
+  return close ? { state: 'unsure', needs, res, missing, text: 'Une couleur seulement proche en stock' } : { state: 'ok', needs, res, missing, text: 'Tous les filaments en stock' };
 }
 async function lackFile(f) {
   await loadCatalog().catch(() => {});          // pour nommer les couleurs
@@ -1397,7 +1402,7 @@ function renderFiles() {
   setHtml(`<div class="bar"><button data-act="open-folder">← Dossiers</button><span class="grow"></span>${library.folders.includes(inFolder) ? '<button data-act="rename-folder">Renommer</button><button class="danger" data-act="remove-folder">Supprimer</button>' : ''}</div>
     <h2>${inFolder ? esc(inFolder.replaceAll('/', ' / ')) : 'Sans dossier'}</h2>
     ${inFolder ? '' : '<p class="small soft">Les copies faites par l\'application arrivent ici. Les plus anciennes sont effacées quand la place prévue est atteinte. Un fichier que vous importez ou rangez est gardé.</p>'}
-    <div class="shelf list">${files.map(f => { const at = `data-file="${library.files.indexOf(f)}"`, label = esc(f.name.replace(/\.3mf$/i, '')), stock = stockFor(fileNeeds.get(needsKey(f))); return `<div class="filecard">${stock.state ? `<i class="badge ${stock.state}" title="${stock.text}"></i>` : ''}<div class="about"><button class="whole" data-act="open-file" ${at}><strong>${label}</strong></button><span class="small soft">${megas(f.size)}, ${new Date(f.date * 1000).toLocaleDateString('fr-FR')}</span>${stock.state === 'lack' ? `<button class="link small" data-act="lack-file" ${at} title="Voir les filaments manquants">${stock.text}</button>` : stock.text ? `<span class="small ${stock.state === 'ok' ? 'ok' : 'soft'}">${stock.text}</span>` : ''}</div>
+    <div class="shelf list">${files.map(f => { const at = `data-file="${library.files.indexOf(f)}"`, label = esc(f.name.replace(/\.3mf$/i, '')), stock = stockFor(fileNeeds.get(needsKey(f))), change = stock.needs ? swaps(launchPlan(stock.needs, stock.res)) : 0; return `<div class="filecard">${stock.state ? `<i class="badge ${stock.state}" title="${stock.text}"></i>` : ''}<div class="about"><button class="whole" data-act="open-file" ${at}><strong>${label}</strong></button><span class="small soft">${megas(f.size)}, ${new Date(f.date * 1000).toLocaleDateString('fr-FR')}</span>${stock.state === 'lack' ? `<button class="link small" data-act="lack-file" ${at} title="Voir les filaments manquants">${stock.text}</button>` : stock.text ? `<span class="small ${stock.state === 'ok' ? 'ok' : 'soft'}">${stock.text}</span>` : ''}${change && stock.state !== 'lack' ? `<button class="link small" data-act="swap-file" ${at}>${swapText(change)}</button>` : ''}</div>
       ${Scan.phone ? '' : `<button data-act="print-file" ${at} aria-label="Imprimer ${label}">Imprimer</button>`}
       <button class="danger icon" data-act="drop-file" ${at} aria-label="Supprimer ${label}" title="Supprimer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>
       <img class="thumb" src="${esc(link(`/api/library/picture?folder=${encodeURIComponent(f.folder)}&name=${encodeURIComponent(f.name)}&v=${f.date}-${f.size}`))}" alt="" loading="lazy"></div>`; }).join('')}</div>
@@ -1415,11 +1420,12 @@ async function printFile(f) {
   try { [file, plates] = await Promise.all([api('POST', '/api/library/open', { folder: f.folder, name: f.name }), askNeeds(f), refresh(), loadCatalog().catch(() => {})]); }      // catalogue : pour nommer les couleurs
   catch (e) { if (lack.isConnected) lack.innerHTML = `<p class="warn">${esc(e.message)}</p>`; return; }
   if (!lack.isConnected || !S) return;
-  const { state, missing, text } = stockFor(plates);
-  lack.innerHTML = state === 'lack' ? `<p class="warn"><strong>Il vous manque du filament pour ce fichier :</strong></p>${lackList(missing)}` : state ? `<p class="${state === 'ok' ? 'ok' : 'soft'}">${text}.</p>`
+  const { state, needs, res, missing, text } = stockFor(plates), plan = needs ? launchPlan(needs, res) : [], change = swaps(plan);
+  lack.innerHTML = state === 'lack' ? `<p class="warn"><strong>Il vous manque du filament pour ce fichier :</strong></p>${lackList(missing)}` : change ? `<p class="warn"><strong>${swapText(change)} :</strong></p>` : state ? `<p class="${state === 'ok' ? 'ok' : 'soft'}">${text}.</p>`
     : '<p class="small warn">Ce fichier n\'indique pas les filaments nécessaires.</p>';
+  if (plan.some(p => p.text)) lack.insertAdjacentHTML('beforeend', launchList(needs, plan));
   studio.innerHTML = studioButton(file, state === 'lack' ? 'Ouvrir quand même Bambu Studio' : 'Ouvrir Bambu Studio');
-  if (['ok', 'unsure'].includes(state) && navigator.userActivation?.isActive) $('#studio-open').click();
+  if (['ok', 'unsure'].includes(state) && !change && navigator.userActivation?.isActive) $('#studio-open').click();
 }
 function fileSheet(f) {
   const at = { folder: f.folder, name: f.name }, url = as => fileUrl(f, as);
@@ -1612,17 +1618,17 @@ function fileDialog(file, data, placed) {
   };
   const render = () => {
     const full = needs.map((n, i) => data.sliced ? n : { ...n, grams: typed[i] ?? null });
-    const res = ThreeMF.compare(full, stock, picks);
+    const res = ThreeMF.compare(full, stock, picks, new Set(loadedSlots().keys())), plan = launchPlan(full, res);
     const sure = res.filter((r, i) => !full[i].maybe);
     missing = lacking(full, res);
-    const bad = sure.some(r => r.status === 'none' || r.status === 'short'), soft = sure.some(r => r.close || r.status === 'several');
+    const bad = sure.some(r => r.status === 'none' || r.status === 'short'), soft = sure.some(r => r.close || r.status === 'several'), change = swaps(plan);
     const unknown = full.some(n => n.grams === null && !n.maybe);
-    $('#verdict').className = `verdict ${bad || soft ? 'warn' : 'ok'}`;
-    $('#verdict').textContent = bad ? 'Il manque du filament pour cette impression.' : soft ? 'C\'est possible, avec une réserve à vérifier.'
+    $('#verdict').className = `verdict ${bad || soft || change ? 'warn' : 'ok'}`;
+    $('#verdict').textContent = bad ? 'Il manque du filament pour cette impression.' : change ? `${swapText(change)}.` : soft ? 'C\'est possible, avec une réserve à vérifier.'
       : unknown ? 'Les filaments sont en stock, mais le poids nécessaire est inconnu.' : 'Vous avez tout ce qu\'il faut.';
     full.forEach((n, i) => {
       const [tone, title, text] = line(n, res[i]);
-      $(`#need-${i}`).innerHTML = `<strong class="${tone}">${esc(title)}</strong><span class="small soft">${esc(text)}</span>`;
+      $(`#need-${i}`).innerHTML = `<strong class="${tone}">${esc(title)}</strong><span class="small soft">${esc(text)}</span>${launchHtml(plan[i])}`;
     });
     showShopping(full, res);
   };
@@ -1709,6 +1715,7 @@ const ACTIONS = {
   'open-folder': b => { inFolder = b.dataset.name ?? null; return loadLibrary(); },
   'open-file': b => fileSheet(library.files[+b.dataset.file]),
   'lack-file': b => lackFile(library.files[+b.dataset.file]),
+  'swap-file': b => swapFile(library.files[+b.dataset.file]),
   'print-file': b => printFile(library.files[+b.dataset.file]),
   'drop-file': b => dropFile(library.files[+b.dataset.file]),
   'scan-files': b => scanFiles(b),
@@ -1752,6 +1759,7 @@ const ACTIONS = {
   'edit-ref': b => refForm(refById(b)),
   'del-ref': b => { const p = refById(b); confirmBox('Supprimer cette référence ?', `${p.brand} ${spoolName(p)} quittera ce catalogue. ${p.count ? 'Vos bobines restent dans votre stock.' : ''}`, 'Supprimer', async () => { await api('DELETE', `/api/products/${p.id}`); await changed('Référence supprimée'); }); },
   'stock-ref': async b => { const p = refById(b); b.disabled = true; try { await api('POST', `/api/products/${p.id}/stock`); await changed(`Bobine neuve ajoutée au stock, ${grams(p.initial_g)}`); } finally { b.disabled = false; } },
+  'fill-prices': b => fillPrices(b),
   'edit-spool': b => spoolForm(byId(+b.dataset.id)),
   archived: () => { showArchived = !showArchived; renderSpools(); },
   archive: async b => { const s = byId(+b.dataset.id); await api('PATCH', `/api/spools/${s.id}`, { archived: !s.archived }); await changed(s.archived ? 'Bobine désarchivée' : 'Bobine archivée'); },

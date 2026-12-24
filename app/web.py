@@ -19,6 +19,7 @@ from .care import Care
 from .catalog import Catalog
 from .control import LOCKED, Control, Locked
 from .db import now
+from .costs import Costs, shop_price
 from .dsm import Sessions
 from .handoff import PORT, Handoff, lan_address
 from .needs import Needs
@@ -142,6 +143,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
     sessions = Sessions()
     control = Control(db, tracker, printer)
     care = Care(db)
+    costs = Costs(db, printer.model)
 
     def alerts():
         """Alertes du moment. Imprimante éteinte ou injoignable : on ne sait plus."""
@@ -191,6 +193,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
               AND p.ended_at > ?""", (int(s["todo_from"]),))["n"]
         spools = db.spools()
         active = with_usages(db.all(f"SELECT {PRINT_FIELDS} FROM prints WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1"))
+        costs.attach(active, tracker.view()["remaining_min"])
         return jsonify(
             machine=MACHINE, version=installed(), printer={"model": printer.model(), **models.profile(printer.model()), "status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, "read_at": printer.last_message, **tracker.view()},
             control=control.view(), alerts=alerts(), care=sum(t["due"] for t in maintenance()["tasks"]),
@@ -351,7 +354,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
         offset = max(request.args.get("offset", 0, int), 0)
         rows = db.all(f"SELECT {PRINT_FIELDS} FROM prints WHERE ended_at IS NOT NULL "
                       "ORDER BY started_at DESC, id DESC LIMIT 51 OFFSET ?", (offset,))
-        return jsonify(prints=tracker.archive.attach(with_usages(rows[:50])), more=len(rows) > 50)
+        return jsonify(prints=tracker.archive.attach(costs.attach(with_usages(rows[:50]))), more=len(rows) > 50)
 
     @app.post("/api/prints")
     def print_add():
@@ -462,6 +465,24 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
         wanted = set(request.args.get("codes", "").split(",")[:60])
         return jsonify(shop.offers([i for i in catalog.current["items"] if i["code"] in wanted],
                                     request.args.get("max_age", FRESH, type=int)))
+
+    def unpriced():
+        """Bobines Bambu Lab en stock dont le prix manque."""
+        rows = [{**s, "code": catalog.code(s)} for s in db.spools() if s["price"] is None and not s["archived"]]
+        return [s for s in rows if s["code"]]
+
+    @app.post("/api/prices")
+    def prices_fill():
+        """Reprend le prix actuel de la boutique pour ces bobines. Un prix déjà saisi n'est jamais changé."""
+        rows = unpriced()
+        wanted = {s["code"] for s in rows}
+        offers = shop.offers([i for i in catalog.current["items"] if i["code"] in wanted]) if wanted else {}
+        done = 0
+        for s in rows:
+            price = shop_price(offers.get(s["code"], {}).get("offers", []), s)
+            if price is not None:
+                done += db.run("UPDATE spools SET price = ? WHERE id = ? AND price IS NULL", (price, s["id"])).rowcount
+        return jsonify(done=done, left=len(rows) - done)
 
     # ---------------------------------------------------------------- envoi vers Bambu Studio
 
@@ -695,8 +716,8 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
     def settings_get():
         s = db.settings()
         code = s.pop("access_code")
-        s.pop("sd_keep"), s.pop("files_dir"), s.pop("control_key"), s.pop("backup_dir"), s.pop("share_seen"), s.pop("scan_found"), s.pop("care_hours"), s.pop("products_ready", None)
-        return jsonify({**s, "label_hint": f"http://{lan_address(s['host']) or '127.0.0.1'}:{PORT}", "model": printer.model(), "has_code": bool(code), "files": tracker.archive.usage(), "files_choices": CHOICES, "backups": auto and auto.view(), "safeties": safety.view(),
+        s.pop("sd_keep"), s.pop("files_dir"), s.pop("control_key"), s.pop("backup_dir"), s.pop("share_seen"), s.pop("scan_found"), s.pop("care_hours"), s.pop("kwh"), s.pop("watts"), s.pop("products_ready", None)
+        return jsonify({**s, "label_hint": f"http://{lan_address(s['host']) or '127.0.0.1'}:{PORT}", "model": printer.model(), "costs": {**costs.view(), "unpriced": len(unpriced())}, "has_code": bool(code), "files": tracker.archive.usage(), "files_choices": CHOICES, "backups": auto and auto.view(), "safeties": safety.view(),
                         "counts": {t: db.one(f"SELECT COUNT(*) n FROM {t}")["n"] for t in ("spools", "prints")}})
 
     @app.put("/api/settings")
@@ -724,6 +745,10 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
                 bad("Adresse invalide. Exemple : http://192.168.1.20:8484")
         if "awake" in data:
             new["awake"] = "1" if data["awake"] else "0"
+        for key, label, high in (("kwh", "Prix du kWh", 5), ("watts", "Puissance", 3000)):
+            if key in data:
+                value = number(data[key], label, high=high, optional=True)
+                new[key] = "" if value is None or (key == "watts" and not value) else value
         if "low_g" in data:
             new["low_g"] = number(data["low_g"], "Seuil d'alerte")
         # Une autre imprimante remplace celle qui a déjà servi, à ne pas confondre avec un numéro mal saisi au départ.
@@ -834,10 +859,11 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
             rows = [[s["brand"], s["material"], s["variant"], s["color_name"], catalog.code(s), "#" + s["color_hex"], s["initial_g"],
                      round(s["remaining_g"], 1), s["price"], s["location"], "oui" if s["archived"] else "non"] for s in db.spools()]
         elif kind == "impressions":
-            head = ["Début", "Impression", "État", "Marque", "Matière", "Couleur", "Utilisé (g)"]
+            head = ["Début", "Impression", "État", "Marque", "Matière", "Couleur", "Utilisé (g)", "Filament (€)"]
             rows = [list(r.values()) for r in db.all(
                 """SELECT datetime(p.started_at, 'unixepoch', 'localtime') a, p.name b, p.status c, s.brand d,
-                   COALESCE(s.material, u.material) e, s.color_name f, u.used_g g
+                   COALESCE(s.material, u.material) e, s.color_name f, u.used_g g,
+                   ROUND(u.used_g * s.price / s.initial_g, 2) h
                    FROM prints p LEFT JOIN usages u ON u.print_id = p.id LEFT JOIN spools s ON s.id = u.spool_id
                    WHERE p.ended_at IS NOT NULL ORDER BY p.started_at""")]
         else:
