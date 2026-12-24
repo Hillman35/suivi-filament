@@ -28,6 +28,11 @@ _TABLE = {
 }
 CODES = {code: name for name, row in _TABLE.items() for code in row[1]}
 PREFIXES = {row[0]: name for name, row in _TABLE.items()}
+# Bambu Studio y range le fichier dans la mémoire interne, que l'application ne peut pas lire, quel que soit le réglage de stockage.
+# Relevé par des utilisateurs (bambuddy-wiki, troubleshooting.md, décembre 2026) ; par prudence, de même pour les modèles à clé USB plus récents.
+INTERNAL = {name for name, row in _TABLE.items() if row[2] == USB}
+SEND = ("Dans Bambu Studio, le bouton Imprimer garde en général le fichier dans la mémoire interne, que l'application ne peut pas lire. "
+        "Choisissez plutôt Envoyer, puis Externe, et lancez l'impression depuis l'écran de l'imprimante")
 OPTION = "l'option « Store sent files on external storage » de Bambu Studio"
 
 
@@ -35,7 +40,9 @@ def profile(name: str) -> dict:
     """« support » est toujours féminin : « la … », « sur la … »."""
     _, _, support, option = _TABLE.get(name, ("", (), "", None))
     need = f"il faut une {support or 'carte SD ou une clé USB, selon le modèle,'} dans l'imprimante"
-    if option is False:
+    if name in INTERNAL:
+        need += f". {SEND}. Sinon, joignez le fichier découpé à l'impression, dans l'Historique"
+    elif option is False:
         need += ". Elle y range les fichiers d'elle-même, sans réglage"
     elif option:
         need += f" et {OPTION} activée"
@@ -52,4 +59,6 @@ def check(name: str) -> str:
     """Que vérifier quand un fichier d'impression n'est pas lisible."""
     _, _, support, option = _TABLE.get(name, ("", (), "", None))
     text = f"Vérifiez la {support or 'carte SD ou la clé USB'} de l'imprimante"
+    if name in INTERNAL:
+        return f"{text}. {SEND}."
     return text + ("." if option is False else f" et {OPTION}.")

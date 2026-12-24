@@ -182,7 +182,7 @@ def test_every_model_has_its_settings(env):  # noqa: F811
         seen[name] = c.get("/api/state").json["printer"]
     assert len(seen) == 16
     assert seen["A1"]["support"] == "carte SD" and "sans réglage" in seen["A1"]["need"] and "option" not in models.check("A1")
-    assert seen["H2D"]["support"] == "clé USB" and "Store sent files" in seen["H2D"]["need"]
+    assert seen["H2D"]["support"] == "clé USB" and "Envoyer, puis Externe" in seen["H2D"]["need"] and "Store sent" in seen["X1"]["need"] and "Envoyer" in models.check("P2S")
     assert seen["X2D"]["nozzles"]["254"] == "principale" and seen["H2C"]["nozzles"]["255"] == "droite"
     printer.model = lambda: "Z9"                                # modèle à venir : textes généraux
     assert c.get("/api/state").json["printer"]["support"] == "mémoire externe"

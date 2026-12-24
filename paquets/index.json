@@ -1,7 +1,7 @@
 {
-  "version": "1.43.0-0054",
-  "file": "SuiviFilament-1.43.0-0054.spk",
-  "md5": "f1b5799c1fcb1f6779bb6a6a93ae31a5",
-  "size": 1443840,
-  "changelog": "Séchage de chaque bobine, humidité mesurée par l'AMS quand il a un capteur, et nouvel onglet Statistiques."
+  "version": "1.44.0-0055",
+  "file": "SuiviFilament-1.44.0-0055.spk",
+  "md5": "dd64a93ab6cc7d850ae38e4273bcdfd9",
+  "size": 1464320,
+  "changelog": "Importer tout un stock depuis un fichier Excel ou CSV, avec un modèle à remplir. Joindre le fichier découpé à une impression dont le poids manque, utile sur les P2S, X2D et H2."
 }

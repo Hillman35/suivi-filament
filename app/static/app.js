@@ -167,7 +167,7 @@ function renderPrinter() {
       <progress max="100" value="${a.progress}"></progress>
       <span class="small soft num">${Math.round(a.progress)} %${left}</span>
       ${a.usages.map(u => `<div class="use"><i class="dot" style="background:${color(u.color_hex)}"></i><span>${esc(u.spool_id ? spoolName(byId(u.spool_id)) : `${u.material}, bobine à préciser`)}</span><span class="num">${grams1(u.planned_g)}</span></div>`).join('')
-        || `<div class="small soft">${esc(a.note || 'Lecture du poids prévu…')}</div>`}${costLine(a, true)}</div></div>`;
+        || `<div class="small soft">${esc(a.note || 'Lecture du poids prévu…')}</div>${a.note && !a.has_data ? `<button class="link small" data-act="attach-sliced" data-print="${a.id}">Joindre le fichier découpé</button>` : ''}`}${costLine(a, true)}</div></div>`;
     for (const s of S.spools.filter(s => s.reserved_g > s.remaining_g))
       html += `<p class="notice">Il reste ${grams(s.remaining_g)} de ${esc(spoolName(s))} et l'impression en demande ${grams(s.reserved_g)}.${esc(relief(s))}</p>`;
   }
@@ -420,10 +420,14 @@ async function lookStock(value) {
 }
 
 function renderAdd() {
+  if (intake) return renderIntake();
   setHtml(`<div class="ways"><section><h2>Scanner l'étiquette</h2><p class="soft">${Scan.phone ? 'Photographiez le code-barres de la boîte.' : 'Utilisez votre lecteur de codes-barres, une photo, ou tapez les chiffres.'} La bobine est reconnue et vous vérifiez avant d'enregistrer.</p>
     <p><button class="main" data-act="scan">Scanner</button></p></section>
     <section><h2>Ajouter à la main</h2><p class="soft">Choisissez la couleur dans le catalogue Bambu Lab, ou remplissez les champs pour une autre marque.</p>
-    <p><button class="main" data-act="new-spool">Ajouter une bobine</button></p></section></div>`);
+    <p><button class="main" data-act="new-spool">Ajouter une bobine</button></p></section>
+    <section><h2>Importer un tableau</h2><p class="soft">Ajoutez tout un stock depuis un fichier Excel ou CSV. Vos colonnes peuvent avoir d'autres noms, et vous vérifiez tout avant d'enregistrer.</p>
+    <p class="small"><a href="${esc(link('/api/intake/modele.xlsx'))}">Télécharger le modèle Excel à remplir</a></p>
+    <p><button class="main" data-act="pick-table">Choisir un fichier</button></p></section></div>`);
 }
 
 function renderImport() {
@@ -449,7 +453,8 @@ function renderHistory() {
         ${p.project ? `<button data-act="save-file" data-kind="original" data-print="${p.id}">Enregistrer l'original</button>` : ''}
         ${p.has_file ? `<button data-act="save-file" data-kind="sliced" data-print="${p.id}">Enregistrer le ${p.file_model ? 'fichier imprimé' : 'découpé'}</button>` : ''}
         <span class="small soft">${p.project ? `Original : ${esc(p.project.name)}, ${megas(p.project.size)}. ` : 'Pas d\'original. '}${p.has_file ? `${p.file_model ? 'Fichier imprimé' : 'Découpé'} : ${megas(p.file_size)}. ` : p.has_data ? 'Découpé non conservé. ' : ''}<button class="link" data-act="project" data-print="${p.id}">${p.project ? 'Changer l\'original' : 'Joindre l\'original'}</button></span></div>` : ''}
-      <div class="row"><button class="link small" data-act="add-usage" data-print="${p.id}">Ajouter un filament</button>
+      <div class="row">${missing && !p.has_data && p.status !== 'manual' ? `<button class="link small" data-act="attach-sliced" data-print="${p.id}">Joindre le fichier découpé</button>` : ''}
+      <button class="link small" data-act="add-usage" data-print="${p.id}">Ajouter un filament</button>
       <button class="link small danger" data-act="del-print" data-print="${p.id}">Supprimer</button></div></div></article>`;
   }).join('');
   setHtml(`<div class="bar"><p class="grow soft" style="margin:0">Touchez un filament pour corriger la bobine ou le poids.</p><button data-act="manual">Ajouter une consommation</button></div>
@@ -1071,6 +1076,20 @@ async function saveAs(url, name, size, title) {
   });
 }
 
+/* Fichier découpé donné par la personne : certains modèles le gardent dans une mémoire que l'application ne lit pas. */
+function attachSliced(id) {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.3mf' });
+  input.onchange = guard(async () => {
+    const file = input.files[0];
+    if (!file) return;
+    if (!/\.3mf$/i.test(file.name)) throw new Error('Choisissez un fichier .gcode.3mf.');
+    const r = await upload(file, false, n => toast(`Lecture du fichier… ${n} %`));
+    await api('POST', `/api/prints/${id}/sliced`, { token: r.path.split('/')[2] });
+    if (tab === 'history') await loadHistory();
+    await refresh(); toast('Poids ajouté à l\'impression');
+  });
+  input.click();
+}
 /* Original d'une impression : reconnu par son nom, ou choisi ici. */
 async function projectDialog(p) {
   const list = await api('GET', '/api/projects');
@@ -1677,7 +1696,7 @@ function fileDialog(file, data, placed) {
 /* Un fichier sans image : la fiche reste sans miniature. */
 document.addEventListener('error', e => { if (e.target.classList?.contains('thumb')) e.target.remove(); }, true);
 document.addEventListener('dragover', e => e.preventDefault());
-document.addEventListener('drop', e => { e.preventDefault(); if (S && e.dataTransfer.files[0]) checkFile(e.dataTransfer.files[0]); });
+document.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (S && f) /\.(xlsx?|csv)$/i.test(f.name) ? guard(readTable)(f) : checkFile(f); });
 
 const count = (n, word) => `${n.toLocaleString('fr-FR')} ${word}${n > 1 ? 's' : ''}`;
 function confirmRestore(data, from) {
@@ -1712,13 +1731,14 @@ async function purgeDialog() {
 }
 
 const ACTIONS = {
-  ...CARE_ACTIONS, ...SHOPPING_ACTIONS, ...DRYING_ACTIONS, ...STATS_ACTIONS,
+  ...CARE_ACTIONS, ...SHOPPING_ACTIONS, ...DRYING_ACTIONS, ...STATS_ACTIONS, ...INTAKE_ACTIONS,
   labels: b => labelDialog(+b.dataset.id),
   restore: () => restoreBackup(),
   'open-folder': b => { inFolder = b.dataset.name ?? null; return loadLibrary(); },
   'open-file': b => fileSheet(library.files[+b.dataset.file]),
   'lack-file': b => lackFile(library.files[+b.dataset.file]),
   'swap-file': b => swapFile(library.files[+b.dataset.file]),
+  'attach-sliced': b => attachSliced(+b.dataset.print),
   'print-file': b => printFile(library.files[+b.dataset.file]),
   'drop-file': b => dropFile(library.files[+b.dataset.file]),
   'scan-files': b => scanFiles(b),
@@ -1819,7 +1839,7 @@ document.addEventListener('input', e => { if (e.target.id === 'filter') { filter
   if (!S) { await refresh(); if (S) await show('spools'); return; }
   const was = S.active && S.active.id;
   await refresh();
-  if (!['settings', 'import', 'qr'].includes(tab) && !$('#dialog').open && outdated()) return;     // rien à perdre : ni réglages ni import en cours
+  if (!['settings', 'import', 'qr'].includes(tab) && !intake && !$('#dialog').open && outdated()) return;     // rien à perdre : ni réglages ni import en cours
   if (tab === 'alerts' && journal.shown <= 50 && journal.live !== liveCodes()) await loadAlerts();
   if (tab === 'history' && was !== (S.active && S.active.id)) { await loadHistory(); renderHistory(); }
 }, 5000); })();

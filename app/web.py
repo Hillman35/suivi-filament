@@ -9,10 +9,11 @@ import io
 import os
 import re
 import sqlite3
+import zipfile
 
 from flask import Flask, Response, abort, jsonify, redirect, request, send_file, send_from_directory
 
-from . import backup, discovery, models, stats
+from . import backup, discovery, models, stats, threemf
 from .archive import CHOICES, folders
 from .barcodes import Barcodes
 from .care import Care, past_day
@@ -22,6 +23,7 @@ from .db import now
 from .costs import Costs, shop_price
 from .dsm import Sessions
 from .handoff import PORT, Handoff, lan_address
+from .intake import FIELDS, Intake, open_table, template
 from .needs import Needs
 from .printer import explain
 from .products import Products, identity
@@ -312,6 +314,42 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
             products.learn(db.spool(spool_id))
         return jsonify(db.spool(spool_id)), 201
 
+    # ---------------------------------------------------------------- tableau Excel ou CSV (intake.py)
+
+    @app.get("/api/intake/modele.xlsx")
+    def intake_template():
+        return Response(template(), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": "attachment; filename=MakerDesk-bobines.xlsx"})
+
+    @app.post("/api/intake/read")
+    def intake_read():
+        data = body()
+        try:
+            raw = base64.b64decode(str(data.get("data") or ""), validate=True)
+        except (binascii.Error, ValueError):
+            bad("Fichier mal reçu. Recommencez.")
+        try:
+            return jsonify(**open_table(str(data.get("name") or ""), raw), fields=[[k, v[0]] for k, v in FIELDS.items()])
+        except ValueError as e:
+            bad(str(e))
+
+    def intake_rows(data):
+        heads, rows = data.get("heads"), data.get("rows")
+        if not isinstance(heads, dict) or not isinstance(rows, list) or len(rows) > 3000 or not all(isinstance(r, dict) and isinstance(r.get("cells"), dict) for r in rows):
+            bad("Requête invalide.")
+        return {str(k): str(v) for k, v in heads.items()}, rows
+
+    @app.post("/api/intake/check")
+    def intake_check():
+        return jsonify(rows=intake.check(*intake_rows(body())))
+
+    @app.post("/api/intake/save")
+    def intake_save():
+        try:
+            return jsonify(count=intake.save(*intake_rows(body()))), 201
+        except ValueError as e:
+            bad(str(e))
+
     @app.patch("/api/spools/<int:spool_id>")
     def spool_edit(spool_id):
         before = need("spools", spool_id)
@@ -403,6 +441,23 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
             bad(f"La copie de ce fichier n'est pas accessible sur le {MACHINE}. Vérifiez son dossier dans les réglages.")
         return send_file(path, mimetype=TYPE_3MF, as_attachment=True, download_name=download_name(request.args.get("name"), "impression.3mf"), max_age=0)
 
+    @app.post("/api/prints/<int:print_id>/sliced")
+    def print_sliced(print_id):
+        """Fichier découpé joint par la personne, quand l'imprimante ne le donne pas."""
+        row = need("prints", print_id)
+        if row["has_data"]:
+            bad("Le poids de cette impression est déjà connu.")
+        path = handoff.source(str(body().get("token") or "")) or bad("L'envoi du fichier a été interrompu. Recommencez.")
+        try:
+            data = threemf.parse(path, row["plate"])
+        except (ValueError, zipfile.BadZipFile, SyntaxError, KeyError):        # ParseError est une SyntaxError
+            bad("Ce fichier n'est pas découpé. Dans Bambu Studio, découpez le plateau, puis choisissez « Exporter fichier tranché du plateau » (.gcode.3mf).")
+        if data["ambiguous"] or (row["plate"] and data["plate"] and row["plate"] != data["plate"]):
+            bad("Ce fichier ne contient pas ce plateau, ou en contient plusieurs. Exportez seulement le plateau imprimé.")
+        tracker.archive.keep(print_id, path)
+        tracker.set_file_data(print_id, data)
+        return jsonify(ok=True)
+
     @app.post("/api/prints/<int:print_id>/usages")
     def usage_add(print_id):
         if need("prints", print_id)["ended_at"] is None:
@@ -444,6 +499,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
 
     catalog = Catalog(os.path.dirname(tracker.covers))
     shopping = Shopping(db, catalog)
+    intake = Intake(db, catalog, products)
 
     barcodes = Barcodes(db, catalog)
 

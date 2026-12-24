@@ -42,9 +42,10 @@ def convert(raw: dict) -> list[dict]:
         if not kind or not colors or not all(re.fullmatch(r"[0-9A-F]{6}", c) for c in colors):
             continue
         first, _, rest = kind.partition(" ")
+        french, english = (names.get("fr") or "").strip(), (names.get("en") or "").strip()
         items.append({"code": str(row["fila_color_code"]), "range": kind, "material": MATERIALS.get(kind, first),
                       "variant": "" if rest == "Aero" else kind if kind in MATERIALS else rest,
-                      "name": (names.get("fr") or names.get("en") or "").strip(), "colors": colors})
+                      "name": french or english, "colors": colors, **({"en": english} if french and english not in ("", french) else {})})
     if len(items) < 100:
         raise ValueError("catalogue incomplet")
     return items

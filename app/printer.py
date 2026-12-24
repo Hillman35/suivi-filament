@@ -263,7 +263,7 @@ class Printer:
         self.files_ok = True
         if found is None:
             self.tracker.set_file_error(print_id, f"Fichier introuvable. {models.check(self.model())} "
-                                        "Vous pouvez saisir le poids à la main pour cette impression.")
+                                        "Vous pouvez aussi joindre le fichier découpé, ou saisir le poids à la main.")
             return False
         path, origin = found
         try:

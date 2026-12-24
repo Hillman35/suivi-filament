@@ -4,7 +4,7 @@ Application web à héberger sur un NAS Synology, pour gérer ses bobines de fil
 
 ## Versions Windows et Mac
 
-La même application s'installe sur un PC (Windows 10 ou 11, 64 bits), sans NAS. L'installateur se trouve dans les [Releases](https://github.com/Hillman35/suivi-filament/releases). Le suivi tourne en arrière-plan, avec une icône près de l'horloge, tant que le PC est allumé. L'application n'est accessible que depuis ce PC. Les données sont dans `%LOCALAPPDATA%\SuiviFilament` et une sauvegarde est écrite chaque jour dans `Documents\MakerDesk\Sauvegardes`.
+La même application s'installe sur un PC (Windows 10 ou 11, 64 bits), sans NAS. L'installateur se trouve dans les [Releases](https://github.com/Hillman35/suivi-filament/releases). Le suivi tourne en arrière-plan, avec une icône près de l'horloge, tant que le PC est allumé. L'application n'est accessible que depuis ce PC. Les données sont dans `%LOCALAPPDATA%\SuiviFilament` et une sauvegarde est écrite chaque jour dans `Documents\Suivi filament\Sauvegardes`.
 
 Le code de `app/` est commun ; `windows/` et `mac/` ne contiennent que l'emballage. À chaque envoi, GitHub construit l'installateur et l'essaie sur un vrai Windows avec une imprimante simulée. Pour publier une version Windows : changer `windows/VERSION` et `windows/NOUVEAUTES.txt`, puis fusionner dans `main`. Les PC installés la proposent alors dans leurs réglages. La version Mac (puce Apple) est un essai, construite de la même façon mais jamais publiée.
 
@@ -30,7 +30,7 @@ Pour publier une version : `sh synology/publier.sh 1.4.1-0007 "Ce qui change"`, 
 
 - Pour le `.spk`, un NAS sous DSM 7. Pour l'autre méthode, DSM 7.2 ou plus récent avec le paquet **Container Manager** (il n'est pas proposé sur tous les modèles : cherchez-le dans le Centre de paquets).
 - L'imprimante et le NAS sur le même réseau. Si son adresse IP change, l'application la retrouve par son numéro de série.
-- Une carte SD dans l'imprimante (A1, A2L, P1, X1) ou une clé USB (P2S, P3C, X2D, H2, H3C). Sur les modèles à clé USB et les X1, activez aussi l'option « Store sent files on external storage » de Bambu Studio ; les autres rangent leurs fichiers d'eux-mêmes. Sans cela, les impressions sont suivies mais leur poids est à saisir à la main.
+- Une carte SD dans l'imprimante (A1, A2L, P1, X1) ou une clé USB (P2S, P3C, X2D, H2, H3C). Sur les X1, activez aussi l'option « Store sent files on external storage » de Bambu Studio ; les A1, A2L et P1 rangent leurs fichiers d'elles-mêmes. Sur les modèles à clé USB, voyez « Modèles pris en charge ».
 
 ## Installation avec Container Manager
 
@@ -47,7 +47,12 @@ Si le port 8484 est déjà pris, changez le nombre de gauche dans `docker-compos
 
 Tous les modèles à filament actuels : A1, A1 mini, A2L, P1P, P1S, P2S, P3C, X1, X1 Carbon, X1E, X2D, H2S, H2D, H2D Pro, H2C et H3C, avec AMS, AMS lite, AMS 2 Pro et AMS HT, ainsi que les AMS intégrés à la H3C et à la P3C. L'application reconnaît le modèle et adapte ses réglages, le nom des emplacements et ses conseils.
 
-Tout a été vérifié avec des messages simulés, repris des fichiers de Bambu Studio et de projets libres, pas sur de vraies machines. Un point connu : une H2D peut garder les fichiers dans sa mémoire interne, que l'application ne peut pas lire. Le poids est alors à saisir à la main, sauf si l'impression est enregistrée sur la clé USB.
+Tout a été vérifié avec des messages simulés, repris des fichiers de Bambu Studio et de projets libres, pas sur de vraies machines.
+
+Sur les modèles à clé USB (P2S, P3C, X2D, H2, H3C), le bouton **Imprimer** de Bambu Studio garde en général le fichier dans la mémoire interne, que l'application ne peut pas lire. C'est ce que rapportent des utilisateurs ; nous ne l'avons pas vérifié sur une vraie machine. L'impression est suivie, mais sans son poids. Deux solutions :
+
+- Dans Bambu Studio, choisissez **Envoyer**, puis **Externe**, et lancez l'impression depuis l'écran de l'imprimante.
+- Ou, dans l'**Historique**, cliquez sur **Joindre le fichier découpé** et donnez le `.gcode.3mf` obtenu avec « Exporter fichier tranché du plateau » dans Bambu Studio.
 
 Pour changer d'imprimante, cherchez ou saisissez la nouvelle dans les **Réglages** : elle remplace l'ancienne. Bobines, historique et fichiers sont conservés, les emplacements repartent de zéro. L'application suit une imprimante à la fois.
 
@@ -123,6 +128,8 @@ Dans **Mes bobines**, **Scanner** lit une étiquette à QR code ou un code-barre
 Le format, **Avec bobine** ou **Recharge**, se choisit à l'ajout d'une bobine et se change dans **Modifier**. Les bobines enregistrées avant la 1.37 sont au format non précisé. Les nuances sont regroupées par grande couleur d'après leur nom, puis leur teinte.
 
 ## Scanner les codes-barres
+
+Pour ajouter tout un stock d'un coup, **Importer une bobine**, **Importer un tableau** lit un fichier Excel (.xlsx) ou CSV. Un modèle à remplir est proposé, mais vos propres colonnes conviennent aussi. Un aperçu montre chaque ligne, et rien n'est enregistré avant votre accord.
 
 Dans **Filaments**, **Importer une bobine**, **Scanner** ouvre l'appareil photo du téléphone (ou un choix de photo sur ordinateur). Le code est lu dans le navigateur, la photo n'est pas envoyée au NAS. Un lecteur USB ou Bluetooth qui écrit comme un clavier convient aussi : déclarez-le et essayez-le dans les **Réglages**, puis scannez directement sur cette page.
 
