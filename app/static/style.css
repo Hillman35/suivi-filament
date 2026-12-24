@@ -334,3 +334,24 @@ form.labels { max-width: 680px; }
 .after { margin-top: 16px; }
 .color .follow { grid-column: 1 / -1; justify-self: start; }
 .needrow, .need .row { align-items: center; }
+.air { margin-left: 10px; font-weight: 500; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 16px 0 20px; }
+.tile { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 14px 16px; }
+.tile strong { font-size: 1.6rem; letter-spacing: -.02em; }
+.outcome { display: flex; gap: 2px; height: 12px; margin-bottom: 8px; } .outcome i { border-radius: 4px; min-width: 4px; }
+.good { background: var(--ok); } .bad { background: var(--warn); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 20px; } .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; }
+.part { margin-top: 32px; }
+.chart { display: flex; gap: 10px; margin: 26px 0 14px; }
+.axis { display: flex; flex-direction: column; justify-content: space-between; height: 200px; text-align: right; line-height: 1; margin: -6px 0; }
+.columns { flex: 1; min-width: 0; display: flex; gap: 2px; }
+.column { position: relative; flex: 1; min-width: 0; text-align: center; border-radius: 6px; } .column:hover { background: var(--panel); }
+.plot { display: flex; align-items: flex-end; justify-content: center; height: 188px; margin-bottom: 6px; border-bottom: 1px solid var(--soft);
+  background: linear-gradient(var(--line), var(--line)) top / 100% 1px no-repeat, linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat; }
+.plot i { position: relative; width: min(60%, 34px); background: var(--accent); border-radius: 4px 4px 0 0; font-style: normal; }
+.plot b { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); white-space: nowrap; padding-bottom: 3px; }
+.tip { display: none; position: absolute; z-index: 2; top: 8px; left: 60%; text-align: left; white-space: nowrap; background: var(--bg); border: 1px solid var(--soft); border-radius: 8px; padding: 8px 12px; pointer-events: none; }
+.column.right .tip { left: auto; right: 60%; } .column:hover .tip, .column:focus .tip { display: block; }
+#view table { border-collapse: collapse; margin-top: 10px; } #view th, #view td { text-align: right; padding: 6px 14px; border-bottom: 1px solid var(--line); } #view :is(th, td):first-child { text-align: left; padding-left: 0; }
+.ranking { display: grid; gap: 16px; } .rank { display: flex; gap: 12px; } .rank > div { flex: 1; min-width: 0; } .rank .dot { width: 24px; height: 24px; flex: none; }
+.track { margin: 5px 0 3px; } .track i { display: block; height: 8px; background: var(--accent); border-radius: 0 4px 4px 0; }

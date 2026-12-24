@@ -115,6 +115,7 @@ class Tracker:
             self.dual = False           # deux buses, donc deux bobines externes
             self.outside = False
             self.units: dict[int, dict] = {}         # type d'AMS et buse alimentée, par numéro d'unité
+            self.air: dict[int, dict] = {}           # humidité et séchage en cours, par numéro d'unité
             self.loaded: dict[int, int | None] = {}  # emplacement engagé dans chaque buse
             self.emptied: tuple | None = None
             self.start_cmd: dict | None = None
@@ -204,6 +205,7 @@ class Tracker:
             for unit in ams.get("ams") or []:
                 uid = to_int(unit.get("id"))
                 self._read_unit(uid, unit.get("info"))
+                self._read_air(uid, unit)
                 for tray in unit.get("tray") or []:
                     tid = to_int(tray.get("id"))
                     slot = unit_slot(uid, tid)
@@ -253,6 +255,15 @@ class Tracker:
         nozzle = value >> 8 & 0xF
         self.units[uid] = {"type": value & 0xF, "nozzle": nozzle if nozzle in (0, 1) else None}
 
+    def _read_air(self, uid, unit):
+        """Humidité et séchage. Un AMS à plusieurs compartiments les donne par compartiment : on garde le plus humide."""
+        air = self.air.setdefault(uid, {})
+        parts = [unit] + [z for z in unit.get("zone_info") or [] if isinstance(z, dict)]
+        for name, key, low, high, worst in (("level", "humidity", 1, 5, min), ("percent", "humidity_raw", 1, 100, max), ("dry_min", "dry_time", 0, 10 ** 5, max)):
+            seen = [v for v in (to_int(p.get(key)) for p in parts if key in p) if v is not None and low <= v <= high]
+            if seen:
+                air[name] = worst(seen)
+
     def active(self) -> list[int]:
         """Emplacements dont le filament est engagé dans une buse."""
         if self.loaded:             # modèles récents : « tray_now » n'y dit pas de quelle unité il s'agit
@@ -269,7 +280,7 @@ class Tracker:
         for s in slots:
             unit = s // 4 if s < 16 else 112 + s if s < 24 else 16 if s < 28 else 32 if s < 37 else 33
             groups.setdefault(unit, []).append(s)
-        return [{"id": u, "slots": group, "type": self.units.get(u, {}).get("type"),
+        return [{"id": u, "slots": group, "air": self.air.get(u, {}), "type": self.units.get(u, {}).get("type"),
                  "nozzle": self.units.get(u, {}).get("nozzle") if self.dual else None} for u, group in groups.items()]
 
     def _really_empty(self, ams):

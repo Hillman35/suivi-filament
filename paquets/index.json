@@ -1,7 +1,7 @@
 {
-  "version": "1.42.0-0053",
-  "file": "SuiviFilament-1.42.0-0053.spk",
-  "md5": "8d0ff2e85b8c02c129497a057f9af0ff",
-  "size": 1433600,
-  "changelog": "Nouveau logo. Avant de lancer un fichier, l'application dit quelle bobine sera vide avant la fin et laquelle mettre à la place."
+  "version": "1.43.0-0054",
+  "file": "SuiviFilament-1.43.0-0054.spk",
+  "md5": "f1b5799c1fcb1f6779bb6a6a93ae31a5",
+  "size": 1443840,
+  "changelog": "Séchage de chaque bobine, humidité mesurée par l'AMS quand il a un capteur, et nouvel onglet Statistiques."
 }

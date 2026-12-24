@@ -221,7 +221,7 @@ function diagram(p) {
   const several = p.units.filter(u => u.id < 4).length > 1;
   const panels = p.units.map(u => {
     const type = amsType(u, p);
-    return `<div class="unit ${type === 2 || type === 5 ? 'lite' : type === 4 ? 'single' : type > 5 ? 'many' : ''}"><h3>${AMS_NAMES[type] || 'AMS'}${several && u.id < 4 ? ` ${'ABCD'[u.id]}` : ''}</h3><div class="reels">${u.slots.map(no => slot(no, u.nozzle)).join('')}</div></div>`;
+    return `<div class="unit ${type === 2 || type === 5 ? 'lite' : type === 4 ? 'single' : type > 5 ? 'many' : ''}"><h3>${AMS_NAMES[type] || 'AMS'}${several && u.id < 4 ? ` ${'ABCD'[u.id]}` : ''}${airHtml(u, p)}</h3><div class="reels">${u.slots.map(no => slot(no, u.nozzle)).join('')}</div></div>`;
   });
   const builtIn = p.units.some(u => u.id === 32 || u.id === 33), two = p.dual && !builtIn;
   const outside = p.slots.filter(sl => sl.slot >= 247).map(sl => sl.slot);
@@ -376,7 +376,7 @@ function renderSpools() {
     return `<button class="spool ${s.archived ? 'archived' : ''}" data-act="spool" data-id="${s.id}"><i class="level ${level(s)}"></i>${spoolArt(s)}<span>
       <strong>${esc(spoolKind(s))}</strong>${spoolColor(s) ? `<span class="small">${esc(spoolColor(s))}</span>` : ''}<span class="small soft">${esc([s.brand, Stock.FORMATS[s.format], where].filter(Boolean).join(', '))}</span>
       <span class="grams">${percent(s)}</span>
-      <span class="small soft num">${grams(s.remaining_g)} sur ${grams(s.initial_g)}${s.archived ? ', archivée' : s.remaining_g < S.low_g ? ', <b class="warn">bientôt vide</b>' : ''}</span></span></button>`;
+      <span class="small soft num">${grams(s.remaining_g)} sur ${grams(s.initial_g)}${s.archived ? ', archivée' : s.remaining_g < S.low_g ? ', <b class="warn">bientôt vide</b>' : ''}${dryDue(s) ? ', <b class="warn">à sécher</b>' : ''}</span></span></button>`;
   }).join('');
   if (!$('#cards')) {
     setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, un code, une marque" aria-label="Chercher une bobine" value="${esc(filter)}"><button data-act="scan-stock">Scanner</button></div>
@@ -707,6 +707,7 @@ async function refresh() {
   if (tab === 'spools') renderSpools();
   if (tab === 'catalog') renderCatalog();
   if (tab === 'shopping') renderShopping();
+  if (tab === 'drying' && document.activeElement !== $('#dry-days')) renderDrying();
   if (tab === 'import') renderImport();
   if (tab === 'history') renderHistory();
 }
@@ -716,7 +717,7 @@ async function loadHistory(more) {
 }
 /* Sous-onglets : [nom, nom court pour un téléphone]. Chaque groupe rouvre le dernier consulté. */
 const GROUPS = {
-  filaments: { spools: ['Mes bobines'], others: ['Autres marques'], catalog: ['Catalogue Bambu Lab'], shopping: ['Liste de courses'], add: ['Importer une bobine'], qr: ['Générer un QR code'] },
+  filaments: { spools: ['Mes bobines'], others: ['Autres marques'], catalog: ['Catalogue Bambu Lab'], shopping: ['Liste de courses'], drying: ['Séchage'], add: ['Importer une bobine'], qr: ['Générer un QR code'] },
   models: { import: ['Importer un fichier', 'Importer'], files: ['Catalogue de fichiers 3D', 'Fichiers 3D'] },
   machine: { care: ['Carnet d\'entretien', 'Entretien'], alerts: ['Journal des messages', 'Messages'] },
 };
@@ -743,7 +744,9 @@ async function show(name) {
   else if (name === 'qr') await renderLabels();
   else if (name === 'files') await loadLibrary();
   else if (name === 'others') await loadProducts();
+  else if (name === 'drying') renderDrying();
   else if (name === 'shopping') { renderShopping.failed = false; renderShopping(); }
+  else if (name === 'stats') await loadStats();
   else if (name === 'care') await loadCare();
   else if (name === 'alerts') await loadAlerts();
   else if (name === 'catalog') { await loadCatalog(); if (tab === 'catalog') renderCatalog(); }
@@ -865,7 +868,7 @@ function spoolForm(s, preset = {}) {
 
 function spoolDetail(s, scanned) {
   open(`<h2 ${scanned ? 'data-scanned' : ''}>${esc(spoolName(s))}</h2><div class="row" style="align-items:center;margin-bottom:16px"><span class="big">${spoolArt(s)}</span>
-    <div><div class="grams">${percent(s)}</div><div class="small soft">${grams1(s.remaining_g)} sur ${grams(s.initial_g)}${s.tag ? ', reconnue par sa puce' : ''}</div><div class="small soft">Format : ${s.format ? Stock.FORMATS[s.format].toLowerCase() : 'non précisé, à indiquer dans Modifier'}</div></div></div>
+    <div><div class="grams">${percent(s)}</div><div class="small soft">${grams1(s.remaining_g)} sur ${grams(s.initial_g)}${s.tag ? ', reconnue par sa puce' : ''}</div><div class="small soft">Format : ${s.format ? Stock.FORMATS[s.format].toLowerCase() : 'non précisé, à indiquer dans Modifier'}</div><div class="small ${dryDue(s) ? 'warn' : 'soft'}">${dryText(s)}. <button type="button" class="link small" data-act="dry-date" data-id="${s.id}">${s.dried_at ? 'Changer' : 'Noter un séchage'}</button></div></div></div>
     <form><label>Filament restant (g)<input name="remaining_g" inputmode="decimal" value="${Math.round(s.remaining_g)}"></label>
     <label>Ou poids sur la balance (g)<input name="gross" inputmode="decimal"><small>Bobine comprise. ${grams(s.core_g)} seront déduits.</small></label>
     <div class="actions"><button class="main">Corriger le restant</button><button type="button" data-act="edit-spool" data-id="${s.id}">Modifier</button><button type="button" data-act="labels" data-id="${s.id}">Étiquette</button><button type="button" data-act="minimum" data-id="${s.id}">${minimumText(s)}</button>
@@ -1709,7 +1712,7 @@ async function purgeDialog() {
 }
 
 const ACTIONS = {
-  ...CARE_ACTIONS, ...SHOPPING_ACTIONS,
+  ...CARE_ACTIONS, ...SHOPPING_ACTIONS, ...DRYING_ACTIONS, ...STATS_ACTIONS,
   labels: b => labelDialog(+b.dataset.id),
   restore: () => restoreBackup(),
   'open-folder': b => { inFolder = b.dataset.name ?? null; return loadLibrary(); },
