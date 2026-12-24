@@ -1,7 +1,7 @@
 {
-  "version": "1.45.0-0056",
-  "file": "SuiviFilament-1.45.0-0056.spk",
-  "md5": "a41228d28d56fba13e0600df2ca55779",
+  "version": "1.46.0-0057",
+  "file": "SuiviFilament-1.46.0-0057.spk",
+  "md5": "5f0995303cd85ba544bd49d899e8c581",
   "size": 1474560,
-  "changelog": "Nouvel onglet Pièces et consommables, dans Imprimante : les articles que Bambu Lab indique compatibles avec votre modèle, avec photo, prix, stock en ligne et bouton Acheter. Le carnet d'entretien mène à l'huile, à la graisse ou à la lame utile."
+  "changelog": "Dans le Catalogue de fichiers 3D, un clic sur la photo d'un fichier l'affiche en grand, dans la meilleure définition contenue dans le fichier."
 }

@@ -364,3 +364,11 @@ form.labels { max-width: 680px; }
 .part { grid-template-columns: 76px 1fr; margin: 0; } .part .art { --size: 76px; }
 .part summary { padding: 8px 0; }
 #part-ams .pills { align-items: center; }
+/* Photo d'un fichier 3MF, en grand */
+.filecard .zoomer { padding: 0; border: 0; background: none; min-height: 0; cursor: zoom-in; }
+.zoomer:hover .thumb { outline: 2px solid var(--accent); }
+dialog:has(.zoom) { width: fit-content; max-width: calc(100vw - 24px); }
+.zoom { margin: 0; text-align: center; }
+.zoom img { display: block; margin: 0 auto; max-width: 100%; width: min(1100px, 90vw, 107vh); max-height: 80vh; object-fit: contain; border-radius: 8px; cursor: zoom-out; }
+.zoom figcaption { margin-top: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.crossbar:has(+ .zoom) .cross { margin: -14px -14px 0 0; }

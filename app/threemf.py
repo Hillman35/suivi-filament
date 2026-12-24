@@ -15,6 +15,7 @@ CERTS = os.path.join(os.path.dirname(__file__), "certs")
 DIRS = ("/cache/", "/")
 ILLEGAL = '/\\:*?"<>|'
 MAX_ENTRY = 20 * 1024 * 1024
+MAX_PHOTOS = 20
 
 
 def tls_context(verify: bool) -> ssl.SSLContext:
@@ -131,10 +132,29 @@ def _read(archive, name) -> bytes | None:
     return archive.read(info) if info.file_size <= MAX_ENTRY else None
 
 
-def picture(path: str) -> bytes | None:
+def photos(path: str) -> list[str]:
+    """Photos en pleine définition que l'auteur a jointes au projet. Rien ne dit laquelle a servi à la miniature."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            return [n for n in archive.namelist() if re.fullmatch(r"/?auxiliaries/(model|profile) pictures/[^/]+\.(png|jpe?g|webp)", n, re.I)][:MAX_PHOTOS]
+    except (OSError, zipfile.BadZipFile):
+        return []
+
+
+def photo(path: str, name: str) -> bytes | None:
+    try:
+        with zipfile.ZipFile(path) as archive:
+            return _read(archive, name)
+    except (OSError, zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError):
+        return None
+
+
+def picture(path: str, large: bool = False) -> bytes | None:
     """Image d'ensemble du fichier, entière ; à défaut, celle du premier plateau. None s'il n'en contient pas."""
-    names = ("auxiliaries/.thumbnails/thumbnail_3mf.png", "auxiliaries/.thumbnails/thumbnail_small.png",
-             "auxiliaries/.thumbnails/thumbnail_middle.png", "metadata/thumbnail.png")
+    names = ["auxiliaries/.thumbnails/thumbnail_3mf.png", "auxiliaries/.thumbnails/thumbnail_small.png",
+             "auxiliaries/.thumbnails/thumbnail_middle.png", "metadata/thumbnail.png"]
+    if large:
+        names.insert(0, names.pop(2))       # la même image, en 680 pixels au lieu de 240
     try:
         with zipfile.ZipFile(path) as archive:
             have = {n.lower().lstrip("/"): n for n in archive.namelist()}

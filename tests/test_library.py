@@ -157,7 +157,14 @@ def test_pictures(lib, tmp_path):
     assert drop("a.3mf", **{"Metadata/plate_1.png": png(1), whole: png(2)}) == (200, png(2), "image/png")
     assert drop("b.3mf", **{"Metadata/plate_10.png": png(1), "Metadata/plate_2.png": png(2), whole: b""})[1] == png(2)
     assert drop("c.3mf", x="rien")[0] == drop("d.3mf", **{whole: "<svg onload=alert(1)>" * 20})[0] == 404
+    small, middle = "Auxiliaries/.thumbnails/thumbnail_3mf.png", "Auxiliaries/.thumbnails/thumbnail_middle.png"
+    drop("f.3mf", **{small: png(1), middle: png(2), "Auxiliaries/Model Pictures/a.webp": b"RIFF0000WEBP" + b"x" * 200, "Auxiliaries/Profile Pictures/b.svg": b"<svg>"})
+    ask = lambda **q: c.get("/api/library/picture", query_string={"name": "f.3mf", **q})      # noqa: E731
+    assert ask().data == png(1) and ask(large=1).data == png(2) and ask(photo=0).mimetype == "image/webp" and ask(photo=1).status_code == 404
+    assert c.get("/api/library/photos", query_string={"name": "f.3mf"}).json == {"count": 1}
+    assert c.get("/api/library/photos", query_string={"name": "a.3mf"}).json == {"count": 0}
     open(os.path.join(root, "e.3mf"), "w").close()
+    assert c.get("/api/library/photos", query_string={"name": "e.3mf"}).json == {"count": 0}
     assert c.get("/api/library/picture", query_string={"name": "e.3mf"}).status_code == 404
     assert c.get("/api/library/picture", query_string={"name": "../e.3mf"}).status_code == 400
 

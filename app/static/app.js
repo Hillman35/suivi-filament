@@ -1428,7 +1428,7 @@ function renderFiles() {
     <div class="shelf list">${files.map(f => { const at = `data-file="${library.files.indexOf(f)}"`, label = esc(f.name.replace(/\.3mf$/i, '')), stock = stockFor(fileNeeds.get(needsKey(f))), change = stock.needs ? swaps(launchPlan(stock.needs, stock.res)) : 0; return `<div class="filecard">${stock.state ? `<i class="badge ${stock.state}" title="${stock.text}"></i>` : ''}<div class="about"><button class="whole" data-act="open-file" ${at}><strong>${label}</strong></button><span class="small soft">${megas(f.size)}, ${new Date(f.date * 1000).toLocaleDateString('fr-FR')}</span>${stock.state === 'lack' ? `<button class="link small" data-act="lack-file" ${at} title="Voir les filaments manquants">${stock.text}</button>` : stock.text ? `<span class="small ${stock.state === 'ok' ? 'ok' : 'soft'}">${stock.text}</span>` : ''}${change && stock.state !== 'lack' ? `<button class="link small" data-act="swap-file" ${at}>${swapText(change)}</button>` : ''}</div>
       ${Scan.phone ? '' : `<button data-act="print-file" ${at} aria-label="Imprimer ${label}">Imprimer</button>`}
       <button class="danger icon" data-act="drop-file" ${at} aria-label="Supprimer ${label}" title="Supprimer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>
-      <img class="thumb" src="${esc(link(`/api/library/picture?folder=${encodeURIComponent(f.folder)}&name=${encodeURIComponent(f.name)}&v=${f.date}-${f.size}`))}" alt="" loading="lazy"></div>`; }).join('')}</div>
+      <button class="zoomer" data-act="zoom-file" ${at} aria-label="Agrandir la photo de ${label}" title="Agrandir"><img class="thumb" src="${esc(pictureUrl(f))}" alt="" loading="lazy"></button></div>`; }).join('')}</div>
     ${files.length ? '' : '<div class="empty"><p>Ce dossier est vide.</p><p class="soft">Choisissez-le pendant l\'import d\'un fichier, ou déplacez-y un fichier existant.</p></div>'}`);
   loadNeeds();
 }
@@ -1449,6 +1449,29 @@ async function printFile(f) {
   if (plan.some(p => p.text)) lack.insertAdjacentHTML('beforeend', launchList(needs, plan));
   studio.innerHTML = studioButton(file, state === 'lack' ? 'Ouvrir quand même Bambu Studio' : 'Ouvrir Bambu Studio');
   if (['ok', 'unsure'].includes(state) && !change && navigator.userActivation?.isActive) $('#studio-open').click();
+}
+const pictureUrl = (f, more = '') => link(`/api/library/picture?folder=${encodeURIComponent(f.folder)}&name=${encodeURIComponent(f.name)}&v=${f.date}-${f.size}${more}`);
+/* Photo en grand. Le fichier contient une miniature et les photos de l'auteur, sans dire laquelle a servi : si l'une
+   d'elles montre la même image, en plus fin, elle prend sa place. */
+async function zoomFile(f) {
+  open(`<figure class="zoom"><img src="${esc(pictureUrl(f, '&large=1'))}" alt="Photo de ${esc(f.name)}"><figcaption>${esc(f.name.replace(/(\.gcode)?\.3mf$/i, ''))}</figcaption></figure>`);
+  const d = $('#dialog'), img = $('.zoom img');
+  d.onclick = e => { if (e.target === d && $('.zoom')) d.close(); };      // clic à côté de la photo
+  img.onclick = () => d.close();
+  try {
+    await img.decode();
+    const sketch = i => { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 24; c.height = 18; x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, 24, 18); return x.getImageData(0, 0, 24, 18).data; };
+    const mine = sketch(img), shape = img.naturalWidth / img.naturalHeight;
+    const { count: n } = await api('GET', `/api/library/photos?folder=${encodeURIComponent(f.folder)}&name=${encodeURIComponent(f.name)}`);
+    let best = img.naturalWidth;
+    for (let i = 0; i < n && img.isConnected; i++) {
+      const other = new Image(); other.src = pictureUrl(f, `&photo=${i}`);
+      try { await other.decode(); } catch { continue; }
+      if (other.naturalWidth <= best || Math.abs(other.naturalWidth / other.naturalHeight / shape - 1) > .02) continue;
+      const its = sketch(other), gap = its.reduce((t, v, k) => t + Math.abs(v - mine[k]), 0) / its.length;
+      if (gap < 6) { best = other.naturalWidth; img.src = other.src; }
+    }
+  } catch { /* la miniature reste affichée */ }
 }
 function fileSheet(f) {
   const at = { folder: f.folder, name: f.name }, url = as => fileUrl(f, as);
@@ -1695,7 +1718,7 @@ function fileDialog(file, data, placed) {
   build();
 }
 /* Un fichier sans image : la fiche reste sans miniature. */
-document.addEventListener('error', e => { if (e.target.classList?.contains('thumb')) e.target.remove(); }, true);
+document.addEventListener('error', e => { if (e.target.classList?.contains('thumb')) (e.target.closest('.zoomer') || e.target).remove(); }, true);
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (S && f) /\.(xlsx?|csv)$/i.test(f.name) ? guard(readTable)(f) : checkFile(f); });
 
@@ -1736,6 +1759,7 @@ const ACTIONS = {
   labels: b => labelDialog(+b.dataset.id),
   restore: () => restoreBackup(),
   'open-folder': b => { inFolder = b.dataset.name ?? null; return loadLibrary(); },
+  'zoom-file': b => zoomFile(library.files[+b.dataset.file]),
   'open-file': b => fileSheet(library.files[+b.dataset.file]),
   'lack-file': b => lackFile(library.files[+b.dataset.file]),
   'swap-file': b => swapFile(library.files[+b.dataset.file]),

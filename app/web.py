@@ -709,9 +709,16 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
         in_library(lambda: library.delete(body().get("folder"), body().get("name")))
         return jsonify(ok=True)
 
+    @app.get("/api/library/photos")
+    def library_photos():
+        return jsonify(count=len(threemf.photos(in_library(lambda: library.path(request.args.get("folder"), request.args.get("name"))))))
+
     @app.get("/api/library/picture")
     def library_picture():
-        data = picture(in_library(lambda: library.path(request.args.get("folder"), request.args.get("name")))) or b""
+        path, no = in_library(lambda: library.path(request.args.get("folder"), request.args.get("name"))), request.args.get("photo", -1, int)
+        names = threemf.photos(path) if no >= 0 else []
+        data = (threemf.photo(path, names[no]) if no < len(names) else None) if no >= 0 else picture(path, "large" in request.args)
+        data = data or b""
         kind = image_type(data) or abort(404)
         response = Response(data, mimetype=kind)
         response.headers["Cache-Control"] = "private, max-age=86400"      # l'adresse porte la date du fichier
