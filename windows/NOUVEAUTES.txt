@@ -1,1 +1,1 @@
-Onglet Imprimante, « Pièces et consommables » : les articles de la boutique Bambu Lab compatibles avec votre imprimante, avec leur prix et leur stock. Choisissez votre AMS en haut de l'onglet.
+Dans le catalogue de fichiers 3D, un clic sur la photo d'un fichier l'ouvre en grand.
