@@ -21,7 +21,7 @@ def dump(db) -> dict:
 def restore(db, backup: dict) -> int:
     """Remplace tout le contenu, ou ne change rien si le fichier est invalide."""
     if backup.get("application") != "suivi-filament" or backup.get("format") != 1:
-        raise ValueError("Ce fichier n'est pas une sauvegarde de Suivi filament.")
+        raise ValueError("Ce fichier n'est pas une sauvegarde de MakerDesk.")
     data = backup.get("data")
     with db:
         projects = {p["id"] for p in db.all("SELECT id FROM projects")}      # restent sur le NAS, hors sauvegarde

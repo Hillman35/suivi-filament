@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")/.."
 mkdir -p paquets   # les anciens paquets restent : DSM peut garder leur lien plusieurs heures
 sh synology/construire.sh "$1" paquets
-cp synology/ui/images/suivi-72.png paquets/icone-72.png; cp synology/ui/images/suivi-256.png paquets/icone-256.png
+for n in 72 256; do cp synology/ui/images/makerdesk-$n.png paquets/; cp synology/ui/images/makerdesk-$n.png paquets/icone-$n.png; done   # « icone » : adresse lue par les versions d'avant la 1.39
 python3 - "$1" "$2" <<'P'
 import hashlib, json, sys
 version, changes = sys.argv[1:]

@@ -20,7 +20,7 @@ Ext.define("SYNO.SDS.SuiviFilament.AppWindow", {
             url += "&SynoToken=" + encodeURIComponent(session.SynoToken);
         }
         this.callParent([Ext.apply({
-            title: "Suivi filament",
+            title: "MakerDesk",
             width: 1120,
             height: 760,
             minWidth: 420,
@@ -32,7 +32,7 @@ Ext.define("SYNO.SDS.SuiviFilament.AppWindow", {
             items: [new Ext.Panel({
                 border: false,
                 layout: "fit",
-                html: '<iframe title="Suivi filament" src="' + url + '" style="width:100%;height:100%;border:0;display:block"></iframe>'
+                html: '<iframe title="MakerDesk" src="' + url + '" style="width:100%;height:100%;border:0;display:block"></iframe>'
             })]
         }, config || {})]);
     }

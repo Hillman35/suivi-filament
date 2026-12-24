@@ -1,10 +1,10 @@
-# Suivi des filaments pour Bambu Lab
+# MakerDesk
 
-Application web à héberger sur un NAS Synology. Elle lit l'imprimante par le réseau local et déduit le filament utilisé de chaque bobine.
+Application web à héberger sur un NAS Synology, pour gérer ses bobines de filament, ses fichiers 3D et son imprimante Bambu Lab. Elle lit l'imprimante par le réseau local et déduit le filament utilisé de chaque bobine. Elle s'appelait « Suivi filament » : le paquet, son dossier et ce dépôt gardent ce nom pour que les mises à jour continuent.
 
 ## Versions Windows et Mac
 
-La même application s'installe sur un PC (Windows 10 ou 11, 64 bits), sans NAS. L'installateur se trouve dans les [Releases](https://github.com/Hillman35/suivi-filament/releases). Le suivi tourne en arrière-plan, avec une icône près de l'horloge, tant que le PC est allumé. L'application n'est accessible que depuis ce PC. Les données sont dans `%LOCALAPPDATA%\SuiviFilament` et une sauvegarde est écrite chaque jour dans `Documents\Suivi filament\Sauvegardes`.
+La même application s'installe sur un PC (Windows 10 ou 11, 64 bits), sans NAS. L'installateur se trouve dans les [Releases](https://github.com/Hillman35/suivi-filament/releases). Le suivi tourne en arrière-plan, avec une icône près de l'horloge, tant que le PC est allumé. L'application n'est accessible que depuis ce PC. Les données sont dans `%LOCALAPPDATA%\SuiviFilament` et une sauvegarde est écrite chaque jour dans `Documents\MakerDesk\Sauvegardes`.
 
 Le code de `app/` est commun ; `windows/` et `mac/` ne contiennent que l'emballage. À chaque envoi, GitHub construit l'installateur et l'essaie sur un vrai Windows avec une imprimante simulée. Pour publier une version Windows : changer `windows/VERSION` et `windows/NOUVEAUTES.txt`, puis fusionner dans `main`. Les PC installés la proposent alors dans leurs réglages. La version Mac (puce Apple) est un essai, construite de la même façon mais jamais publiée.
 
@@ -12,7 +12,7 @@ Le code de `app/` est commun ; `windows/` et `mac/` ne contiennent que l'emballa
 
 1. Dans DSM, ouvrez **Centre de paquets**, puis **Installation manuelle**.
 2. Choisissez le fichier `SuiviFilament-….spk` et acceptez l'avertissement : le paquet ne vient pas de Synology.
-3. Ouvrez « Suivi filament » depuis le menu principal de DSM. Cela marche aussi à distance par QuickConnect : tout utilisateur connecté à DSM y a accès. Sur votre réseau, `http://ADRESSE-DU-NAS:8484` s'ouvre sans connexion.
+3. Ouvrez « MakerDesk » depuis le menu principal de DSM. Cela marche aussi à distance par QuickConnect : tout utilisateur connecté à DSM y a accès. Sur votre réseau, `http://ADRESSE-DU-NAS:8484` s'ouvre sans connexion.
 
 Pour mettre à jour, installez de la même façon le nouveau `.spk` : les données sont conservées. Passez ensuite à « Premiers réglages ». Les sections « Installation avec Container Manager », « Sauvegarde et mise à jour » et `APP_PASSWORD` ne concernent que Container Manager.
 

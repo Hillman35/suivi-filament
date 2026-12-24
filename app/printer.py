@@ -37,7 +37,7 @@ def explain(error: Exception) -> str:
     if isinstance(error, ConnectionRefusedError):
         return "Cette adresse refuse la connexion. L'adresse IP est-elle bien celle de l'imprimante ?"
     if MAC and getattr(error, "errno", None) == 65:       # refus du réseau local, ou imprimante éteinte
-        return ("L'imprimante est injoignable. Est-elle allumée ? Vérifiez aussi que Suivi filament est autorisé dans Réglages Système, "
+        return ("L'imprimante est injoignable. Est-elle allumée ? Vérifiez aussi que MakerDesk est autorisé dans Réglages Système, "
                 "Confidentialité et sécurité, Réseau local.")
     if text.startswith("530"):
         return "Code d'accès refusé."

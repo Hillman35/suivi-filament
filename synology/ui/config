@@ -2,9 +2,9 @@
   "SuiviFilament.js": {
     "SYNO.SDS.SuiviFilament.Application": {
       "type": "app",
-      "title": "Suivi filament",
-      "desc": "Bobines et consommation de l'imprimante",
-      "icon": "images/suivi-{0}.png",
+      "title": "MakerDesk",
+      "desc": "Bobines, fichiers 3D et imprimante Bambu Lab",
+      "icon": "images/makerdesk-{0}.png",
       "allUsers": true,
       "allowMultiInstance": false,
       "appWindow": "SYNO.SDS.SuiviFilament.AppWindow",
@@ -12,8 +12,8 @@
     },
     "SYNO.SDS.SuiviFilament.AppWindow": {
       "type": "lib",
-      "title": "Suivi filament",
-      "icon": "images/suivi-{0}.png",
+      "title": "MakerDesk",
+      "icon": "images/makerdesk-{0}.png",
       "depend": []
     }
   }

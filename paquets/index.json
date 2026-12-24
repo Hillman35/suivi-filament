@@ -1,7 +1,7 @@
 {
-  "version": "1.38.0-0049",
-  "file": "SuiviFilament-1.38.0-0049.spk",
-  "md5": "e9225cabf3ced11b6dfa14c771edc5ca",
-  "size": 1382400,
-  "changelog": "Les erreurs et demandes d'entretien de l'imprimante s'affichent en français, avec un lien vers l'aide Bambu Lab. Nouvel onglet Imprimante : journal des messages et carnet d'entretien, avec un bouton C'est fait."
+  "version": "1.39.0-0050",
+  "file": "SuiviFilament-1.39.0-0050.spk",
+  "md5": "89680fbb9a049a910eb69fce8549e26e",
+  "size": 1361920,
+  "changelog": "L'application s'appelle maintenant MakerDesk et a une nouvelle icône. Vos données et vos réglages ne changent pas."
 }

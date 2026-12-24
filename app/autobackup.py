@@ -69,7 +69,7 @@ class AutoBackup:
             except OSError as error:
                 log.warning("Sauvegarde automatique impossible : %s", error)
                 self.error = "La dernière sauvegarde automatique a échoué. " + (
-                    "Vérifiez dans DSM que le dossier partagé existe et que SuiviFilament peut y écrire." if self.share else "Vérifiez ce dossier ou choisissez-en un autre.")
+                    "Vérifiez dans DSM que le dossier partagé existe et que l'application, nommée SuiviFilament dans DSM, peut y écrire." if self.share else "Vérifiez ce dossier ou choisissez-en un autre.")
                 return False
 
     def set_folder(self, path: str):
@@ -108,5 +108,5 @@ class AutoBackup:
         except ValueError:
             data = None
         if not isinstance(data, dict):
-            raise ValueError("Ce fichier n'est pas une sauvegarde de Suivi filament.")
+            raise ValueError("Ce fichier n'est pas une sauvegarde de MakerDesk.")
         return data
