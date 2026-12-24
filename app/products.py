@@ -73,7 +73,8 @@ class Products:
         with self.db:
             fields = self._checked({**product, **fields}, but=product["id"])
             spools = self._spools(identity(product))
-            for table, rows, keys in (("spools", spools, IDENTITY), ("products", [product], FIELDS)):
+            minimums = [m for m in self.db.all("SELECT * FROM minimums") if identity(m) == identity(product)]
+            for table, rows, keys in (("spools", spools, IDENTITY), ("minimums", minimums, IDENTITY), ("products", [product], FIELDS)):
                 for row in rows:
                     self.db.run(f"UPDATE {table} SET {', '.join(k + ' = ?' for k in keys)} WHERE id = ?", (*(fields[k] for k in keys), row["id"]))
             return len(spools)

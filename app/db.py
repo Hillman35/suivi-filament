@@ -116,6 +116,16 @@ CREATE TABLE IF NOT EXISTS barcodes (   -- codes-barres déjà associés à une 
   core_g REAL NOT NULL,
   price REAL
 );
+CREATE TABLE IF NOT EXISTS minimums (   -- bobines à garder d'avance, par filament (shopping.py)
+  id INTEGER PRIMARY KEY,
+  brand TEXT NOT NULL,
+  material TEXT NOT NULL,
+  variant TEXT NOT NULL,
+  color_name TEXT NOT NULL,
+  color_hex TEXT NOT NULL,
+  minimum INTEGER NOT NULL,
+  format TEXT NOT NULL DEFAULT ''      -- format à racheter, comme dans spools ; vide si peu importe
+);
 CREATE TABLE IF NOT EXISTS alerts (   -- journal des messages de l'imprimante (alerts.py)
   id INTEGER PRIMARY KEY,
   code TEXT NOT NULL,            -- 16 chiffres hexadécimaux, ou 8 pour une erreur d'impression

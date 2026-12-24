@@ -332,3 +332,5 @@ form.labels { max-width: 680px; }
 .task p { margin-bottom: 8px; } .task .when { font-weight: 600; margin-bottom: 0; } .task .row { margin-top: auto; align-items: center; }
 .task.due { border-color: var(--warn); } .task.due .when { color: var(--warn); } .task.due progress { accent-color: var(--warn); }
 .after { margin-top: 16px; }
+.color .follow { grid-column: 1 / -1; justify-self: start; }
+.needrow, .need .row { align-items: center; }
