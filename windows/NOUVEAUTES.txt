@@ -1,2 +1,3 @@
 Onglet Filaments réorganisé : l'ajout d'une bobine a son propre sous-onglet, « Importer une bobine ».
 Nouveaux filtres « Recharge » et « Avec bobine » pour les filaments Bambu Lab.
+Étiquettes à QR code à imprimer pour vos bobines. Elles se lisent avec un lecteur branché au PC, pas avec un téléphone.
