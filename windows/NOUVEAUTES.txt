@@ -1,9 +1,3 @@
-L'application s'appelle maintenant MakerDesk, avec une nouvelle icône. Vos données et vos réglages ne changent pas.
-Onglet Filaments réorganisé : l'ajout d'une bobine a son propre sous-onglet, « Importer une bobine ».
-Nouveaux filtres « Recharge » et « Avec bobine » pour les filaments Bambu Lab.
-Nouveau sous-onglet « Générer un QR code » : des étiquettes pour vos bobines, à imprimer ou à enregistrer en image. Elles se lisent avec un lecteur branché au PC, pas avec un téléphone.
-« Mes bobines » : filtres par couleur, matière et format, et un bouton Scanner qui montre le stock d'une couleur sans rien ajouter.
-Les messages de l'imprimante s'affichent en français et sont gardés dans un journal. Un carnet d'entretien rappelle les entretiens à faire.
-Une liste de courses, d'après les bobines que vous voulez garder d'avance, et l'ajout de plusieurs bobines identiques en une fois.
-Le coût de chaque impression, filament et électricité, et un avertissement avant de lancer un fichier si les bobines chargées ne suffisent pas.
-Le suivi du séchage et de l'humidité des filaments, et des statistiques.
+Importer tout un stock de bobines depuis un fichier Excel ou CSV, avec un modèle à remplir et une vérification avant l'enregistrement.
+Joindre le fichier découpé à une impression dont l'imprimante ne donne pas le poids.
+Conseils corrigés pour les imprimantes à clé USB (P2S, X2D, H2, H3C, P3C).

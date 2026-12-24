@@ -16,7 +16,8 @@ import winreg
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
+from app import sheet  # noqa: E402
 from fausse_imprimante import CODE, SERIAL, Printer, sliced  # noqa: E402
 
 FIRST, NEXT, NEXT_VERSION, PROOF = sys.argv[1:]
@@ -169,6 +170,28 @@ with sync_playwright() as p:
     page.click("[data-tab=history]")
     page.wait_for_selector("article.print")
     page.screenshot(path=os.path.join(PROOF, "page-historique.png"))
+    step("import d'un tableau Excel")
+    page.click("[data-group=filaments]")
+    page.click("[data-tab=add]")
+    with page.expect_download() as download:
+        page.click("a[href*='modele.xlsx']")
+    model = os.path.join(PROOF, "modele.xlsx")
+    download.value.save_as(model)
+    with open(model, "rb") as src:
+        head = sheet.read("modele.xlsx", src.read())[0][1][0]
+    table = os.path.join(PROOF, "stock.xlsx")
+    rows = [["Bambu Lab", "PETG", "HF", f"Teinte {i}", "", 1000, "", 5, "Recharge", 19.99, f"Étagère {i}"] for i in range(1, 41)]
+    with open(table, "wb") as out:
+        out.write(sheet.write([{"name": "Bobines", "rows": [head, *rows], "widths": [16] * len(head)}]))
+    with page.expect_file_chooser() as chooser:
+        page.click("[data-act=pick-table]")
+    chooser.value.set_files(table)
+    page.wait_for_selector("[data-act=take-save]:enabled")
+    page.screenshot(path=os.path.join(PROOF, "page-import.png"))
+    page.click("[data-act=take-save]")
+    wait("200 bobines importées", lambda: len(api("GET", "/api/state")["spools"]) == 202)
+    page.wait_for_selector("#cards")
+    left = {s["color_name"]: round(s["remaining_g"], 1) for s in api("GET", "/api/state")["spools"]}
     page.click("#gear")
     text = ""
     for pane in ("printer", "spools", "files", "update", "machine", "base"):
