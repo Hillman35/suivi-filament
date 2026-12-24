@@ -5,9 +5,9 @@
 
 [Setup]
 AppId={{6C0E3B0A-7D0B-4E0E-9B53-5B1E8F1C2D47}
-AppName=Suivi filament
+AppName=MakerDesk
 AppVersion={#Version}
-AppVerName=Suivi filament {#Version}
+AppVerName=MakerDesk {#Version}
 AppPublisher=Hillman
 VersionInfoVersion={#Version}
 DefaultDirName={localappdata}\Programs\SuiviFilament
@@ -23,7 +23,7 @@ OutputDir={#Sortie}
 OutputBaseFilename=SuiviFilament-Windows-{#Version}
 SetupIconFile=icone.ico
 UninstallDisplayIcon={app}\SuiviFilament.exe
-UninstallDisplayName=Suivi filament
+UninstallDisplayName=MakerDesk
 WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
@@ -37,20 +37,23 @@ Name: "bureau"; Description: "Créer une icône sur le Bureau"
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"
+; Raccourcis d'avant la 1.39, sous l'ancien nom
+Type: files; Name: "{autoprograms}\Suivi filament.lnk"
+Type: files; Name: "{autodesktop}\Suivi filament.lnk"
 
 [Files]
 Source: "{#Programme}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Suivi filament"; Filename: "{app}\SuiviFilament.exe"
-Name: "{autodesktop}\Suivi filament"; Filename: "{app}\SuiviFilament.exe"; Tasks: bureau
+Name: "{autoprograms}\MakerDesk"; Filename: "{app}\SuiviFilament.exe"
+Name: "{autodesktop}\MakerDesk"; Filename: "{app}\SuiviFilament.exe"; Tasks: bureau
 
 [Registry]
 ; Une mise à jour ne change pas le choix fait depuis l'icône près de l'horloge.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "SuiviFilament"; ValueData: """{app}\SuiviFilament.exe"" --fond"; Tasks: demarrage; Check: not MiseAJour
 
 [Run]
-Filename: "{app}\SuiviFilament.exe"; Description: "Ouvrir Suivi filament"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\SuiviFilament.exe"; Description: "Ouvrir MakerDesk"; Flags: postinstall nowait skipifsilent
 Filename: "{app}\SuiviFilament.exe"; Parameters: "--fond"; Flags: nowait; Check: MiseAJour
 
 [UninstallRun]

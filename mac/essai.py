@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 from fausse_imprimante import CODE, SERIAL, Printer, sliced  # noqa: E402
 
 DMG, PROOF = sys.argv[1:]
-APP = "/Applications/Suivi filament.app"
+APP = "/Applications/MakerDesk.app"
 BASE = "http://127.0.0.1:8484"
 os.makedirs(PROOF, exist_ok=True)
 
@@ -35,7 +35,7 @@ def wait(what, test, seconds=60):
 
 
 def count():
-    return len(subprocess.run(["pgrep", "-f", "Suivi filament.app/Contents/MacOS"], capture_output=True, text=True).stdout.split())
+    return len(subprocess.run(["pgrep", "-f", "MakerDesk.app/Contents/MacOS"], capture_output=True, text=True).stdout.split())
 
 
 tray = lambda i, kind, color: {"id": str(i), "tray_type": kind, "tray_color": color + "FF", "tray_uuid": "0" * 32}      # noqa: E731
@@ -45,7 +45,7 @@ printer.state = {"gcode_state": "IDLE", "subtask_name": "", "subtask_id": "0", "
                          "tray_exist_bits": "3", "tray_now": "255"}, "vt_tray": {"id": "254", "tray_type": ""}}
 
 subprocess.run(["hdiutil", "attach", "-quiet", "-nobrowse", "-mountpoint", "/tmp/suivi", DMG], check=True)
-subprocess.run(["ditto", "/tmp/suivi/Suivi filament.app", APP], check=True)
+subprocess.run(["ditto", "/tmp/suivi/MakerDesk.app", APP], check=True)
 subprocess.run(["hdiutil", "detach", "-quiet", "/tmp/suivi"])
 subprocess.run(["open", "--env", "PRINTER_MQTT_PORT=18883", "--env", "PRINTER_FTPS_PORT=10990", APP], check=True)
 wait("l'application répond", lambda: api("GET", "/api/state")["machine"] == "Mac")

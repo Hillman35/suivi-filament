@@ -8,7 +8,7 @@ $Sortie = (Resolve-Path $Sortie).Path
 $numbers = (($Version + '.0.0.0').Split('.')[0..3]) -join ', '
 @"
 VSVersionInfo(ffi=FixedFileInfo(filevers=($numbers), prodvers=($numbers)),
-  kids=[StringFileInfo([StringTable('040C04B0', [StringStruct('FileDescription', 'Suivi filament'), StringStruct('ProductName', 'Suivi filament'),
+  kids=[StringFileInfo([StringTable('040C04B0', [StringStruct('FileDescription', 'MakerDesk'), StringStruct('ProductName', 'MakerDesk'),
     StringStruct('CompanyName', 'Hillman'), StringStruct('FileVersion', '$Version'), StringStruct('ProductVersion', '$Version')])]),
   VarFileInfo([VarStruct('Translation', [1036, 1200])])])
 "@ | Set-Content -Encoding utf8 "$PSScriptRoot\build\version.txt"

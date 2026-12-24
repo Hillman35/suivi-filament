@@ -11,7 +11,7 @@ for folder, _, names in os.walk(app):
 a = Analysis([os.path.join(SPECPATH, "lanceur.py")], pathex=[root], datas=datas,
              hiddenimports=["pystray._darwin"], excludes=["tkinter", "numpy", "app.dsm_cgi"])
 exe = EXE(PYZ(a.pure), a.scripts, exclude_binaries=True, name="SuiviFilament", console=False, upx=False, target_arch="arm64")
-BUNDLE(COLLECT(exe, a.binaries, a.datas, name="SuiviFilament", upx=False), name="Suivi filament.app",
+BUNDLE(COLLECT(exe, a.binaries, a.datas, name="SuiviFilament", upx=False), name="MakerDesk.app",
        icon=os.path.join(SPECPATH, "build", "icone.icns"), bundle_identifier="fr.hillman35.suivi-filament", version=version,
-       info_plist={"LSUIElement": True, "LSMinimumSystemVersion": "12.0", "CFBundleDisplayName": "Suivi filament",
-                   "NSLocalNetworkUsageDescription": "Suivi filament lit l'état de votre imprimante Bambu Lab sur le réseau local."})
+       info_plist={"LSUIElement": True, "LSMinimumSystemVersion": "12.0", "CFBundleDisplayName": "MakerDesk",
+                   "NSLocalNetworkUsageDescription": "MakerDesk lit l'état de votre imprimante Bambu Lab sur le réseau local."})
