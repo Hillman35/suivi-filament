@@ -116,6 +116,12 @@ Les photos des couleurs appartiennent à Bambu Lab. Elles ne sont ni dans ce dé
 
 **Filaments**, **Autres marques** est un catalogue que vous remplissez vous-même : marque, matière, couleur, poids et prix. **Ajouter au stock** crée une bobine neuve de la référence dans **Mes bobines**. Une bobine d'une autre marque que Bambu Lab, ajoutée au stock, entre aussi dans ce catalogue. Corriger une référence corrige ses bobines ; la supprimer ne touche pas au stock.
 
+## Voir et filtrer le stock
+
+Dans **Mes bobines**, **Scanner** lit une étiquette à QR code ou un code-barres et montre tout le stock de cette couleur, matière par matière (PLA Basic, PLA Matte…), avec le nombre de bobines et les grammes. Rien n'est ajouté. Depuis le résultat, vous pouvez ouvrir la fiche de la bobine, ou l'ajouter. Trois filtres trient aussi la liste par couleur, matière et format.
+
+Le format, **Avec bobine** ou **Recharge**, se choisit à l'ajout d'une bobine et se change dans **Modifier**. Les bobines enregistrées avant la 1.37 sont au format non précisé. Les nuances sont regroupées par grande couleur d'après leur nom, puis leur teinte.
+
 ## Scanner les codes-barres
 
 Dans **Filaments**, **Importer une bobine**, **Scanner** ouvre l'appareil photo du téléphone (ou un choix de photo sur ordinateur). Le code est lu dans le navigateur, la photo n'est pas envoyée au NAS. Un lecteur USB ou Bluetooth qui écrit comme un clavier convient aussi : déclarez-le et essayez-le dans les **Réglages**, puis scannez directement sur cette page.

@@ -72,6 +72,10 @@ def spool_fields(body, partial=False) -> dict:
         out["price"] = number(body["price"], "Prix", optional=True)
     if "tag" in body:
         out["tag"] = str(body["tag"] or "")[:64] or None
+    if "format" in body:
+        out["format"] = str(body["format"] or "")
+        if out["format"] not in ("", "spool", "refill"):
+            bad("Format invalide.")
     if "archived" in body:
         out["archived"] = int(bool(body["archived"]))
     return out

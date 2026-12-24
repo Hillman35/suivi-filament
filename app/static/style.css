@@ -309,3 +309,12 @@ form.labels { max-width: 680px; }
 .images { display: grid; gap: 16px; max-height: 56dvh; overflow: auto; }
 .images figure { margin: 0; } .images img { display: block; width: 100%; max-width: 360px; background: #fff; border-radius: 4px; margin-bottom: 8px; }
 .images .button { display: inline-block; }
+#stock-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 200px)); gap: 10px; margin-bottom: 14px; }
+#stock-filters select { width: 100%; min-width: 0; }
+@media (max-width: 560px) { #stock-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } #stock-filters select { padding-inline: 8px; } }
+#stock-panel { margin-bottom: 16px; }
+#stock-panel.panel { padding: 16px; border: 1px solid var(--accent); border-radius: 12px; }
+#stock-panel table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+#stock-panel th { text-align: left; font-weight: 600; } #stock-panel th, #stock-panel td { padding: 8px 10px 8px 0; border-top: 1px solid var(--line); vertical-align: top; }
+#stock-panel td:last-child { text-align: right; padding-right: 0; white-space: nowrap; } #stock-panel td .small { display: block; }
+#stock-panel .push { margin-left: auto; }

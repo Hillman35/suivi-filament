@@ -20,7 +20,7 @@ def used(env, tmp_path):  # noqa: F811
         t.handle({"gcode_state": "RUNNING", "subtask_name": f"Vase {n}", "subtask_id": str(n), "mc_percent": percent})
         t.set_file_data(n, data((1, "0A2989", 40), (2, "C12E1F", 10)))
         t.handle({"gcode_state": "FINISH" if percent == 100 else "FAILED"})
-    db.run("INSERT INTO barcodes VALUES ('4006381333931', 'B', 'PLA', '', '', '000000', 1000, 250, NULL)")
+    db.run("INSERT INTO barcodes VALUES ('4006381333931', 'B', 'PLA', '', '', '000000', 1000, 250, NULL, '')")
     open(os.path.join(t.covers, "1.png"), "wb").close()
     c = create_app(db, t, FakePrinter()).test_client()
 
