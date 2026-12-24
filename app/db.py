@@ -177,6 +177,9 @@ class DB:
         if "pinned" not in {r["name"] for r in self.conn.execute("PRAGMA table_info(files)")}:      # avant la 1.24
             self.conn.execute("ALTER TABLE files ADD COLUMN category TEXT NOT NULL DEFAULT ''")
             self.conn.execute("ALTER TABLE files ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+        for table in ("spools", "barcodes"):      # avant la 1.37 ; « spool » avec bobine, « refill » recharge, vide si non précisé
+            if "format" not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:
+                self.conn.execute(f"ALTER TABLE {table} ADD COLUMN format TEXT NOT NULL DEFAULT ''")
         if "made_folders" not in before:         # avant la 1.28
             self.conn.execute("INSERT OR IGNORE INTO made_folders SELECT DISTINCT folder FROM files WHERE category != ''")
 

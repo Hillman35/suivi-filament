@@ -29,6 +29,10 @@ SOFTWARE.
 Copyright (c) 2009 Kazuhiko Arase. Licence MIT : mêmes conditions que ci-dessus.
 « QR Code » est une marque déposée de DENSO WAVE INCORPORATED.
 
+## jsQR 1.4.0 (static/jsqr.js), https://github.com/cozmo/jsQR
+
+Licence Apache 2.0, texte complet dans `LICENCE-jsQR.txt`.
+
 ## Open Filament Database (codes-barres.json), https://github.com/SimplyPrint/open-filament-database
 
 MIT License

@@ -9,8 +9,8 @@ python3 -m pip install -q --no-compile --no-deps --target "$W/p/lib" flask==3.0.
     importlib-metadata==8.5.0 zipp==3.20.2
 find "$W/p/lib" -name '*.so' -delete; rm -rf "$W/p/lib/bin"
 cp -r "$HERE/../app" "$HERE/ui" "$W/p/"; # La page est servie par DSM lui-même ; le numéro de version évite de garder l'ancienne en mémoire.
-cp "$HERE/../app/static/app.js" "$HERE/../app/static/threemf.js" "$HERE/../app/static/scan.js" "$HERE/../app/static/quagga.min.js" "$HERE/../app/static/labels.js" "$HERE/../app/static/qrcode.js" "$HERE/../app/static/style.css" "$HERE/../app/static/icon.svg" "$W/p/ui/"
-sed "s#/static/\(app.js\|threemf.js\|scan.js\|labels.js\|style.css\|icon.svg\)#\1?v=$VERSION#" "$HERE/../app/static/index.html" > "$W/p/ui/index.html"
+cp "$HERE/../app/static/app.js" "$HERE/../app/static/threemf.js" "$HERE/../app/static/scan.js" "$HERE/../app/static/quagga.min.js" "$HERE/../app/static/labels.js" "$HERE/../app/static/qrcode.js" "$HERE/../app/static/jsqr.js" "$HERE/../app/static/stock.js" "$HERE/../app/static/style.css" "$HERE/../app/static/icon.svg" "$W/p/ui/"
+sed "s#/static/\(app.js\|threemf.js\|scan.js\|labels.js\|stock.js\|style.css\|icon.svg\)#\1?v=$VERSION#" "$HERE/../app/static/index.html" > "$W/p/ui/index.html"
 find "$W/p" -name __pycache__ -prune -exec rm -rf {} +
 echo "$VERSION" > "$W/p/app/version.txt"
 chmod -R u=rwX,go=rX "$W/p"

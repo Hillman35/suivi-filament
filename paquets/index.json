@@ -1,7 +1,7 @@
 {
-  "version": "1.36.0-0047",
-  "file": "SuiviFilament-1.36.0-0047.spk",
-  "md5": "49a20efa81adfc1772e257ff1915babc",
-  "size": 1064960,
-  "changelog": "Nouvel onglet Générer un QR code dans Filaments, à la place du bouton Étiquettes. Rouleau de 50 × 30 mm pour étiqueteuse NIIMBOT, avec une image à ouvrir dans son application."
+  "version": "1.37.0-0048",
+  "file": "SuiviFilament-1.37.0-0048.spk",
+  "md5": "cca41737702682be0d7a52d07546deae",
+  "size": 1198080,
+  "changelog": "Gestion du stock dans Mes bobines : Scanner montre tout le stock d'une couleur, matière par matière. Filtres par couleur, matière et format. Chaque bobine peut indiquer si elle a été achetée avec bobine ou en recharge."
 }

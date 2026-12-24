@@ -6,7 +6,7 @@ import os
 import re
 
 BUNDLED = os.path.join(os.path.dirname(__file__), "codes-barres.json")
-FIELDS = ("brand", "material", "variant", "color_name", "color_hex", "initial_g", "core_g", "price")
+FIELDS = ("brand", "material", "variant", "color_name", "color_hex", "initial_g", "core_g", "price", "format")
 # Un lecteur réglé en clavier américain tape ces caractères sur un ordinateur français (Windows, puis Mac).
 AZERTY = {**dict(zip("&é\"'(-è_çà", "1234567890")), "§": "6", "!": "8"}
 

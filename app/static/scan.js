@@ -5,12 +5,12 @@ const Scan = (() => {
   // Zone de la photo, taille de travail et finesse : du plus courant au plus difficile (étiquette petite ou floue).
   const TRIES = [[1, 1600, 'medium'], [.6, 1600, 'medium'], [1, 1000, 'small'], [1, 1000, 'medium'], [.6, 1000, 'medium'], [.6, 1000, 'small'],
     [.35, 1000, 'medium'], [1, 2400, 'medium']];
-  let loading;
-  const load = () => loading || (loading = new Promise((done, fail) => {
+  const loading = {};
+  const load = (file, name) => loading[file] || (loading[file] = new Promise((done, fail) => {
     const s = document.createElement('script');
-    s.src = self.replace('scan.js', 'quagga.min.js');
-    s.onload = () => done(window.Quagga);
-    s.onerror = () => { loading = null; s.remove(); fail(new Error('Le lecteur de photos n\'a pas pu se charger. Réessayez.')); };
+    s.src = self.replace('scan.js', file);
+    s.onload = () => done(window[name]);
+    s.onerror = () => { delete loading[file]; s.remove(); fail(new Error('Le lecteur de photos n\'a pas pu se charger. Réessayez.')); };
     document.head.append(s);
   }));
 
@@ -23,10 +23,26 @@ const Scan = (() => {
     });
   }
 
-  async function attempt(Quagga, img, [zone, size, patchSize]) {
+  function draw(img, zone, size) {
     const w = img.naturalWidth * zone, h = img.naturalHeight * zone, k = Math.min(1, size / Math.max(w, h));
     const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(w * k), height: Math.round(h * k) });
     canvas.getContext('2d').drawImage(img, (img.naturalWidth - w) / 2, (img.naturalHeight - h) / 2, w, h, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  }
+
+  /* QR code d'une étiquette de l'application. Les autres QR codes, comme ceux des boîtes, sont ignorés. */
+  function label(jsQR, img) {
+    for (const [zone, size] of [[1, 1000], [.6, 1000], [1, 1800], [1, 500]]) {
+      const canvas = draw(img, zone, size), { width, height } = canvas;
+      const found = jsQR(canvas.getContext('2d').getImageData(0, 0, width, height).data, width, height);
+      canvas.width = canvas.height = 0;
+      if (found && Labels.parse(found.data)) return found.data;
+    }
+    return '';
+  }
+
+  async function attempt(Quagga, img, [zone, size, patchSize]) {
+    const canvas = draw(img, zone, size);
     const url = URL.createObjectURL(await new Promise(done => canvas.toBlob(done, 'image/jpeg', .95)));
     canvas.width = canvas.height = 0;       // Safari garde sinon la mémoire de chaque essai
     try {
@@ -38,7 +54,9 @@ const Scan = (() => {
 
   /* Code lu sur la photo, ou une chaîne vide. La photo ne quitte pas l'appareil. */
   async function read(file) {
-    const [Quagga, img] = await Promise.all([load(), image(file)]);
+    const [Quagga, img] = await Promise.all([load('quagga.min.js', 'Quagga'), image(file)]);
+    const mine = label(await load('jsqr.js', 'jsQR'), img);
+    if (mine) return mine;
     for (const t of TRIES) {
       const code = await attempt(Quagga, img, t);
       if (/^[\w.\-]{6,40}$/.test(code)) return code;

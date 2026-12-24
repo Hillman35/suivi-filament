@@ -336,28 +336,84 @@ function setHtml(html) {
   if (view.dataset.html !== html) { view.innerHTML = html; view.dataset.html = html; }
 }
 
+/* Filtres de « Mes bobines ». scanned : ce que le dernier scan a reconnu, ou { code } seul s'il est inconnu. */
+let stock = { color: '', kind: '', format: '' }, scanned = null;
+const filtered = () => !!(stock.color || stock.kind || stock.format || scanned || filter);
+function stockOptions(live) {
+  const n = list => ` (${list.length})`, kinds = Stock.byKind(live).map(k => k.name).sort((a, b) => a.localeCompare(b, 'fr'));
+  const several = [...new Set(live.map(s => s.material))].filter(m => new Set(live.filter(s => s.material === m).map(Stock.kind)).size > 1);
+  const colors = [...new Set([...live.map(Stock.family), stock.color].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+  const options = (key, all, list) => `<option value="">${all}</option>${list.map(([v, name]) => `<option value="${esc(v)}" ${stock[key] === v ? 'selected' : ''}>${esc(name)}${n(live.filter(s => Stock.matches(s, { [key]: v })))}</option>`).join('')}`;
+  const kindList = [...several.sort().map(m => [`all:${m}`, `${m}, tous`]), ...kinds.map(k => [k, k])];
+  if (stock.kind && !kindList.some(k => k[0] === stock.kind)) kindList.push([stock.kind, stock.kind.replace('all:', '')]);
+  return { color: options('color', 'Couleur', colors.map(c => [c, c])), kind: options('kind', 'Matière', kindList),
+    format: options('format', 'Format', [...Object.entries(Stock.FORMATS), ['none', 'Non précisé']]) };
+}
+/* Réponse à un scan ou à un choix de couleur : tout le stock de cette couleur, matière par matière. */
+function stockPanel(live) {
+  const clear = '<button class="push" data-act="stock-clear">Tout afficher</button>';
+  if (scanned && !scanned.ref) {
+    return `<p><strong class="warn">Code ${esc(scanned.code)} inconnu.</strong> Enregistrez la bobine une première fois avec ce code : l'application le reconnaîtra ensuite.</p><div class="row"><button class="main" data-act="stock-add">Ajouter cette bobine</button>${clear}</div>`;
+  }
+  if (!stock.color) return filtered() ? `<div class="row">${clear}</div>` : '';
+  const list = live.filter(s => Stock.matches(s, { color: stock.color })), ref = scanned && scanned.ref;
+  const mine = ref ? live.filter(s => Stock.same(s, ref)) : [], how = Stock.split(mine);
+  return `${ref ? `<p>Scanné : <strong>${esc(spoolName(ref))}</strong>, ${esc(ref.brand)}. ${mine.length ? `Vous en avez ${count(mine.length, 'bobine')}${how ? ` (${how})` : ''}, ${grams(Stock.weight(mine))}.` : '<span class="warn">Vous n\'en avez pas en stock.</span>'}</p>` : ''}
+    <h2>Stock ${esc(stock.color.toLowerCase())} : ${list.length ? `${count(list.length, 'bobine')}, ${grams(Stock.weight(list))}` : 'aucune bobine'}</h2>
+    ${list.length ? `<table class="num"><tbody>${Stock.byKind(list).map(k => `<tr><th><button class="link" data-act="stock-kind" data-kind="${esc(k.name)}">${esc(k.name)}</button></th><td>${count(k.spools.length, 'bobine')}${k.split ? `<span class="small soft">${k.split}</span>` : ''}</td><td>${grams(k.grams)}</td></tr>`).join('')}</tbody></table>` : ''}
+    <div class="row">${scanned && scanned.spool ? '<button class="main" data-act="stock-open">Ouvrir la fiche de cette bobine</button>' : ref ? '<button class="main" data-act="stock-add">Ajouter cette bobine</button>' : ''}${clear}</div>`;
+}
 function renderSpools() {
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
-  const list = S.spools.filter(s => (showArchived || !s.archived) &&
+  const list = S.spools.filter(s => (showArchived || !s.archived) && Stock.matches(s, stock) &&
     words.every(w => `${spoolName(s)} ${s.brand} ${s.location}`.toLowerCase().includes(w)));
   const live = S.spools.filter(s => !s.archived);
   const cards = list.map(s => {
     const where = s.slot !== null ? slotName(s.slot) : s.location;
     return `<button class="spool ${s.archived ? 'archived' : ''}" data-act="spool" data-id="${s.id}"><i class="level ${level(s)}"></i>${spoolArt(s)}<span>
-      <strong>${esc(spoolKind(s))}</strong>${spoolColor(s) ? `<span class="small">${esc(spoolColor(s))}</span>` : ''}<span class="small soft">${esc([s.brand, where].filter(Boolean).join(', '))}</span>
+      <strong>${esc(spoolKind(s))}</strong>${spoolColor(s) ? `<span class="small">${esc(spoolColor(s))}</span>` : ''}<span class="small soft">${esc([s.brand, Stock.FORMATS[s.format], where].filter(Boolean).join(', '))}</span>
       <span class="grams">${percent(s)}</span>
       <span class="small soft num">${grams(s.remaining_g)} sur ${grams(s.initial_g)}${s.archived ? ', archivée' : s.remaining_g < S.low_g ? ', <b class="warn">bientôt vide</b>' : ''}</span></span></button>`;
   }).join('');
   if (!$('#cards')) {
-    setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, un code, une marque" aria-label="Chercher une bobine" value="${esc(filter)}"></div><p id="summary" class="soft num"></p><div id="cards"></div>
-      <p id="arch" style="margin-top:16px"></p>`);
+    setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, un code, une marque" aria-label="Chercher une bobine" value="${esc(filter)}"><button data-act="scan-stock">Scanner</button></div>
+      <div id="stock-filters"><select data-stock="color" aria-label="Couleur"></select><select data-stock="kind" aria-label="Matière"></select><select data-stock="format" aria-label="Format"></select></div>
+      <div id="stock-panel"></div><p id="summary" class="soft num"></p><div id="cards"></div><p id="arch" style="margin-top:16px"></p>`);
+    document.querySelectorAll('[data-stock]').forEach(x => { x.onchange = () => {
+      stock[x.dataset.stock] = x.value;
+      if (x.dataset.stock === 'color') scanned = null;
+      renderSpools();
+    }; });
   }
+  const put = (box, html) => { if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; } };
+  $('#stock-filters').hidden = !live.length;
+  // Une liste ouverte par la personne n'est pas refaite sous ses doigts.
+  for (const [key, html] of Object.entries(stockOptions(live))) { const box = $(`[data-stock=${key}]`); if (document.activeElement !== box || box.value !== stock[key] || !box.innerHTML) put(box, html); box.value = stock[key]; }
+  put($('#stock-panel'), stockPanel(live));
+  $('#stock-panel').className = stock.color || scanned ? 'panel' : '';
+  const how = Stock.split(live);
   $('#summary').textContent = live.length
-    ? `${live.length} bobine${live.length > 1 ? 's' : ''}, ${(live.reduce((t, s) => t + Math.max(s.remaining_g, 0), 0) / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} kg en stock. ${grams(S.month.grams)} utilisés ce mois-ci${S.month.cost ? `, soit ${euros(S.month.cost)}` : ''}.` : '';
-  const body = cards ? `<div class="spools">${cards}</div>`
-    : `<div class="empty"><p>${S.spools.length ? 'Aucune bobine ne correspond.' : 'Aucune bobine enregistrée pour le moment.'}</p>${S.spools.length ? '' : '<p class="soft">Ajoutez celles que vous avez, avec le poids qu\'il leur reste.</p><p><button class="main" data-tab="add">Importer une bobine</button></p>'}</div>`;
-  if ($('#cards').dataset.html !== body) { $('#cards').innerHTML = body; $('#cards').dataset.html = body; }
+    ? `${count(live.length, 'bobine')}${how ? ` (${how})` : ''}, ${(Stock.weight(live) / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} kg en stock. ${grams(S.month.grams)} utilisés ce mois-ci${S.month.cost ? `, soit ${euros(S.month.cost)}` : ''}.` : '';
+  put($('#cards'), cards ? `<div class="spools">${cards}</div>`
+    : `<div class="empty"><p>${S.spools.length ? 'Aucune bobine ne correspond.' : 'Aucune bobine enregistrée pour le moment.'}</p>${S.spools.length ? '' : '<p class="soft">Ajoutez celles que vous avez, avec le poids qu\'il leur reste.</p><p><button class="main" data-tab="add">Importer une bobine</button></p>'}</div>`);
   $('#arch').innerHTML = S.spools.some(s => s.archived) ? `<button class="link" data-act="archived">${showArchived ? 'Masquer' : 'Afficher'} les bobines archivées</button>` : '';
+}
+function clearStock() { stock = { color: '', kind: '', format: '' }; scanned = null; filter = ''; if ($('#filter')) $('#filter').value = ''; }
+/* Scan dans « Mes bobines » : montre le stock de la couleur, sans rien ajouter ni ouvrir. */
+async function lookStock(value) {
+  const number = Labels.parse(value);
+  let next;
+  if (number) { const spool = labelSpool(number); next = { ref: spool, spool: spool.id }; }
+  else {
+    const r = await api('POST', '/api/barcode', { barcode: value });
+    next = { code: r.barcode, ref: r.source ? r.fields : null };
+  }
+  clearStock();
+  scanned = next;
+  if (next.ref) stock.color = Stock.family(next.ref);
+  if ($('#dialog').open) $('#dialog').close();
+  if (tab === 'spools') renderSpools(); else await show('spools');
+  $('#stock-panel').scrollIntoView({ block: 'nearest' });
 }
 
 function renderAdd() {
@@ -440,7 +496,7 @@ async function renderSettings() {
     <div data-panel="spools"><h2>Alerte de bobine bientôt vide</h2>
     <label>Prévenir sous (g)<input id="low-g" inputmode="decimal" value="${esc(+s.low_g)}"></label>
     <h2 style="margin-top:34px">Lecteur de code-barres</h2>
-    <label class="check"><input type="checkbox" id="scanner" ${s.scanner === '1' ? 'checked' : ''}><span>J'utilise un lecteur de code-barres<small>Sur la page Bobines, scannez une étiquette sans rien ouvrir : la fiche s'affiche remplie.</small></span></label>
+    <label class="check"><input type="checkbox" id="scanner" ${s.scanner === '1' ? 'checked' : ''}><span>J'utilise un lecteur de code-barres<small>Scannez sans rien ouvrir. Dans Mes bobines, l'application montre le stock de cette couleur. Dans les autres onglets, elle prépare l'ajout, ou ouvre la fiche si c'est une étiquette à QR code.</small></span></label>
     <label style="margin-top:14px">Essayer le lecteur<input id="scan-test" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cliquez ici, puis scannez une étiquette"></label>
     <p id="scan-result" class="small" role="status" style="margin-top:8px"></p>
     <p class="soft small">Il faut un modèle USB ou Bluetooth qui écrit comme un clavier et lit les formats EAN-13 et Code 128. S'il n'envoie pas la touche Entrée après chaque code, activez-la avec son manuel.${onPC() ? '' : ' Avec un téléphone, il n\'y a rien à régler : le bouton Scanner ouvre l\'appareil photo.'}</p></div>
@@ -761,6 +817,7 @@ function spoolForm(s, preset = {}) {
     <label>Rangement<input name="location" placeholder="Étagère, boîte" value="${esc(v.location)}"></label>
     <label>Filament au départ (g)<input name="initial_g" inputmode="decimal" required value="${v.initial_g}"></label>
     ${s ? '' : `<label>Filament restant (g)<input name="remaining_g" inputmode="decimal" placeholder="Bobine neuve"></label>`}
+    <label>Format<select name="format"><option value="">Non précisé</option>${Object.entries(Stock.FORMATS).map(([k, name]) => `<option value="${k}" ${v.format === k ? 'selected' : ''}>${name}</option>`).join('')}</select><small>Tel que vous l'avez acheté.</small></label>
     <label>Bobine vide (g)<input name="core_g" inputmode="decimal" required value="${v.core_g}"><small>Sert à calculer le restant par pesée.</small></label>
     <label>Prix (€)<input name="price" inputmode="decimal" value="${esc(v.price)}"></label>
     ${known ? '' : buttons}</form>`,
@@ -768,7 +825,7 @@ function spoolForm(s, preset = {}) {
     if (s) await api('PATCH', `/api/spools/${s.id}`, f);
     else await api('POST', '/api/spools', { ...f, tag: preset.tag, slot: preset.slot, barcode: scan && scan.barcode });
     await changed('Bobine enregistrée');
-    if (button && button.value === 'next') scanDialog();
+    if (button && button.value === 'next') scanDialog(useBarcode);
     else if (tab === 'add') await show('spools');
   });
   // Un second scan ne doit pas écrire dans la fiche.
@@ -779,7 +836,7 @@ function spoolForm(s, preset = {}) {
 
 function spoolDetail(s, scanned) {
   open(`<h2 ${scanned ? 'data-scanned' : ''}>${esc(spoolName(s))}</h2><div class="row" style="align-items:center;margin-bottom:16px"><span class="big">${spoolArt(s)}</span>
-    <div><div class="grams">${percent(s)}</div><div class="small soft">${grams1(s.remaining_g)} sur ${grams(s.initial_g)}${s.tag ? ', reconnue par sa puce' : ''}</div></div></div>
+    <div><div class="grams">${percent(s)}</div><div class="small soft">${grams1(s.remaining_g)} sur ${grams(s.initial_g)}${s.tag ? ', reconnue par sa puce' : ''}</div><div class="small soft">Format : ${s.format ? Stock.FORMATS[s.format].toLowerCase() : 'non précisé, à indiquer dans Modifier'}</div></div></div>
     <form><label>Filament restant (g)<input name="remaining_g" inputmode="decimal" value="${Math.round(s.remaining_g)}"></label>
     <label>Ou poids sur la balance (g)<input name="gross" inputmode="decimal"><small>Bobine comprise. ${grams(s.core_g)} seront déduits.</small></label>
     <div class="actions"><button class="main">Corriger le restant</button><button type="button" data-act="edit-spool" data-id="${s.id}">Modifier</button><button type="button" data-act="labels" data-id="${s.id}">Étiquette</button>
@@ -799,11 +856,12 @@ function spoolDetail(s, scanned) {
 }
 
 /* ------------------------------------------------------------ étiquettes à QR code */
-function openLabel(number) {
+function labelSpool(number) {
   const s = S.spools.find(x => Labels.number(x) === number);
   if (!s) throw new Error('Cette étiquette ne correspond à aucune bobine enregistrée. Elle a peut-être été supprimée.');
-  spoolDetail(s, true);
+  return s;
 }
+const openLabel = number => spoolDetail(labelSpool(number), true);
 let labelChoice = { format: 'cut', w: 50, h: 30 };
 try { labelChoice = { ...labelChoice, ...JSON.parse(localStorage.getItem('suivi-etiquettes') || '{}') }; } catch { /* navigation privée */ }
 async function labelForm(only) {
@@ -1053,17 +1111,17 @@ async function useBarcode(value) {
   const r = await api('POST', '/api/barcode', { barcode: value });
   spoolForm(null, { ...r.fields, scan: r });
 }
-function scanDialog() {
-  open(`<h2>Scanner une étiquette</h2><p class="soft">Photographiez le code-barres de près et bien net. La photo reste sur votre appareil.</p>
+function scanDialog(use) {
+  open(`<h2>${use === lookStock ? 'Voir le stock d\'une couleur' : 'Scanner une étiquette'}</h2><p class="soft">Photographiez le code-barres ou votre étiquette à QR code, de près et bien net. La photo reste sur votre appareil.</p>
     <p><button type="button" class="main" id="scan-photo">${Scan.phone ? 'Prendre une photo' : 'Choisir une photo'}</button></p>
     <p id="scan-state" role="status"></p>
     <form><label class="wide">Ou scannez ici, ou tapez les chiffres<input name="barcode" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="Code-barres, ou code couleur à 5 chiffres"></label>
     <div class="actions"><button>Chercher</button><button type="button" class="push" data-act="close">Fermer</button></div></form>`,
-  f => useBarcode(f.barcode));
-  $('#scan-photo').onclick = scanPhoto;
+  f => use(f.barcode));
+  $('#scan-photo').onclick = () => scanPhoto(use);
   $(Scan.phone ? '#scan-photo' : '#dialog [name=barcode]').focus();
 }
-function scanPhoto() {
+function scanPhoto(use) {
   // Aucune attente avant click() : l'iPhone n'ouvre l'appareil photo que dans la foulée d'un appui.
   const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
   if (Scan.phone) input.setAttribute('capture', 'environment');
@@ -1074,8 +1132,8 @@ function scanPhoto() {
     try {
       const code = await Scan.read(file);
       if (!state.isConnected) return;       // fenêtre fermée ou remplacée pendant la lecture
-      if (code) return await useBarcode(code);
-      state.className = 'warn'; state.textContent = `Aucun code-barres lisible sur cette photo. Rapprochez-vous, évitez les reflets, ou tapez les chiffres ci-dessous.${Scan.phone ? ' Une étiquette à QR code s\'ouvre avec l\'appareil photo du téléphone, sans passer par ici.' : ''}`;
+      if (code) return await use(code);
+      state.className = 'warn'; state.textContent = 'Aucun code lisible sur cette photo. Rapprochez-vous, évitez les reflets, ou tapez les chiffres ci-dessous.';
     } catch (e) { state.className = 'warn'; state.textContent = e.message; }
     finally { if ($('#scan-photo')) $('#scan-photo').disabled = false; }
   });
@@ -1085,7 +1143,7 @@ function scanPhoto() {
 Scan.listen(code => {
   if (!S || !S.scanner || tab === 'settings') return false;
   if ($('#dialog').open && !$('#dialog [data-scanned]')) toast('Terminez d\'abord avec cette fenêtre, puis scannez à nouveau.');
-  else guard(useBarcode)(code);
+  else guard(tab === 'spools' ? lookStock : useBarcode)(code);
   return true;
 });
 
@@ -1653,7 +1711,12 @@ const ACTIONS = {
   'find-printer': b => findPrinter(b),
   'save-file': b => saveFile(history.prints.find(p => p.id === +b.dataset.print), b.dataset.kind),
   project: b => projectDialog(history.prints.find(p => p.id === +b.dataset.print)),
-  scan: () => { scanDialog(); if (Scan.phone) scanPhoto(); },
+  scan: () => { scanDialog(useBarcode); if (Scan.phone) scanPhoto(useBarcode); },
+  'scan-stock': () => { scanDialog(lookStock); if (Scan.phone) scanPhoto(lookStock); },
+  'stock-clear': () => { clearStock(); renderSpools(); },
+  'stock-kind': b => { stock.kind = b.dataset.kind; renderSpools(); },
+  'stock-open': () => spoolDetail(byId(scanned.spool)),
+  'stock-add': () => { const { code, ref } = scanned; if (!ref) { clearStock(); renderSpools(); } return useBarcode(code); },
   'check-file': () => pickFile(),
   close: () => $('#dialog').close(),
   back: () => show('spools'),
