@@ -2,3 +2,4 @@ Onglet Filaments réorganisé : l'ajout d'une bobine a son propre sous-onglet, �
 Nouveaux filtres « Recharge » et « Avec bobine » pour les filaments Bambu Lab.
 Nouveau sous-onglet « Générer un QR code » : des étiquettes pour vos bobines, à imprimer ou à enregistrer en image. Elles se lisent avec un lecteur branché au PC, pas avec un téléphone.
 « Mes bobines » : filtres par couleur, matière et format, et un bouton Scanner qui montre le stock d'une couleur sans rien ajouter.
+Les messages de l'imprimante s'affichent en français et sont gardés dans un journal. Un carnet d'entretien rappelle les entretiens à faire.
