@@ -1,1 +1,1 @@
-À l'ajout d'une bobine Bambu Lab avec bobine, tapez le poids lu sur la balance : les 211 g de la bobine vide sont retirés tout seuls. Pour une autre marque, une case à cocher fait de même. L'import d'un tableau a aussi cette case.
+Dans Mes bobines, les bobines du même filament (même marque, matière et couleur, avec ou sans recharge) sont réunies sur une seule carte, avec le poids total et le détail de chaque bobine. Touchez la carte pour ouvrir la fiche de l'une d'elles.

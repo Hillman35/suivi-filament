@@ -128,6 +128,8 @@ input, select { width: 100%; background: var(--panel); border: 1px solid var(--l
 .level ~ span:last-child strong { padding-right: 26px; }
 .spool > span { min-width: 0; overflow-wrap: anywhere; }
 .grams { font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.spool .each { margin-top: 2px; } .spool .each b:first-child { color: var(--ink); }
+.group .level { position: static; flex: none; } .group .level ~ span:last-child strong { padding: 0; } .group button > span { display: grid; min-width: 0; } .group .num { flex: none; text-align: right; }
 .archived { opacity: .6; }
 .drop p:last-child { margin-bottom: 0; }
 @media (max-width: 560px) { nav { gap: 10px; justify-content: space-between; overflow-x: auto; } nav button { font-size: .94rem; white-space: nowrap; flex: none; padding-inline: 0; } .long { display: none; } }

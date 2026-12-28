@@ -366,17 +366,37 @@ function stockPanel(live) {
     ${list.length ? `<table class="num"><tbody>${Stock.byKind(list).map(k => `<tr><th><button class="link" data-act="stock-kind" data-kind="${esc(k.name)}">${esc(k.name)}</button></th><td>${count(k.spools.length, 'bobine')}${k.split ? `<span class="small soft">${k.split}</span>` : ''}</td><td>${grams(k.grams)}</td></tr>`).join('')}</tbody></table>` : ''}
     <div class="row">${scanned && scanned.spool ? '<button class="main" data-act="stock-open">Ouvrir la fiche de cette bobine</button>' : ref ? '<button class="main" data-act="stock-add">Ajouter cette bobine</button>' : ''}${clear}</div>`;
 }
+const spoolPlace = s => s.slot !== null ? slotName(s.slot) : s.location;
+const spoolNotes = s => `${!s.archived && s.remaining_g < S.low_g ? ', <b class="warn">bientôt vide</b>' : ''}${dryDue(s) ? ', <b class="warn">à sécher</b>' : ''}`;
+/* Plusieurs bobines du même filament : une seule carte, avec le total et une ligne par bobine. Chacune garde sa fiche. */
+function groupCard(group) {
+  const s = group[0], shown = group.length > 4 ? group.slice(0, 3) : group, rest = group.length - shown.length;
+  const total = { remaining_g: Stock.weight(group), initial_g: group.reduce((t, x) => t + x.initial_g, 0) };
+  const code = (group.find(x => x.color_code) || s).color_code, ratio = total.remaining_g / total.initial_g;
+  return `<button class="spool ${s.archived ? 'archived' : ''}" data-act="spool-group" data-ids="${group.map(x => x.id).join(',')}"><i class="level ${level(total)}"></i>${photo(code, disc(s.color_hex, ratio), ratio)}<span>
+      <strong>${esc(spoolKind(s))}</strong>${spoolColor(s) ? `<span class="small">${esc(spoolColor(s))}</span>` : ''}<span class="small soft">${esc([s.brand, count(group.length, 'bobine')].filter(Boolean).join(', '))}${s.archived ? ', archivées' : ''}</span>
+      <span class="grams">${grams(total.remaining_g)}</span>
+      <span class="each small soft num">${shown.map(x => `<span><b>${percent(x)}</b> ${esc([Stock.FORMATS[x.format], spoolPlace(x)].filter(Boolean).join(', '))}${spoolNotes(x)}</span>`).join('')}${rest ? `<span>et ${count(rest, 'autre')}</span>` : ''}</span></span></button>`;
+}
+function groupDialog(ids) {
+  const group = ids.map(byId).filter(Boolean), how = Stock.split(group);
+  if (!group.length) return;
+  open(`<h2>${esc(spoolName(group[0]))}</h2><p class="soft num">${count(group.length, 'bobine')}${how ? ` (${how})` : ''}, ${grams(Stock.weight(group))} au total. Choisissez une bobine pour ouvrir sa fiche.</p>
+    <div class="choices group">${group.map(s => `<button type="button" data-act="spool" data-id="${s.id}"><i class="level ${level(s)}"></i><span><strong>${esc(Stock.FORMATS[s.format] || 'Format non précisé')}</strong><span class="small soft">${esc(spoolPlace(s) || 'Sans emplacement')}${spoolNotes(s)}</span></span><span class="num"><strong>${percent(s)}</strong><span class="small soft">${grams(s.remaining_g)} sur ${grams(s.initial_g)}</span></span></button>`).join('')}</div>
+    <div class="actions"><button type="button" class="push" data-act="close">Fermer</button></div>`);
+}
 function renderSpools() {
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
   const list = S.spools.filter(s => (showArchived || !s.archived) && Stock.matches(s, stock) &&
     words.every(w => `${spoolName(s)} ${s.brand} ${s.location}`.toLowerCase().includes(w)));
   const live = S.spools.filter(s => !s.archived);
-  const cards = list.map(s => {
-    const where = s.slot !== null ? slotName(s.slot) : s.location;
+  const cards = Stock.groups(list).map(group => {
+    if (group.length > 1) return groupCard(group);
+    const s = group[0], where = spoolPlace(s);
     return `<button class="spool ${s.archived ? 'archived' : ''}" data-act="spool" data-id="${s.id}"><i class="level ${level(s)}"></i>${spoolArt(s)}<span>
       <strong>${esc(spoolKind(s))}</strong>${spoolColor(s) ? `<span class="small">${esc(spoolColor(s))}</span>` : ''}<span class="small soft">${esc([s.brand, Stock.FORMATS[s.format], where].filter(Boolean).join(', '))}</span>
       <span class="grams">${percent(s)}</span>
-      <span class="small soft num">${grams(s.remaining_g)} sur ${grams(s.initial_g)}${s.archived ? ', archivée' : s.remaining_g < S.low_g ? ', <b class="warn">bientôt vide</b>' : ''}${dryDue(s) ? ', <b class="warn">à sécher</b>' : ''}</span></span></button>`;
+      <span class="small soft num">${grams(s.remaining_g)} sur ${grams(s.initial_g)}${s.archived ? ', archivée' : ''}${spoolNotes(s)}</span></span></button>`;
   }).join('');
   if (!$('#cards')) {
     setHtml(`<div class="bar"><input id="filter" class="grow" type="search" placeholder="Chercher une matière, une couleur, un code, une marque" aria-label="Chercher une bobine" value="${esc(filter)}"><button data-act="scan-stock">Scanner</button></div>
@@ -1832,6 +1852,7 @@ const ACTIONS = {
   back: () => show('spools'),
   slot: async b => slotDialog(+b.dataset.slot),
   spool: b => spoolDetail(byId(+b.dataset.id)),
+  'spool-group': b => groupDialog(b.dataset.ids.split(',').map(Number)),
   'new-spool': () => spoolForm(null),
   'new-ref': () => refForm(null),
   'edit-ref': b => refForm(refById(b)),

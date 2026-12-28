@@ -1,7 +1,7 @@
 {
-  "version": "1.47.0-0059",
-  "file": "SuiviFilament-1.47.0-0059.spk",
-  "md5": "4c6cbea48e524b1a3fb79a855ef24d8f",
+  "version": "1.48.0-0060",
+  "file": "SuiviFilament-1.48.0-0060.spk",
+  "md5": "b96820d6bddf555d54019d8c6b54ae47",
   "size": 1484800,
-  "changelog": "À l'ajout d'une bobine Bambu Lab avec bobine, tapez le poids lu sur la balance : les 211 g de la bobine vide sont retirés tout seuls. Pour une autre marque, une case à cocher fait de même. L'import d'un tableau a aussi cette case."
+  "changelog": "Dans Mes bobines, les bobines du même filament (même marque, matière et couleur, avec ou sans recharge) sont réunies sur une seule carte, avec le poids total et le détail de chaque bobine. Touchez la carte pour ouvrir la fiche de l'une d'elles."
 }
