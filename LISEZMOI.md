@@ -127,6 +127,8 @@ Dans **Mes bobines**, **Scanner** lit une étiquette à QR code ou un code-barre
 
 Le format, **Avec bobine** ou **Recharge**, se choisit à l'ajout d'une bobine et se change dans **Modifier**. Les bobines enregistrées avant la 1.37 sont au format non précisé. Les nuances sont regroupées par grande couleur d'après leur nom, puis leur teinte.
 
+Les bobines du même filament (même marque, même matière, même couleur) sont réunies sur une seule carte, avec ou sans recharge. La carte montre le poids total, puis le pourcentage, le format et l'emplacement de chaque bobine. Touchez-la pour choisir une bobine et ouvrir sa fiche : chacune garde son poids, son emplacement et son historique.
+
 ## Peser une bobine
 
 Dans la fiche d'une bobine, **Ou poids sur la balance** calcule le filament restant : l'application déduit le poids de la bobine vide. Elle compte 211 g pour une bobine Bambu Lab (Bambu Reusable Spool) et 250 g pour les autres marques. Ce poids se corrige bobine par bobine dans **Modifier**, **Bobine vide**.

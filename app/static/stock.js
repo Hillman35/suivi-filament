@@ -36,12 +36,26 @@ const Stock = (() => {
   const same = (a, b) => ['brand', 'material', 'variant', 'color_name'].every(k => (a[k] || '') === (b[k] || ''));
   const matches = (s, f) => (!f.color || family(s) === f.color) && (!f.format || (s.format || 'none') === f.format)
     && (!f.kind || (f.kind.startsWith('all:') ? s.material === f.kind.slice(4) : kind(s) === f.kind));
+  /* Même filament, quel que soit le format. Le code couleur tranche s'il est connu des deux côtés, sinon le nom, sinon la teinte. */
+  function alike(a, b) {
+    if (['brand', 'material', 'variant'].some(k => plain(a[k]).trim() !== plain(b[k]).trim()) || !a.archived !== !b.archived) return false;
+    if (a.color_code && b.color_code) return a.color_code === b.color_code;
+    const [x, y] = [a, b].map(s => plain(s.color_name).trim());
+    return x || y ? x === y : !!a.color_hex && plain(a.color_hex) === plain(b.color_hex);
+  }
+  /* Les bobines d'un même filament ensemble, à la place de la première. Dans un groupe : celles de l'imprimante, puis les plus entamées. */
+  function groups(list) {
+    const out = [];
+    for (const s of list) { const g = out.find(g => alike(g[0], s)); if (g) g.push(s); else out.push([s]); }
+    const loaded = s => (s.slot ?? null) !== null;
+    return out.map(g => g.sort((a, b) => loaded(b) - loaded(a) || a.remaining_g - b.remaining_g));
+  }
   /* Une ligne par matière, la plus fournie d'abord. */
   function byKind(list) {
     const rows = new Map();
     for (const s of list) rows.set(kind(s), [...(rows.get(kind(s)) || []), s]);
     return [...rows].map(([name, spools]) => ({ name, spools, grams: weight(spools), split: split(spools) })).sort((a, b) => b.grams - a.grams);
   }
-  return { family, split, same, matches, byKind, weight, kind, FORMATS };
+  return { family, split, same, groups, matches, byKind, weight, kind, FORMATS };
 })();
 if (typeof module !== 'undefined') module.exports = Stock;

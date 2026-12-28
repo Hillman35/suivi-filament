@@ -11,4 +11,13 @@ assert.equal(Stock.split(list), '1 avec bobine, 2 recharges, 1 au format non prÃ
 assert.equal(list.filter(s => Stock.matches(s, { kind: 'all:PLA' })).length, 3);
 assert.equal(list.filter(s => Stock.matches(s, { format: 'none' })).length, 1);
 assert.equal(Stock.weight(list), 2100);
+// Une carte par filament, quel que soit le format ; l'imprimante d'abord, puis la plus entamÃ©e.
+const S = (id, more) => ({ id, brand: 'Bambu Lab', material: 'PLA', variant: 'Matte', color_name: 'Anthracite', color_code: '11101', color_hex: '000000', remaining_g: 1000, slot: null, archived: 0, ...more });
+const ids = l => Stock.groups(l).map(g => g.map(s => s.id));
+assert.deepEqual(ids([S(1), S(2, { variant: 'Basic' }), S(3, { format: 'refill', remaining_g: 200 }), S(4, { slot: 0, remaining_g: 406 })]), [[4, 3, 1], [2]]);
+assert.deepEqual(ids([S(1), S(2, { color_code: '', color_name: 'anthracite ' }), S(3, { color_name: 'Charcoal' })]), [[1, 2, 3]]);
+assert.deepEqual(ids([S(1), S(2, { color_code: '11102' }), S(3, { brand: 'Autre' }), S(4, { archived: 1 })]), [[1], [2], [3], [4]]);
+const bare = { color_name: '', color_code: '' };
+assert.deepEqual(ids([S(1, bare), S(2, bare), S(3, { ...bare, color_hex: 'FFFFFF' })]), [[1, 2], [3]]);
+assert.deepEqual(ids([S(1, { ...bare, color_hex: '' }), S(2, { ...bare, color_hex: '' })]), [[1], [2]]);
 console.log('ok');
