@@ -1,1 +1,1 @@
-Dans Mes bobines, les bobines du même filament (même marque, matière et couleur, avec ou sans recharge) sont réunies sur une seule carte, avec le poids total et le détail de chaque bobine. Touchez la carte pour ouvrir la fiche de l'une d'elles.
+À l'import d'un fichier 3MF, vous pouvez changer ses couleurs : choisissez une de vos bobines pour chaque filament, et Bambu Studio ouvre une copie avec ces couleurs, à découper. Votre fichier d'origine n'est pas modifié.

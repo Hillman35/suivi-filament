@@ -157,6 +157,17 @@ Dans **Impression 3D**, **Importer un fichier**, choisissez votre 3MF ou dépose
 
 L'image de l'objet est celle que Bambu Studio enregistre dans le fichier. S'il n'y en a pas, l'application le dit.
 
+### Changer les couleurs
+
+Pour changer une couleur, choisissez une autre bobine pour ce filament : **Mettre ces couleurs dans le fichier** apparaît, déjà coché. **Importer** ou **Envoyer vers Bambu Studio** utilise alors une copie avec les couleurs de vos bobines. Le fichier d'origine n'est pas modifié. Les modèles peints au pinceau suivent aussi.
+
+- La copie est à découper dans Bambu Studio. Une découpe déjà présente en est retirée, car sa purge est prévue pour les anciennes couleurs. La purge entre les couleurs est recalculée ; les poids affichés restent ceux de l'ancienne découpe.
+- Seule la couleur change. Si la bobine est d'une autre matière, choisissez aussi ce filament dans Bambu Studio.
+- L'image de l'objet garde les anciennes couleurs.
+- Un fichier prêt à imprimer, sans l'objet, ne peut pas être modifié : partez du projet .3mf.
+
+### Ouvrir dans Bambu Studio
+
 **Envoyer vers Bambu Studio** ouvre le fichier dans le logiciel, sans lancer d'impression. S'il manque du filament, l'application le signale et laisse le choix. Le navigateur dépose le fichier sur le NAS, qui le propose pendant 15 minutes à une adresse impossible à deviner, puis l'efface. L'ordinateur doit donc être sur le même réseau que le NAS, avec le port 8484 accessible. Bambu Studio ne connaît pas votre NAS et demande de confirmer : répondez Oui.
 
 ## Acheter les bobines manquantes
