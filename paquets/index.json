@@ -1,7 +1,7 @@
 {
-  "version": "1.46.1-0058",
-  "file": "SuiviFilament-1.46.1-0058.spk",
-  "md5": "6a500d15a899507c7807a9d17b473847",
-  "size": 1474560,
-  "changelog": "Une bobine Bambu Lab vide compte maintenant 211 g au lieu de 250 g quand vous pesez une bobine. Les bobines déjà enregistrées sont corrigées, sauf si vous aviez saisi un autre poids."
+  "version": "1.47.0-0059",
+  "file": "SuiviFilament-1.47.0-0059.spk",
+  "md5": "4c6cbea48e524b1a3fb79a855ef24d8f",
+  "size": 1484800,
+  "changelog": "À l'ajout d'une bobine Bambu Lab avec bobine, tapez le poids lu sur la balance : les 211 g de la bobine vide sont retirés tout seuls. Pour une autre marque, une case à cocher fait de même. L'import d'un tableau a aussi cette case."
 }

@@ -827,6 +827,9 @@ function catalogPicker(start) {
 /* Poids d'une bobine vide proposé d'office, comme default_core dans products.py. */
 const coreOf = brand => /bambu/i.test(brand || '') ? 211 : 250;
 
+/* Filament seul, d'après le poids total et celui de la bobine vide. */
+const netOf = (total, core) => { const [a, b] = [total, core].map(x => parseFloat(String(x).replace(',', '.'))); return Math.round((a - b) * 10) / 10; };
+
 function spoolForm(s, preset = {}) {
   const v = s || { brand: 'Bambu Lab', material: 'PLA', color_hex: '1F8A70', initial_g: 1000, ...preset };
   if (v.core_g == null) v.core_g = coreOf(v.brand);
@@ -842,13 +845,19 @@ function spoolForm(s, preset = {}) {
     <label>Marque<input name="brand" value="${esc(v.brand)}"></label>
     <label>Rangement<input name="location" placeholder="Étagère, boîte" value="${esc(v.location)}"></label>
     <label>Filament au départ (g)<input name="initial_g" inputmode="decimal" required value="${v.initial_g}"></label>
-    ${s ? '' : `<label>Filament restant (g)<input name="remaining_g" inputmode="decimal" placeholder="Bobine neuve"></label>`}
     <label>Format<select name="format"><option value="">Non précisé</option>${Object.entries(Stock.FORMATS).map(([k, name]) => `<option value="${k}" ${v.format === k ? 'selected' : ''}>${name}</option>`).join('')}</select><small>Tel que vous l'avez acheté.</small></label>
     <label>Bobine vide (g)<input name="core_g" inputmode="decimal" required value="${v.core_g}"><small>Sert à calculer le restant par pesée.</small></label>
+    ${s ? '' : `<label><span id="left-label"></span><input name="remaining_g" inputmode="decimal" placeholder="Vide si elle est neuve"><small id="left-net" role="status"></small></label>
+    <label class="wide check"><input type="checkbox" name="gross"><span>Poids lu sur la balance, bobine comprise<small>Le poids de la bobine vide est retiré tout seul. Coché d'office pour une bobine Bambu Lab avec bobine.</small></span></label>`}
     ${s || preset.tag ? '' : `<label>Nombre de bobines<input name="count" type="number" min="1" max="50" step="1" required value="${preset.count || 1}"><small>Identiques et neuves si vous en ajoutez plusieurs.</small></label>`}
     <label><span id="price-label">Prix (€)</span><input name="price" inputmode="decimal" value="${esc(v.price)}"><small id="price-each"></small></label>
     ${known ? '' : buttons}</form>`,
   async (f, button) => {
+    if (f.gross && f.remaining_g && f.remaining_g.trim()) {
+      f.remaining_g = netOf(f.remaining_g, f.core_g);
+      if (!(f.remaining_g >= 0)) throw new Error('Ce poids est inférieur à celui de la bobine vide.');
+    }
+    delete f.gross;
     if (s) await api('PATCH', `/api/spools/${s.id}`, f);
     else await api('POST', '/api/spools', { ...f, tag: preset.tag, slot: preset.slot, barcode: scan && scan.barcode });
     await changed(f.count > 1 ? `${f.count} bobines enregistrées` : 'Bobine enregistrée');
@@ -860,8 +869,18 @@ function spoolForm(s, preset = {}) {
     let weighed = preset.core_g != null;
     const follow = () => { if (!weighed) lot.core_g.value = coreOf(lot.brand.value); };
     lot.core_g.addEventListener('input', () => { weighed = true; });
-    lot.brand.addEventListener('change', follow);
-    lot.material.addEventListener('change', follow);      // une couleur choisie dans le catalogue remplit aussi la marque
+    let chosen = false;      // case cochée ou décochée par la personne
+    const weigh = () => {
+      follow();
+      if (!chosen) lot.gross.checked = lot.format.value === 'spool' && /bambu/i.test(lot.brand.value);
+      const net = netOf(lot.remaining_g.value, lot.core_g.value);
+      $('#left-label').textContent = lot.gross.checked ? 'Poids sur la balance (g)' : 'Filament restant (g)';
+      $('#left-net').textContent = !lot.gross.checked || Number.isNaN(net) ? '' : net >= 0 ? `Soit ${grams1(net)} de filament, sans la bobine.` : 'Moins que la bobine vide.';
+    };
+    lot.gross.addEventListener('change', () => { chosen = true; weigh(); });
+    for (const field of [lot.brand, lot.format, lot.material]) field.addEventListener('change', weigh);      // une couleur choisie dans le catalogue remplit aussi la marque
+    for (const field of [lot.remaining_g, lot.core_g]) field.addEventListener('input', weigh);
+    weigh();
   }
   if (lot.count) {
     const each = () => {

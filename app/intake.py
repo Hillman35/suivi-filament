@@ -19,7 +19,7 @@ FIELDS = {              # nom affiché ; titres de colonne reconnus, du plus pr�
     "color_code": ("Code couleur", "code bambu|code couleur bambu|code couleur|color code|hex|code hex|couleur hex|color hex|code|sku|reference|ref"),
     "label": ("Nom complet", "nom complet|filament|designation|nom|name|produit|product|article|description|libelle|bobine"),
     "initial_g": ("Poids au départ", "depart|poids au depart|poids initial|poids de depart|initial weight|poids net|net weight|contenance|poids neuf|poids total|capacite|poids|weight|grammage"),
-    "remaining_g": ("Restant", "restant|poids restant|reste|remaining|remaining weight|poids actuel|current weight|quantite restante|stock g|restant estime|left"),
+    "remaining_g": ("Restant", "restant|poids restant|reste|remaining|remaining weight|poids actuel|current weight|quantite restante|stock g|restant estime|left|poids sur la balance|balance|poids brut|gross weight|poids pese"),
     "count": ("Quantité", "quantite|qte|qty|quantity|nombre|nombre de bobines|nb|nb bobines|nbre|count|stock|bobines|nombre bobines|en stock"),
     "format": ("Format", "format|recharge|refill|conditionnement|avec bobine"),
     "price": ("Prix d'une bobine", "prix d une bobine|prix unitaire|prix|price|unit price|cout|cost|prix achat|prix d achat|tarif"),
@@ -134,7 +134,7 @@ class Intake:
                 return SAME.get(known, known), re.sub(r"\s+", " ", re.sub(r"^\+", "Plus ", rest)).strip()
         return None
 
-    def _row(self, cells: dict, heads: dict) -> dict:
+    def _row(self, cells: dict, heads: dict, gross: bool = False) -> dict:
         v = {f: str(cells.get(f) or "").strip() for f in FIELDS}
         errors, notes = [], []
 
@@ -189,15 +189,23 @@ class Intake:
         if v["core_g"] and (core is None or not 0 <= core <= 100000):
             wrong("core_g", f"Poids de la bobine vide incompris : « {v['core_g'][:30]} ».")
         spool["core_g"] = default_core(spool) if core is None else core
+        form = self._format(v["format"], heads.get("format", ""))
         remaining = None
         if v["remaining_g"]:
-            number = amount(v["remaining_g"])
+            number, light = amount(v["remaining_g"]), False
             if number and (number[1] == "%" or not number[1] and "%" in heads.get("remaining_g", "")):
                 remaining = spool["initial_g"] * number[0] / 100
             else:       # « 0,4 » veut dire 400 g ; « 8 » seulement si le départ est aussi en kilos
                 start = amount(v["initial_g"])
                 remaining = self._weight(v["remaining_g"], heads.get("remaining_g", ""), 10 if start and start[0] <= 10 or number and number[0] % 1 else 0)
-            if remaining is None or remaining < 0:
+                if gross and remaining is not None and form != "refill":       # lu sur la balance, bobine comprise
+                    remaining -= spool["core_g"]
+                    light = remaining < 0
+                    if spool["initial_g"] < remaining <= spool["initial_g"] * 1.05:      # une bobine neuve pèse souvent un peu plus
+                        remaining = spool["initial_g"]
+            if light:
+                wrong("remaining_g", f"« {v['remaining_g'][:30]} » est inférieur au poids de la bobine vide ({spool['core_g']:g} g).")
+            elif remaining is None or remaining < 0:
                 wrong("remaining_g", f"Restant incompris : « {v['remaining_g'][:30]} ».")
             elif remaining > spool["initial_g"] + .5:
                 wrong("remaining_g", f"Il reste {remaining:g} g pour {spool['initial_g']:g} g au départ.")
@@ -213,7 +221,7 @@ class Intake:
         if v["price"] and (not price or not 0 <= price[0] <= 100000):
             wrong("price", f"Prix incompris : « {v['price'][:30]} ».")
         spool["price"] = round(price[0], 2) if price else None
-        spool["format"] = self._format(v["format"], heads.get("format", ""))
+        spool["format"] = form
         if spool["format"] is None:
             spool["format"] = ""
             notes.append(f"Format non reconnu : « {v['format'][:30]} ».")
@@ -261,7 +269,8 @@ class Intake:
 
     # ---------------------------------------------------------------- tableau entier
 
-    def check(self, heads: dict, rows: list[dict]) -> list[dict]:
+    def check(self, heads: dict, rows: list[dict], gross: bool = False) -> list[dict]:
+        """gross : les restants en grammes sont des poids lus sur la balance, bobine comprise, sauf pour les recharges."""
         self.items = self.catalog.current["items"]
         self.codes = {i["code"]: i for i in self.items}
         first = {}
@@ -274,7 +283,7 @@ class Intake:
             stock[key] = stock.get(key, 0) + 1
         done = []
         for row in rows:
-            r = self._row(row.get("cells") or {}, heads)
+            r = self._row(row.get("cells") or {}, heads, gross)
             s = r["spool"]
             have = 0 if r["errors"] else stock.get(self._same(s, s["initial_g"] if r["remaining_g"] is None else r["remaining_g"]), 0)
             done.append({**r, "line": row.get("line"), "have": have})
@@ -284,9 +293,9 @@ class Intake:
     def _same(s: dict, remaining: float) -> tuple:
         return (*(plain(s[k]) for k in ("brand", "material", "variant", "color_name")), s["color_hex"], round(remaining))
 
-    def save(self, heads: dict, rows: list[dict]) -> int:
+    def save(self, heads: dict, rows: list[dict], gross: bool = False) -> int:
         """Enregistre toutes les lignes justes, ou aucune si l'une ne l'est pas."""
-        checked = self.check(heads, rows)
+        checked = self.check(heads, rows, gross)
         if any(r["errors"] for r in checked):
             raise ValueError("Une ligne est encore à corriger.")
         total = sum(r["count"] for r in checked)
