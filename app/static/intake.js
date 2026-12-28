@@ -18,6 +18,7 @@ async function readTable(file) {
   intake = { ...t, fields: Object.fromEntries(t.fields), name: file.name, raw: t.rows };
   intake.adjust = !('material' in t.map || 'label' in t.map || 'color_code' in t.map);      // rien n'est sûr : la personne choisit les colonnes
   mapTable();
+  intake.gross = /balance|brut|gross|pes[ée]/i.test(intake.heads.remaining_g || '');
   await checkTable();
   if (tab !== 'add') await show('add'); else renderAdd();
 }
@@ -27,7 +28,7 @@ function mapTable() {
   intake.rows = intake.raw.map(r => ({ line: r.line, cells: Object.fromEntries(Object.entries(intake.map).map(([f, c]) => [f, r.cells[c] || ''])) }));
 }
 async function checkTable() {
-  const now = intake, r = await api('POST', '/api/intake/check', { heads: now.heads, rows: now.rows.map(({ line, cells }) => ({ line, cells })) });
+  const now = intake, r = await api('POST', '/api/intake/check', { heads: now.heads, gross: now.gross, rows: now.rows.map(({ line, cells }) => ({ line, cells })) });
   if (intake === now) now.checked = r.rows;
 }
 const intakeReady = () => intake.rows.flatMap((r, i) => r.skip || intake.checked[i].errors.length || !intake.checked[i].count ? [] : [i]);
@@ -49,6 +50,7 @@ function renderIntake() {
   setHtml(`<div class="bar"><div class="grow"><h2 style="margin:0">Vérifiez avant d'enregistrer</h2><span class="small soft">${esc(intake.name)}${intake.sheet ? `, feuille « ${esc(intake.sheet)} »` : ''}. Rien n'est encore enregistré.</span></div>
       <button data-act="take-cancel">Annuler</button><button class="main" data-act="take-save" ${total && !wrong.length ? '' : 'disabled'}>Enregistrer ${count(total, 'bobine')}</button></div>
     <p role="status" class="${wrong.length ? 'warn' : total ? 'ok' : 'warn'}"><strong>${wrong.length ? `${count(wrong.length, 'ligne')} à corriger ou à ignorer.` : total ? 'Tout est prêt.' : 'Aucune bobine à enregistrer.'}</strong></p>
+    ${rows.some(r => r.cells.remaining_g) ? `<label class="check" style="margin:12px 0"><input type="checkbox" id="take-gross" ${intake.gross ? 'checked' : ''}><span>Les poids restants ont été lus sur la balance, bobine comprise<small class="soft">Le poids de la bobine vide est retiré : 211 g pour Bambu Lab, 250 g pour les autres marques, ou celui de votre tableau. Les recharges et les pourcentages ne changent pas.</small></span></label>` : ''}
     ${twice.length ? `<p class="notice">${count(twice.length, 'ligne')} ressemble${twice.length > 1 ? 'nt' : ''} à des bobines déjà enregistrées. Vérifiez que ce tableau n'a pas déjà été importé. <button class="link" data-act="take-twice">Ignorer ces lignes</button></p>` : ''}
     ${gray.length ? `<p class="small warn">${count(gray.length, 'ligne')} avec une remarque, sans gravité.</p>` : ''}
     <details id="take-map" ${intake.adjust ? 'open' : ''}><summary>Colonnes reconnues : ${Object.keys(map).length} sur ${columns.length}</summary><p class="small soft">Si une colonne est mal reconnue, choisissez la bonne. Vos corrections de lignes seront alors perdues.</p>
@@ -65,6 +67,7 @@ function redrawIntake() {
 document.addEventListener('change', guardLate(async e => {
   if (!intake || tab !== 'add') return;
   const { field, row, map } = e.target.dataset;
+  if (e.target.id === 'take-gross') { intake.gross = e.target.checked; await checkTable(); redrawIntake(); $('#take-gross').focus(); }
   if (field) { intake.rows[row].cells[field] = e.target.value; intake.rows[row].open = true; await checkTable(); redrawIntake(); }
   if (map) {
     for (const f of Object.keys(intake.map)) if (f !== map && e.target.value !== '' && intake.map[f] === +e.target.value) delete intake.map[f];
@@ -83,7 +86,7 @@ const INTAKE_ACTIONS = {
   'take-save': async b => {
     b.disabled = true;
     try {
-      const r = await api('POST', '/api/intake/save', { heads: intake.heads, rows: intakeReady().map(i => ({ line: intake.rows[i].line, cells: intake.rows[i].cells })) });
+      const r = await api('POST', '/api/intake/save', { heads: intake.heads, gross: intake.gross, rows: intakeReady().map(i => ({ line: intake.rows[i].line, cells: intake.rows[i].cells })) });
       intake = null; await refresh(); await show('spools'); toast(`${count(r.count, 'bobine')} ${r.count > 1 ? 'enregistrées' : 'enregistrée'}`);
     } catch (e) { b.disabled = false; throw e; }
   },

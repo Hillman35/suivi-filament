@@ -1,1 +1,1 @@
-Une bobine Bambu Lab vide compte maintenant 211 g au lieu de 250 g quand vous pesez une bobine. Les bobines déjà enregistrées sont corrigées, sauf si vous aviez saisi un autre poids.
+À l'ajout d'une bobine Bambu Lab avec bobine, tapez le poids lu sur la balance : les 211 g de la bobine vide sont retirés tout seuls. Pour une autre marque, une case à cocher fait de même. L'import d'un tableau a aussi cette case.

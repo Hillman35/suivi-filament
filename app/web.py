@@ -339,7 +339,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
         heads, rows = data.get("heads"), data.get("rows")
         if not isinstance(heads, dict) or not isinstance(rows, list) or len(rows) > 3000 or not all(isinstance(r, dict) and isinstance(r.get("cells"), dict) for r in rows):
             bad("Requête invalide.")
-        return {str(k): str(v) for k, v in heads.items()}, rows
+        return {str(k): str(v) for k, v in heads.items()}, rows, data.get("gross") is True
 
     @app.post("/api/intake/check")
     def intake_check():

@@ -45,3 +45,19 @@ def test_older_spools(app):
     assert cores(db)[0] == 250
     backup.restore(db, old)      # sauvegarde d'avant la 1.46.1
     assert cores(db) == [211, 230, 250, 211]
+
+
+def test_table_weighed(app):
+    """Restants lus sur la balance : la bobine vide est retirée, sauf pour une recharge ou un pourcentage."""
+    db, c = app
+    line = lambda brand, left, form="", core="": {"cells": {"brand": brand, "material": "PLA", "remaining_g": left, "format": form, "core_g": core}}      # noqa: E731
+    rows = [line("Bambu Lab", "711", "Avec bobine"), line("R3D", "750"), line("Bambu Lab", "400", "Recharge"), line("Bambu Lab", "80 %"),
+            line("Bambu Lab", "1225"), line("R3D", "0,68 kg", "", "180"), line("Bambu Lab", "")]
+    table = {"heads": {"format": "Format"}, "rows": rows}
+    left = lambda **more: [r["remaining_g"] for r in c.post("/api/intake/check", json={**table, **more}).json["rows"]]      # noqa: E731
+    assert left(gross=True) == [500, 500, 400, 800, 1000, 500, None]
+    assert left()[:4] == [711, 750, 400, 800]
+    bad = c.post("/api/intake/check", json={"heads": {}, "rows": [line("Bambu Lab", "150")], "gross": True}).json["rows"][0]
+    assert "inférieur au poids de la bobine vide" in bad["errors"][0]["text"]
+    assert c.post("/api/intake/save", json={**table, "gross": True}).status_code == 201
+    assert [s["remaining_g"] for s in db.spools() if s["brand"] == "R3D"] == [500, 500]

@@ -131,6 +131,8 @@ Le format, **Avec bobine** ou **Recharge**, se choisit à l'ajout d'une bobine e
 
 Dans la fiche d'une bobine, **Ou poids sur la balance** calcule le filament restant : l'application déduit le poids de la bobine vide. Elle compte 211 g pour une bobine Bambu Lab (Bambu Reusable Spool) et 250 g pour les autres marques. Ce poids se corrige bobine par bobine dans **Modifier**, **Bobine vide**.
 
+À l'ajout d'une bobine, la case **Poids lu sur la balance, bobine comprise** fait le même calcul. Elle est cochée d'office pour une bobine Bambu Lab au format **Avec bobine**. Pour une autre marque ou une recharge montée sur une bobine, cochez-la vous-même. L'import d'un tableau a la même case pour toutes ses lignes, sauf les recharges.
+
 Avant la 1.46.1, 250 g étaient déduits aussi pour Bambu Lab. La mise à jour corrige ce poids sur les bobines déjà enregistrées, sauf si vous en aviez saisi un autre. Leur filament restant ne change pas : une bobine pesée avant cette version est comptée 39 g trop bas, il suffit de la repeser.
 
 ## Scanner les codes-barres
