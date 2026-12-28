@@ -8,6 +8,7 @@ import unicodedata
 
 from . import sheet
 from .db import now
+from .products import default_core
 
 MOST = 3000             # bobines par import
 FIELDS = {              # nom affiché ; titres de colonne reconnus, du plus précis au plus vague
@@ -187,7 +188,7 @@ class Intake:
         core = self._weight(v["core_g"], heads.get("core_g", ""), 0)
         if v["core_g"] and (core is None or not 0 <= core <= 100000):
             wrong("core_g", f"Poids de la bobine vide incompris : « {v['core_g'][:30]} ».")
-        spool["core_g"] = 250 if core is None else core
+        spool["core_g"] = default_core(spool) if core is None else core
         remaining = None
         if v["remaining_g"]:
             number = amount(v["remaining_g"])

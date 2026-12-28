@@ -1,1 +1,1 @@
-Dans le catalogue de fichiers 3D, un clic sur la photo d'un fichier l'ouvre en grand.
+Une bobine Bambu Lab vide compte maintenant 211 g au lieu de 250 g quand vous pesez une bobine. Les bobines déjà enregistrées sont corrigées, sauf si vous aviez saisi un autre poids.

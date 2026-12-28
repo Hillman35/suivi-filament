@@ -6,6 +6,8 @@ from .db import now
 
 IDENTITY = ("brand", "material", "variant", "color_name", "color_hex")
 FIELDS = (*IDENTITY, "initial_g", "core_g", "price")
+BAMBU_CORE = 211        # Bambu Reusable Spool, poids mesuré ; la boutique annonce 250 g
+OTHER_CORE = 250
 
 
 def identity(row: dict) -> tuple:
@@ -16,11 +18,27 @@ def is_bambu(row: dict) -> bool:
     return bool(row.get("tag")) or "bambu" in row["brand"].lower()
 
 
+def default_core(row: dict) -> int:
+    """Poids d'une bobine vide, quand la personne ne l'a pas donné."""
+    return BAMBU_CORE if is_bambu({"brand": "", **row}) else OTHER_CORE
+
+
+def correct_cores(db):
+    """Avant la 1.46.1, une bobine Bambu Lab vide comptait 250 g d'office. Un poids saisi à la main est gardé.
+    Une seule fois : 250 g saisi ensuite est un choix de la personne. Le filament restant ne change pas."""
+    with db:
+        for table, bambu in (("spools", "brand LIKE '%bambu%' OR COALESCE(tag, '') != ''"), ("barcodes", "brand LIKE '%bambu%'")):
+            db.run(f"UPDATE {table} SET core_g = ? WHERE core_g = 250 AND ({bambu})", (BAMBU_CORE,))
+        db.run("INSERT OR REPLACE INTO settings VALUES ('cores_ready', '1')")
+
+
 class Products:
     def __init__(self, db):
         self.db = db
         if not db.one("SELECT 1 FROM settings WHERE key = 'products_ready'"):       # avant la 1.33
             self.gather()
+        if not db.one("SELECT 1 FROM settings WHERE key = 'cores_ready'"):          # avant la 1.46.1
+            correct_cores(db)
 
     def gather(self):
         """Reprend les références des bobines déjà enregistrées."""
@@ -55,7 +73,7 @@ class Products:
         return self.db.run(f"INSERT INTO products ({', '.join(fields)}) VALUES ({', '.join('?' * len(fields))})", tuple(fields.values())).lastrowid
 
     def _checked(self, fields: dict, but: int = 0) -> dict:
-        fields = {"variant": "", "color_name": "", "color_hex": "888888", "core_g": 250, "price": None, **{k: v for k, v in fields.items() if k in FIELDS}}
+        fields = {"variant": "", "color_name": "", "color_hex": "888888", "core_g": OTHER_CORE, "price": None, **{k: v for k, v in fields.items() if k in FIELDS}}
         if not fields.get("brand"):
             raise ValueError("Indiquez la marque.")
         if is_bambu(fields):
