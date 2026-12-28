@@ -1,7 +1,7 @@
 {
-  "version": "1.46.0-0057",
-  "file": "SuiviFilament-1.46.0-0057.spk",
-  "md5": "5f0995303cd85ba544bd49d899e8c581",
+  "version": "1.46.1-0058",
+  "file": "SuiviFilament-1.46.1-0058.spk",
+  "md5": "6a500d15a899507c7807a9d17b473847",
   "size": 1474560,
-  "changelog": "Dans le Catalogue de fichiers 3D, un clic sur la photo d'un fichier l'affiche en grand, dans la meilleure définition contenue dans le fichier."
+  "changelog": "Une bobine Bambu Lab vide compte maintenant 211 g au lieu de 250 g quand vous pesez une bobine. Les bobines déjà enregistrées sont corrigées, sauf si vous aviez saisi un autre poids."
 }
