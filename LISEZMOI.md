@@ -127,6 +127,12 @@ Dans **Mes bobines**, **Scanner** lit une étiquette à QR code ou un code-barre
 
 Le format, **Avec bobine** ou **Recharge**, se choisit à l'ajout d'une bobine et se change dans **Modifier**. Les bobines enregistrées avant la 1.37 sont au format non précisé. Les nuances sont regroupées par grande couleur d'après leur nom, puis leur teinte.
 
+## Peser une bobine
+
+Dans la fiche d'une bobine, **Ou poids sur la balance** calcule le filament restant : l'application déduit le poids de la bobine vide. Elle compte 211 g pour une bobine Bambu Lab (Bambu Reusable Spool) et 250 g pour les autres marques. Ce poids se corrige bobine par bobine dans **Modifier**, **Bobine vide**.
+
+Avant la 1.46.1, 250 g étaient déduits aussi pour Bambu Lab. La mise à jour corrige ce poids sur les bobines déjà enregistrées, sauf si vous en aviez saisi un autre. Leur filament restant ne change pas : une bobine pesée avant cette version est comptée 39 g trop bas, il suffit de la repeser.
+
 ## Scanner les codes-barres
 
 Pour ajouter tout un stock d'un coup, **Importer une bobine**, **Importer un tableau** lit un fichier Excel (.xlsx) ou CSV. Un modèle à remplir est proposé, mais vos propres colonnes conviennent aussi. Un aperçu montre chaque ligne, et rien n'est enregistré avant votre accord.

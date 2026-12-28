@@ -824,8 +824,12 @@ function catalogPicker(start) {
   draw();
 }
 
+/* Poids d'une bobine vide proposé d'office, comme default_core dans products.py. */
+const coreOf = brand => /bambu/i.test(brand || '') ? 211 : 250;
+
 function spoolForm(s, preset = {}) {
-  const v = s || { brand: 'Bambu Lab', material: 'PLA', color_hex: '1F8A70', initial_g: 1000, core_g: 250, ...preset };
+  const v = s || { brand: 'Bambu Lab', material: 'PLA', color_hex: '1F8A70', initial_g: 1000, ...preset };
+  if (v.core_g == null) v.core_g = coreOf(v.brand);
   const scan = preset.scan, known = scan && scan.source;
   const buttons = `<div class="actions"><button class="main">Enregistrer</button>${scan ? '<button value="next">Enregistrer et scanner la suivante</button>' : ''}${cancel}</div>`;
   open(`<h2>${s ? 'Modifier la bobine' : 'Ajouter une bobine'}</h2>${scan ? scanNote(scan) : ''}<form>
@@ -852,6 +856,13 @@ function spoolForm(s, preset = {}) {
     else if (tab === 'add') await show('spools');
   });
   const lot = $('#dialog form').elements;
+  if (!s) {       // suit la marque tant que la personne n'a pas donné son propre poids
+    let weighed = preset.core_g != null;
+    const follow = () => { if (!weighed) lot.core_g.value = coreOf(lot.brand.value); };
+    lot.core_g.addEventListener('input', () => { weighed = true; });
+    lot.brand.addEventListener('change', follow);
+    lot.material.addEventListener('change', follow);      // une couleur choisie dans le catalogue remplit aussi la marque
+  }
   if (lot.count) {
     const each = () => {
       const n = +lot.count.value, paid = parseFloat(lot.price.value.replace(',', '.'));

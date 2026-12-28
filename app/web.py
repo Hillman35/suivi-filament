@@ -27,7 +27,7 @@ from .intake import FIELDS, Intake, open_table, template
 from .needs import Needs
 from .parts import AMS, SOONEST, Parts
 from .printer import explain
-from .products import Products, identity
+from .products import Products, default_core, identity
 from .safety import Safety
 from .shop import FRESH, Shop, image_type
 from .shopping import Shopping
@@ -292,6 +292,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
     def spool_add():
         data = body()
         f = spool_fields(data)
+        f.setdefault("core_g", default_core(f))
         remaining = number(data.get("remaining_g"), "Poids restant", optional=True)
         if f.get("tag") and db.one("SELECT 1 FROM spools WHERE tag = ?", (f["tag"],)):
             bad("Cette bobine Bambu est déjà enregistrée.")

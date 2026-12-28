@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from .care import keep_wear
 from .db import now
-from .products import Products
+from .products import Products, correct_cores
 
 TABLES = ("spools", "adjustments", "slots", "prints", "usages", "barcodes", "products", "minimums", "alerts", "care", "wear")   # dans l'ordre des dépendances
 
@@ -42,6 +42,8 @@ def restore(db, backup: dict) -> int:
                 db.run(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
         if "products" not in data:
             Products(db).gather()
+        if not any(r["key"] == "cores_ready" for r in data.get("settings", [])):      # sauvegarde d'avant la 1.46.1
+            correct_cores(db)
         keys = {"low_g", "scanner", "files_gb", "care_hours", "kwh", "watts", "dry_days", "parts_ams", "parts_model"}
         if not db.settings()["access_code"]:    # sinon un fichier piégé enverrait le code d'accès à une autre adresse
             keys |= {"host", "serial", "verify_tls"}
