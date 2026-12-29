@@ -1701,7 +1701,31 @@ function fileDialog(file, data, placed) {
   const pictures = data.covers.map(c => ({ no: c.no, url: URL.createObjectURL(c.blob) }));
   let plate = 'all', picks = {}, needs = [], missing = [], typed = {};
   const stock = S.spools.filter(s => !s.archived);
-  const load = () => { picks = {}; typed = {}; needs = ThreeMF.merge(plate === 'all' ? data.plates : data.plates.filter(p => p.no === plate)); };
+  // Bobine choisie pour chaque filament du projet : le choix reste valable d'un plateau à l'autre.
+  const chosen = new Map(), before = new Map(data.plates.flatMap(p => p.needs).map(n => [n.slot, n]));
+  const load = () => {
+    typed = {}; needs = ThreeMF.merge(plate === 'all' ? data.plates : data.plates.filter(p => p.no === plate));
+    picks = Object.fromEntries(needs.map((n, i) => [i, chosen.get(n.slot)]));
+  };
+  /* Couleurs à changer dans le fichier : celles des bobines choisies qui ne sont pas déjà les siennes. */
+  const repaint = () => [...chosen].map(([slot, id]) => ({ slot, need: before.get(slot), spool: stock.find(s => s.id === id) }))
+    .filter(c => /^[0-9a-f]{6}$/i.test(c.spool?.color_hex || '') && !ThreeMF.sameColor(c.spool.color_hex, c.need.color));
+  const drawColors = () => {
+    const list = repaint(), box = $('#recolor'), family = m => String(m || '').trim().toUpperCase().split(/\s+/)[0];
+    box.hidden = !list.length;
+    if (!list.length) return;
+    if (!data.colored) { $('#recolor-list').innerHTML = '<p class="small warn">Les couleurs de ce fichier ne peuvent pas être changées : il est prêt à imprimer et ne contient plus l\'objet. Importez plutôt le projet .3mf d\'origine.</p>'; return; }
+    const seen = new Set(), other = list.filter(c => family(c.spool.material) !== family(c.need.material));
+    $('#recolor-list').innerHTML = `<ul>${list.filter(c => { const key = `${c.need.color}|${c.need.label}|${c.spool.id}`; return !seen.has(key) && seen.add(key); })
+      .map(c => `<li><i class="dot" style="background:${color(c.need.color)}"></i><span aria-hidden="true">→</span><i class="dot" style="background:${color(c.spool.color_hex)}"></i><span>${esc(needName(c.need))} devient ${esc(spoolName(c.spool))}</span></li>`).join('')}</ul>
+      ${other.length ? `<p class="small warn">Seule la couleur change, pas la matière. Dans Bambu Studio, choisissez aussi ${esc([...new Set(other.map(c => `un filament ${c.spool.material} à la place du ${c.need.material}`))].join(', '))} avant de découper.</p>` : ''}
+      <p class="small soft">${data.plates.length > 1 ? 'Le changement vaut pour tous les plateaux. ' : ''}Votre fichier d'origine n'est pas modifié. Découpez la copie dans Bambu Studio avant d'imprimer. L'image de l'objet garde les anciennes couleurs.</p>`;
+  };
+  /* Fichier à envoyer ou à importer : l'original, ou sa copie avec les nouvelles couleurs. */
+  const outgoing = async () => {
+    const list = data.colored && $('#recolor-on').checked ? repaint() : [];
+    return list.length ? Recolor.apply(file, new Map(list.map(c => [c.slot, c.spool.color_hex.toUpperCase()]))) : file;
+  };
   const line = (n, r) => {
     const names = r.use.map(s => spoolName(s)).join(' + ');
     const close = r.close ? ' La couleur est proche, pas identique.' : '';
@@ -1727,6 +1751,7 @@ function fileDialog(file, data, placed) {
       $(`#need-${i}`).innerHTML = `<strong class="${tone}">${esc(title)}</strong><span class="small soft">${esc(text)}</span>${launchHtml(plan[i])}`;
     });
     showShopping(full, res);
+    drawColors();
   };
   const build = () => {
     const project = pictures.filter(p => !p.no), plates = pictures.filter(p => p.no && (plate === 'all' ? data.plates.some(x => x.no === p.no) : p.no === plate));
@@ -1741,7 +1766,7 @@ function fileDialog(file, data, placed) {
       <div id="need-${i}" class="result"></div>
       <div class="needrow">${data.sliced ? '' : `<label class="small">Poids nécessaire (g)<input data-grams="${i}" inputmode="decimal" placeholder="Inconnu" value="${esc(typed[i] ?? '')}"></label>`}
       <label class="small">Bobine<select data-need="${i}"><option value="">Choix automatique</option>${[...stock].sort((a, b) => (b.material === n.material) - (a.material === n.material))
-        .map(s => `<option value="${s.id}">${esc(spoolName(s))} (${grams(s.remaining_g)})</option>`).join('')}</select></label></div></div></div>`).join('');
+        .map(s => `<option value="${s.id}" ${picks[i] === s.id ? 'selected' : ''}>${esc(spoolName(s))} (${grams(s.remaining_g)})</option>`).join('')}</select></label></div></div></div>`).join('');
     render();
   };
   load();
@@ -1749,19 +1774,35 @@ function fileDialog(file, data, placed) {
     <p id="verdict" role="status"></p>
     ${data.sliced ? '' : '<p class="small soft">Ce fichier n\'est pas découpé, il n\'indique donc aucun poids. Découpez-le dans Bambu Studio et exportez le plateau découpé pour l\'avoir, ou saisissez le poids ci-dessous.</p>'}
     ${data.sliced && data.total > data.plates.length ? `<p class="small warn">Seulement ${data.plates.length} plateau(x) sur ${data.total} sont découpés dans ce fichier. Les autres ne sont pas comptés.</p>` : ''}
-    <div id="needs"></div><div id="buy"></div><div id="studio" role="status">${placed ? `<p class="small soft">${esc(placed.folder ? `Rangé dans ${placed.folder}.` : 'Sans dossier.')}</p>` : ''}</div>
+    ${data.colored && stock.length ? '<p class="small soft">Pour changer une couleur du fichier, choisissez une autre bobine.</p>' : ''}
+    <div id="needs"></div><div id="recolor" hidden>${data.colored ? '<label class="check"><input type="checkbox" id="recolor-on" checked><span>Mettre ces couleurs dans le fichier</span></label>' : ''}<div id="recolor-list"></div></div><div id="buy"></div><div id="studio" role="status">${placed ? `<p class="small soft">${esc(placed.folder ? `Rangé dans ${placed.folder}.` : 'Sans dossier.')}</p>` : ''}</div>
     ${Scan.phone ? '<p class="small soft">Vous pouvez importer ce fichier ici, puis l\'envoyer vers Bambu Studio depuis l\'ordinateur, dans Impression 3D, Catalogue de fichiers 3D.</p>' : ''}
     <div class="actions">${Scan.phone ? '' : '<button type="button" class="main" id="send">Envoyer vers Bambu Studio</button>'}${placed ? '' : `<button type="button" class="${Scan.phone ? 'main' : ''}" id="import">Importer</button>`}<button type="button" data-act="check-file">Autre fichier</button><button type="button" class="push" data-act="close">Fermer</button></div>`);
   $('#dialog').addEventListener('close', () => pictures.forEach(p => URL.revokeObjectURL(p.url)), { once: true });
   // Un fichier déjà rangé garde sa place : l'envoi ne redemande rien.
   const done = at => { if (at) { placed = at; if ($('#import')) $('#import').remove(); if (tab === 'files') guard(loadLibrary)(); } };
-  const send = async () => placed ? deliver(file, { folder: null, name: placed.name }, true) : destination(file, true, async to => done(await deliver(file, to, true)));
+  const send = guard(async () => {
+    const out = await outgoing();
+    if (placed && out === file) return deliver(file, { folder: null, name: placed.name }, true);
+    // La copie recolorée d'un fichier déjà rangé reçoit un autre nom, pour ne pas les confondre.
+    await destination(placed ? new File([out], out.name.replace(/\.3mf$/i, ' - couleurs.3mf')) : out, true, async to => { const at = await deliver(out, to, true); if (out === file) done(at); else if (at && tab === 'files') guard(loadLibrary)(); });
+  });
   if ($('#send')) $('#send').onclick = () => missing.length ? warnMissing(missing, send) : send();
-  if ($('#import')) $('#import').onclick = () => destination(file, false, async to => done(await deliver(file, to, false)));
+  if ($('#import')) $('#import').onclick = guard(async () => { const out = await outgoing();
+    await destination(out, false, async to => {
+      const at = await deliver(out, to, false);
+      if (!at || out === file) return done(at);
+      if (tab === 'files') guard(loadLibrary)();
+      toast(placeText(at)); await checkFile(new File([out], at.name), at);      // la vérification reprend avec les nouvelles couleurs
+    });
+  });
   if ($('#plate')) $('#plate').onchange = e => { plate = e.target.value; load(); build(); };
   $('#needs').oninput = e => {
     const { need, grams: g } = e.target.dataset;
-    if (need) picks[need] = +e.target.value || undefined;
+    if (need) {
+      picks[need] = +e.target.value || undefined;
+      needs[need].slots.forEach(slot => picks[need] ? chosen.set(slot, picks[need]) : chosen.delete(slot));
+    }
     if (g) { const v = parseFloat(e.target.value.replace(',', '.')); typed[g] = v > 0 ? v : null; }
     render();
   };

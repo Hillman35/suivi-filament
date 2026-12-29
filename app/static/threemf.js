@@ -22,7 +22,8 @@ const ThreeMF = (() => {
     for (let p = 0, i = 0; i < count && p + 46 <= dir.byteLength && u32(dir, p) === 0x02014b50; i++) {
       const nameLen = u16(dir, p + 28), extraLen = u16(dir, p + 30);
       const name = text.decode(new Uint8Array(dir.buffer, p + 46, nameLen)).replace(/\\/g, '/').replace(/^\//, '');
-      const e = { method: u16(dir, p + 10), packed: u32(dir, p + 20), size: u32(dir, p + 24), at: u32(dir, p + 42) };
+      const e = { method: u16(dir, p + 10), packed: u32(dir, p + 20), size: u32(dir, p + 24), at: u32(dir, p + 42),
+        record: new Uint8Array(dir.buffer, p, 46 + nameLen + extraLen + u16(dir, p + 32)) };
       for (let x = p + 46 + nameLen, stop = x + extraLen; x + 4 <= stop; x += 4 + u16(dir, x + 2)) {
         if (u16(dir, x) !== 1) continue;
         let q = x + 4;
@@ -31,6 +32,7 @@ const ThreeMF = (() => {
       entries.set(name.toLowerCase(), e);
       p += 46 + nameLen + extraLen + u16(dir, p + 32);
     }
+    entries.dirAt = offset;
     return entries;
   }
 
@@ -111,7 +113,8 @@ const ThreeMF = (() => {
     return used.size ? [{ no: '1', name: '', used: new Set([...used, ...common, ...changes('1')]) }] : [];
   }
 
-  /* { sliced, plates: [{ no, name, needs: [{ material, color, label, slot, grams|null, maybe }] }], covers: [{ no, blob }] } */
+  /* { sliced, plates: [{ no, name, needs: [{ material, color, label, slot, grams|null, maybe }] }], covers: [{ no, blob }],
+     colored : ses couleurs peuvent être changées } */
   async function read(file) {
     const entries = await zipIndex(file);
     const [slice, project, model] = await Promise.all(['slice_info', 'project_settings', 'model_settings']
@@ -137,7 +140,7 @@ const ThreeMF = (() => {
       const no = meta(p, 'index') || String(plates.length + 1);
       if (needs.length) plates.push({ no, name: plateNames[no] || '', needs });
     }
-    if (plates.length) return { sliced: true, plates, total: Math.max(plates.length, Object.keys(plateNames).length), covers: pictures, editable };
+    if (plates.length) return { sliced: true, plates, total: Math.max(plates.length, Object.keys(plateNames).length), covers: pictures, editable, colored: editable && colors.length >= types.length && types.length > 0 };
 
     if (!types.length) throw new Error('Ce 3MF n\'indique aucun filament. Ouvrez-le dans Bambu Studio, découpez-le, puis exportez le plateau découpé.');
     const layers = await readText(file, entries, 'Metadata/custom_gcode_per_layer.xml');
@@ -148,7 +151,7 @@ const ThreeMF = (() => {
     const doubt = known && types.length > 1 && await painted(file, entries).catch(() => true);
     const listed = found.map(p => ({ no: p.no, name: p.name, needs: types.map((t, i) => ({ material: t, color: hex(colors[i]), label: label(i), slot: i + 1, grams: null, maybe: !p.used.has(i + 1) }))
       .filter(n => doubt || !n.maybe) })).filter(p => p.needs.length);
-    return { sliced: false, plates: listed, total: listed.length, covers: pictures, editable };
+    return { sliced: false, plates: listed, total: listed.length, covers: pictures, editable, colored: editable && colors.length >= types.length };
   }
 
   /* Réunit les plateaux choisis : le même filament sur deux plateaux ne compte qu'une fois, avec son poids total.
@@ -157,9 +160,11 @@ const ThreeMF = (() => {
     const all = new Map();
     for (const n of plates.flatMap(p => p.needs)) {
       const key = n.grams === null ? n.slot : [n.material, n.color, n.label].join('|'), old = all.get(key);
-      if (!old) all.set(key, { ...n });
-      else if (n.grams === null) old.maybe = old.maybe && n.maybe;
-      else old.grams += n.grams;
+      if (!old) all.set(key, { ...n, slots: [n.slot] });
+      else {
+        if (n.grams === null) old.maybe = old.maybe && n.maybe; else old.grams += n.grams;
+        if (!old.slots.includes(n.slot)) old.slots.push(n.slot);
+      }
     }
     const merged = [...all.values()];
     return merged.some(n => n.grams === null) ? merged.sort((a, b) => a.slot - b.slot) : merged;
@@ -233,6 +238,6 @@ const ThreeMF = (() => {
     });
     return { list: [...all.values()].map(p => ({ ...p, count: Math.max(1, Math.ceil(p.grams / 1000)) })), unknown };
   }
-  return { read, merge, compare, shopping, product };
+  return { read, merge, compare, shopping, product, zipIndex, readText, hex, sameColor: (a, b) => distance(a, b) <= SAME };
 })();
 if (typeof module !== 'undefined') module.exports = ThreeMF;
