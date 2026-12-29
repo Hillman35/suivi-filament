@@ -160,10 +160,11 @@ function renderPrinter() {
     ${nobody ? '' : `<div class="reread"><button data-act="reread" aria-label="Actualiser l'état de l'imprimante"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg><span>Actualiser</span></button><span id="read-at" class="small soft num"></span></div>`}</div>`;
   if (!nobody || p.slots.some(sl => sl.spool_id)) html += diagram(p) + commands();
 
-  const a = S.active;
+  const a = S.active, online = p.status === 'online';
+  if (!a && online) html += stageHtml(p.stage);        // calibration lancée depuis l'imprimante
   if (a) {
     const left = p.remaining_min ? `, encore ${p.remaining_min >= 60 ? `${Math.floor(p.remaining_min / 60)} h ` : ''}${p.remaining_min % 60} min` : '';
-    html += `<div class="job">${a.has_cover ? `<img src="${esc(link(`/covers/${a.id}.png`))}" alt="">` : ''}<div><h3>${esc(a.name)}</h3>
+    html += `<div class="job">${a.has_cover ? `<img src="${esc(link(`/covers/${a.id}.png`))}" alt="">` : ''}<div><h3>${esc(a.name)}</h3>${online ? stageHtml(p.stage) : ''}
       <progress max="100" value="${a.progress}"></progress>
       <span class="small soft num">${Math.round(a.progress)} %${left}</span>
       ${a.usages.map(u => `<div class="use"><i class="dot" style="background:${color(u.color_hex)}"></i><span>${esc(u.spool_id ? spoolName(byId(u.spool_id)) : `${u.material}, bobine à préciser`)}</span><span class="num">${grams1(u.planned_g)}</span></div>`).join('')
@@ -181,6 +182,14 @@ function renderPrinter() {
   showMode();
   if ($('#printer-state')) $('#printer-state').innerHTML = p.status === 'unconfigured' ? '' : `${state}${p.model ? `<p class="small soft">Modèle : ${esc(p.model)}. Les réglages ci-dessous lui sont adaptés.</p>` : ''}${p.detail && !S.actions.some(a => a.text === p.detail) ? `<p class="small soft">${esc(p.detail)}</p>` : ''}`;
   renderActions();
+}
+
+/* Étape en cours, et étapes de préparation avant la première couche. Voir stages.py. */
+function stageHtml(t) {
+  if (!t || !t.now) return '';
+  const where = t.plan.length ? `étape ${t.at + 1} sur ${t.plan.length}` : t.layer ? `couche ${t.layer} sur ${t.layers}` : '';
+  return `<p class="stage"><strong>${esc(t.now)}</strong>${where ? `<span class="small soft num">${where}</span>` : ''}</p>${t.plan.length
+    ? `<ol class="stages">${t.plan.map((name, i) => `<li class="${i < t.at ? 'past' : i === t.at ? 'now' : ''}"${i === t.at ? ' aria-current="step"' : ''}>${esc(name)}</li>`).join('')}</ol>` : ''}`;
 }
 
 /* ------------------------------------------------------------ schéma : bobines, tracés et buses */
