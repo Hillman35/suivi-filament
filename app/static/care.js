@@ -48,7 +48,11 @@ function renderAlerts() {
 /* ------------------------------------------------------------ carnet d'entretien */
 let care = null;
 async function loadCare() { care = await api('GET', '/api/care'); if (tab === 'care') renderCare(); }
-const hoursText = h => `${h.toLocaleString('fr-FR', { maximumFractionDigits: h < 10 ? 1 : 0 })} h`;
+// Heures décimales en « 42 min », « 3 h » ou « 12 h 5 min ». Une durée non nulle affiche au moins 1 min.
+const hoursText = h => {
+  const m = h > 0 ? Math.max(1, Math.round(h * 60)) : 0, full = Math.floor(m / 60);
+  return [full ? `${full.toLocaleString('fr-FR')} h` : '', m % 60 || !full ? `${m % 60} min` : ''].filter(Boolean).join(' ');
+};
 function when(t) {
   if (t.asked) return 'Demandé par l\'imprimante';
   const n = Math.abs(t.left);
