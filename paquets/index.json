@@ -1,7 +1,7 @@
 {
-  "version": "1.51.0-0064",
-  "file": "SuiviFilament-1.51.0-0064.spk",
-  "md5": "7b5a9ac42ac5db7fd506c54f8fc0968f",
+  "version": "1.51.1-0065",
+  "file": "SuiviFilament-1.51.1-0065.spk",
+  "md5": "43f2078d96af0fcf3c39b29f4f0937d7",
   "size": 1505280,
-  "changelog": "Voir la caméra de l'imprimante (A1, A2L et P1) et allumer ou éteindre sa lumière, même sans le mode LAN. Le code d'accès est demandé une fois par appareil."
+  "changelog": "Les durées s'affichent en heures et minutes, par exemple « 42 min » au lieu de « 0,7 h », dans les statistiques et le carnet d'entretien."
 }
