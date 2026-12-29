@@ -9,8 +9,11 @@ python3 -m pip install -q --no-compile --no-deps --target "$W/p/lib" flask==3.0.
     importlib-metadata==8.5.0 zipp==3.20.2
 find "$W/p/lib" -name '*.so' -delete; rm -rf "$W/p/lib/bin"
 cp -r "$HERE/../app" "$HERE/ui" "$W/p/"; # La page est servie par DSM lui-même ; le numéro de version évite de garder l'ancienne en mémoire.
-cp "$HERE/../app/static/app.js" "$HERE/../app/static/threemf.js" "$HERE/../app/static/recolor.js" "$HERE/../app/static/scan.js" "$HERE/../app/static/quagga.min.js" "$HERE/../app/static/labels.js" "$HERE/../app/static/qrcode.js" "$HERE/../app/static/jsqr.js" "$HERE/../app/static/stock.js" "$HERE/../app/static/care.js" "$HERE/../app/static/costs.js" "$HERE/../app/static/shopping.js" "$HERE/../app/static/launch.js" "$HERE/../app/static/drying.js" "$HERE/../app/static/stats.js" "$HERE/../app/static/intake.js" "$HERE/../app/static/parts.js" "$HERE/../app/static/style.css" "$HERE/../app/static/icon.svg" "$W/p/ui/"
-sed "s#/static/\(app.js\|threemf.js\|recolor.js\|scan.js\|labels.js\|stock.js\|care.js\|costs.js\|shopping.js\|launch.js\|drying.js\|stats.js\|intake.js\|parts.js\|style.css\|icon.svg\)#\1?v=$VERSION#" "$HERE/../app/static/index.html" > "$W/p/ui/index.html"
+cp "$HERE/../app/static/app.js" "$HERE/../app/static/threemf.js" "$HERE/../app/static/recolor.js" "$HERE/../app/static/scan.js" "$HERE/../app/static/quagga.min.js" "$HERE/../app/static/labels.js" "$HERE/../app/static/qrcode.js" "$HERE/../app/static/jsqr.js" "$HERE/../app/static/stock.js" "$HERE/../app/static/care.js" "$HERE/../app/static/costs.js" "$HERE/../app/static/shopping.js" "$HERE/../app/static/launch.js" "$HERE/../app/static/drying.js" "$HERE/../app/static/stats.js" "$HERE/../app/static/intake.js" "$HERE/../app/static/parts.js" "$HERE/../app/static/icon.svg" "$W/p/ui/"
+# Jamais de « style.css » dans ui/ : DSM charge ce fichier dans son propre bureau, et nos règles en déforment les icônes.
+cp "$HERE/../app/static/style.css" "$W/p/ui/makerdesk.css"
+sed "s#/static/\(app.js\|threemf.js\|recolor.js\|scan.js\|labels.js\|stock.js\|care.js\|costs.js\|shopping.js\|launch.js\|drying.js\|stats.js\|intake.js\|parts.js\|icon.svg\)#\1?v=$VERSION#; s#/static/style.css#makerdesk.css?v=$VERSION#" "$HERE/../app/static/index.html" > "$W/p/ui/index.html"
+[ ! -e "$W/p/ui/style.css" ] || { echo "ui/style.css serait chargé par le bureau de DSM" >&2; exit 1; }
 find "$W/p" -name __pycache__ -prune -exec rm -rf {} +
 echo "$VERSION" > "$W/p/app/version.txt"
 chmod -R u=rwX,go=rX "$W/p"

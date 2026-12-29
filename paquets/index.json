@@ -1,7 +1,7 @@
 {
-  "version": "1.49.0-0061",
-  "file": "SuiviFilament-1.49.0-0061.spk",
-  "md5": "2572408ea580ee11083aabb88bb92ed7",
+  "version": "1.49.1-0062",
+  "file": "SuiviFilament-1.49.1-0062.spk",
+  "md5": "804e5653b06cfa382cf2418cbe5cf6bf",
   "size": 1495040,
-  "changelog": "À l'import d'un fichier 3MF, vous pouvez changer ses couleurs : choisissez une de vos bobines pour chaque filament, et Bambu Studio ouvre une copie avec ces couleurs, à découper. Votre fichier d'origine n'est pas modifié."
+  "changelog": "Corrige l'affichage du bureau de DSM : les icônes de la barre du haut n'apparaissent plus en double. Après la mise à jour, rechargez la page de DSM."
 }
