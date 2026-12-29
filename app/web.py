@@ -16,6 +16,7 @@ from flask import Flask, Response, abort, jsonify, redirect, request, send_file,
 from . import backup, discovery, models, stats, threemf
 from .archive import CHOICES, folders
 from .barcodes import Barcodes
+from .camera import Camera
 from .care import Care, past_day
 from .catalog import Catalog
 from .control import LOCKED, Control, Locked
@@ -150,6 +151,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
 
     sessions = Sessions()
     control = Control(db, tracker, printer)
+    camera = Camera(db, printer.model)
     care = Care(db)
     costs = Costs(db, printer.model)
 
@@ -204,7 +206,7 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
         costs.attach(active, tracker.view()["remaining_min"])
         return jsonify(
             machine=MACHINE, version=installed(), printer={"model": printer.model(), **models.profile(printer.model()), "status": printer.status, "detail": printer.detail, "files_ok": printer.files_ok, "read_at": printer.last_message, **tracker.view()},
-            control=control.view(), alerts=alerts(), care=sum(t["due"] for t in maintenance()["tasks"]),
+            control=control.view(), light=control.light(), camera=camera.supported(), alerts=alerts(), care=sum(t["due"] for t in maintenance()["tasks"]),
             spools=[{**s, "color_code": catalog.code(s)} for s in spools], shopping=shopping.view(spools), active=active[0] if active else None, month=month, todo=todo,
             low_g=float(s["low_g"]), dry_days=int(s["dry_days"]), actions=actions, keep_files=s["files_gb"] != "0", scanner=s["scanner"] == "1")
 
@@ -932,6 +934,31 @@ def create_app(db, tracker, printer, share: str = "") -> Flask:
             return Response(str(error), 423)
         except ValueError as error:
             return bad(str(error))
+
+    @app.post("/api/light")
+    def light():
+        data = body()
+        try:
+            return jsonify(control.set_light(data.get("on"), data.get("token")))
+        except Locked as error:
+            return Response(str(error), 423)
+        except ValueError as error:
+            return bad(str(error))
+
+    @app.post("/api/camera")
+    def camera_image():
+        """Une image à la fois : une vidéo continue ne passerait pas par DSM, et bloquerait un fil du serveur."""
+        data = body()
+        if not control.allowed(data.get("token")):
+            return Response(LOCKED, 423)
+        after = data.get("after")
+        try:
+            number_, image = camera.frame(after if isinstance(after, int) else 0)
+        except ValueError as error:
+            return bad(str(error))
+        response = jsonify(number=number_, data=base64.b64encode(image).decode())
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.get("/api/sd")
     def sd_get():

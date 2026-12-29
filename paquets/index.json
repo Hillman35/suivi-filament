@@ -1,7 +1,7 @@
 {
-  "version": "1.50.0-0063",
-  "file": "SuiviFilament-1.50.0-0063.spk",
-  "md5": "0af57fe7ac99a87e14a5b227f3681523",
+  "version": "1.51.0-0064",
+  "file": "SuiviFilament-1.51.0-0064.spk",
+  "md5": "7b5a9ac42ac5db7fd506c54f8fc0968f",
   "size": 1505280,
-  "changelog": "Le statut de l'imprimante affiche l'étape en cours : chauffe, nivellement, nettoyage de la buse, purge, raison d'une pause, et le numéro de la couche."
+  "changelog": "Voir la caméra de l'imprimante (A1, A2L et P1) et allumer ou éteindre sa lumière, même sans le mode LAN. Le code d'accès est demandé une fois par appareil."
 }

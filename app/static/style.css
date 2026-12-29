@@ -381,3 +381,7 @@ dialog:has(.zoom) { width: fit-content; max-width: calc(100vw - 24px); }
 .zoom img { display: block; margin: 0 auto; max-width: 100%; width: min(1100px, 90vw, 107vh); max-height: 80vh; object-fit: contain; border-radius: 8px; cursor: zoom-out; }
 .zoom figcaption { margin-top: 12px; font-weight: 600; overflow-wrap: anywhere; }
 .crossbar:has(+ .zoom) .cross { margin: -14px -14px 0 0; }
+/* Caméra */
+#camera { margin: 16px auto 0; max-width: 960px; text-align: center; }
+#camera img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 12px; background: #000; }
+#camera figcaption { margin-top: 6px; }

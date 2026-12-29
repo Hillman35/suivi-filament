@@ -153,8 +153,9 @@ class Printer:
             time.sleep(.2)
         return "L'imprimante n'a pas encore répondu."
 
-    def command(self, message: dict, wait: float = 8) -> dict:
-        """Envoie une commande et attend la réponse qui porte son numéro. Voir control.py pour les conditions."""
+    def command(self, message: dict, wait: float = 8, section: str = "print", done=None) -> dict:
+        """Envoie une commande et attend la réponse qui porte son numéro, ou que done() constate son effet.
+        Voir control.py pour les conditions."""
         client, serial = self.client, self.db.settings()["serial"]
         if not client or self.status != "online" or not client.is_connected():
             raise ValueError("L'imprimante n'est pas connectée.")
@@ -162,9 +163,14 @@ class Printer:
         number = str(self.sequence)
         answer = self.answers[number] = queue.Queue()
         try:
-            client.publish(f"device/{serial}/request", json.dumps({"print": {**message, "sequence_id": number}}), qos=1)
-            return answer.get(timeout=wait)
-        except queue.Empty:
+            client.publish(f"device/{serial}/request", json.dumps({section: {**message, "sequence_id": number}}), qos=1)
+            end = time.monotonic() + wait
+            while time.monotonic() < end:
+                try:
+                    return answer.get(timeout=.2 if done else wait)
+                except queue.Empty:
+                    if done and done():
+                        return {"result": "success"}
             return {}
         finally:
             del self.answers[number]
@@ -190,6 +196,11 @@ class Printer:
                 model = discovery.model(info.get("module"))
                 if model:
                     self.db.set_settings({"model": model})
+            system = data.get("system")
+            if isinstance(system, dict):
+                waiting = self.answers.get(str(system.get("sequence_id")))
+                if waiting and "result" in system:
+                    waiting.put(system)
             if isinstance(data.get("print"), dict):
                 if "gcode_state" in data["print"] and "subtask_name" in data["print"]:
                     self.last_full = time.monotonic()
