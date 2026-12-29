@@ -64,9 +64,15 @@ En haut de la page, un schéma montre l'imprimante reconnue, ses AMS, la bobine 
 
 Pendant une impression, l'étape en cours est affichée : chauffe, nivellement, nettoyage de la buse, purge, raison d'une pause… Avant la première couche, la liste des étapes prévues par l'imprimante montre où elle en est ; ensuite, c'est le numéro de la couche. La page se met à jour toutes les 5 secondes : une étape très courte peut ne pas apparaître.
 
+## Caméra et lumière
+
+Sous le schéma, **Voir la caméra** affiche l'image de l'imprimante et **Lumière** allume ou éteint sa lampe. Les deux fonctionnent en mode Cloud comme en mode LAN, sans mode développeur. Chaque appareil doit donner une fois le code d'accès de l'imprimante.
+
+La caméra se lit sur les A1, A1 mini, A2L, P1P et P1S, avec une image toutes les une à deux secondes environ. Les autres modèles diffusent une vidéo que l'application ne lit pas. L'application ne se connecte à la caméra que pendant que vous la regardez, et n'enregistre aucune image. L'imprimante et le NAS doivent pouvoir communiquer par le port 6000.
+
 ## Mode Cloud ou mode LAN
 
-Dans les **Réglages**, **Cloud** est le choix de départ : l'application suit les impressions sans rien commander, et Bambu Handy continue de fonctionner.
+Dans les **Réglages**, **Cloud** est le choix de départ : l'application suit les impressions et ne commande que la lumière, et Bambu Handy continue de fonctionner.
 
 **LAN** ajoute des commandes : pause, reprise, arrêt, chargement, déchargement et recharge automatique. L'imprimante ne les accepte que si son mode LAN et son mode développeur sont activés sur son écran. Bambu Handy et l'envoi par le cloud ne fonctionnent alors plus avec elle. **Vérifier les commandes** indique si elle les accepte.
 
@@ -109,7 +115,7 @@ Dans les **Réglages**, **Voir et libérer la carte SD** liste les fichiers d'im
 
 Une option, désactivée au départ, supprime le fichier après chaque impression réussie, une fois son poids enregistré. Les fichiers présents à l'activation sont conservés, ainsi que ceux des impressions ratées ou sans poids. Un modèle copié ensuite à la main puis imprimé sera supprimé lui aussi.
 
-L'application ne supprime rien pendant une impression, ne formate pas la carte et ne touche pas aux vidéos. En dehors de ces suppressions, elle lit seulement l'imprimante.
+L'application ne supprime rien pendant une impression, ne formate pas la carte et ne touche pas aux vidéos. En dehors de ces suppressions, de la lumière et des commandes du mode LAN, elle lit seulement l'imprimante.
 
 ## Catalogue Bambu Lab
 
@@ -192,7 +198,7 @@ Sur le NAS, une sauvegarde est aussi écrite chaque jour où la base change dans
 
 - Le poids est celui calculé à la découpe, ce n'est pas une mesure. Pour une impression arrêtée, il est estimé selon l'avancement. Tout se corrige dans **Historique**, ou en pesant la bobine.
 - Une impression commencée et finie pendant que le NAS est éteint n'est pas vue. Ajoutez-la avec **Ajouter une consommation**.
-- En mode Cloud, l'application ne commande jamais l'imprimante et le mode développeur n'est pas nécessaire. Il ne l'est que pour les commandes du mode LAN.
+- En mode Cloud, l'application ne commande que la lumière de l'imprimante et le mode développeur n'est pas nécessaire. Il ne l'est que pour les commandes du mode LAN.
 - N'ouvrez pas ce port sur Internet. Pour protéger la page chez vous, remplissez `APP_PASSWORD` dans `docker-compose.yml`.
 - Le code d'accès est enregistré en clair dans `data/filaments.db`.
 

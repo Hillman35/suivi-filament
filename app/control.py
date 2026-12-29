@@ -1,7 +1,7 @@
-"""Commandes de l'imprimante, seulement si la personne a choisi le mode LAN dans les réglages.
+"""Commandes de l'imprimante, seulement si la personne a choisi le mode LAN dans les réglages. Seule la lumière fait exception.
 
 L'imprimante n'obéit à une autre application que Bambu Studio qu'avec son mode LAN et son mode développeur, tous deux
-réglés sur son écran. En mode Cloud, l'application ne fait que lire. Le port de l'application étant ouvert à tout le
+réglés sur son écran. La lumière est la seule commande qu'elle accepte aussi en mode Cloud. Le port de l'application étant ouvert à tout le
 réseau, un appareil ne peut commander qu'après avoir donné le code d'accès de l'imprimante."""
 from __future__ import annotations
 
@@ -22,7 +22,8 @@ REFILL = 1 << 10                # bit de « home_flag »
 TRIES, PAUSE = 5, 300
 NOT_ALLOWED = ("L'imprimante refuse les commandes. Sur son écran, activez le mode LAN, puis le mode développeur, "
                "et redémarrez-la.")
-LOCKED = "Donnez le code d'accès de l'imprimante pour la commander depuis cet appareil."
+LOCKED = "Donnez le code d'accès de l'imprimante pour la commander et voir sa caméra depuis cet appareil."
+NO_LIGHT = "L'imprimante a refusé de changer la lumière."
 
 
 class Locked(ValueError):
@@ -110,6 +111,48 @@ class Control:
                     refill, can = bool(flag & REFILL), can + ["refill"]
             return {"mode": "lan", "accepted": self.accepted(), "can": can, "load": load, "unload": unload,
                     "refill": refill, "busy": self._busy()}
+
+    # ---------------------------------------------------------------- lumière
+
+    def _lights(self) -> dict[str, bool]:
+        """Lampes de la chambre et leur état. Les H2 en ont deux, commandées ensemble."""
+        report = self.tracker.state.get("lights_report")
+        return {x["node"]: x.get("mode") != "off" for x in (report if isinstance(report, list) else [])
+                if isinstance(x, dict) and str(x.get("node")).startswith("chamber_light")}
+
+    def light(self) -> bool | None:
+        """Allumée ou éteinte ; None si l'imprimante est injoignable ou n'annonce pas de lampe."""
+        with self.tracker.lock:
+            lights = self._lights()
+            return any(lights.values()) if lights and self.printer.status == "online" and not self.tracker.need_sync else None
+
+    def set_light(self, on, token="") -> dict:
+        if not self.allowed(token):
+            raise Locked(LOCKED)
+        if not isinstance(on, bool):
+            raise ValueError("Requête invalide.")
+        if not self.lock.acquire(blocking=False):
+            raise ValueError("Une commande est déjà en cours.")
+        try:
+            if self.light() is None:
+                raise ValueError("L'imprimante n'est pas connectée, ou n'annonce pas de lumière.")
+            for node in self._lights():
+                message = {"command": "ledctrl", "led_node": node, "led_mode": "on" if on else "off",
+                           "led_on_time": 500, "led_off_time": 500, "loop_times": 0, "interval_time": 0}
+                answer = self.printer.command(message, 6, "system", lambda n=node: self._lights().get(n) == on)
+                result = str(answer.get("result", "")).lower()
+                if not result:
+                    return {"message": "Commande envoyée, mais l'imprimante ne l'a pas confirmée."}
+                if result != "success":
+                    log.warning("Lumière refusée : %s", str(answer.get("reason", ""))[:80])
+                    raise ValueError(NO_LIGHT)
+                with self.tracker.lock:         # sans attendre le prochain état envoyé par l'imprimante
+                    self.tracker.state["lights_report"] = [
+                        {**x, "mode": message["led_mode"]} if isinstance(x, dict) and x.get("node") == node else x
+                        for x in self.tracker.state.get("lights_report") or []]
+        finally:
+            self.lock.release()
+        return {"message": ""}
 
     def _undirected(self, slot) -> bool:
         """AMS relié aux deux buses : l'imprimante attend qu'on lui dise laquelle."""

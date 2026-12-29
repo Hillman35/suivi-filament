@@ -1,1 +1,1 @@
-Le statut de l'imprimante affiche l'étape en cours : chauffe, nivellement, nettoyage de la buse, purge, raison d'une pause, et le numéro de la couche.
+Voir la caméra de l'imprimante (A1, A2L et P1) et allumer ou éteindre sa lumière, même sans le mode LAN. Le code d'accès est demandé une fois par appareil.

@@ -158,7 +158,7 @@ function renderPrinter() {
   let html = alertsHtml() + `<div class="machine">${machine(p.frame)}<div><strong>${p.model ? `Bambu Lab ${esc(p.model)}` : nobody ? 'Aucune imprimante connectée' : 'Imprimante Bambu Lab'}</strong>
     ${nobody ? '<p class="small soft">Une fois connectée, son modèle, ses bobines et l\'impression en cours s\'affichent ici.</p><button class="main" data-act="settings">Connecter mon imprimante</button>' : state}</div>
     ${nobody ? '' : `<div class="reread"><button data-act="reread" aria-label="Actualiser l'état de l'imprimante"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg><span>Actualiser</span></button><span id="read-at" class="small soft num"></span></div>`}</div>`;
-  if (!nobody || p.slots.some(sl => sl.spool_id)) html += diagram(p) + commands();
+  if (!nobody || p.slots.some(sl => sl.spool_id)) html += diagram(p) + commands() + watchHtml();
 
   const a = S.active, online = p.status === 'online';
   if (!a && online) html += stageHtml(p.stage);        // calibration lancée depuis l'imprimante
@@ -172,7 +172,7 @@ function renderPrinter() {
     for (const s of S.spools.filter(s => s.reserved_g > s.remaining_g))
       html += `<p class="notice">Il reste ${grams(s.remaining_g)} de ${esc(spoolName(s))} et l'impression en demande ${grams(s.reserved_g)}.${esc(relief(s))}</p>`;
   }
-  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; keepCamera(); }
   drawPaths();
   if ($('#read-at')) {        // hors du reste : il change à chaque message
     const at = p.read_at && new Date(p.read_at * 1000), today = at && at.toDateString() === new Date().toDateString();
@@ -291,7 +291,7 @@ const savedToken = () => { try { return localStorage.getItem(KEY) || ''; } catch
 /* Exécute run(jeton). Si l'appareil n'est pas encore autorisé, demande d'abord le code d'accès. */
 async function withToken(run) {
   try { return await run(savedToken()); } catch (x) { if (!(x instanceof Locked)) throw x; }
-  open(`<h2>Code d'accès de l'imprimante</h2><form><p class="wide">Il protège votre imprimante : seul un appareil qui le connaît peut la commander. Il est demandé une fois sur cet appareil.</p>
+  open(`<h2>Code d'accès de l'imprimante</h2><form><p class="wide">Il protège votre imprimante : seul un appareil qui le connaît peut la commander et voir sa caméra. Il est demandé une fois sur cet appareil.</p>
     <label class="wide">Code d'accès<input name="code" type="password" autocomplete="off" required></label><div class="actions"><button class="main">Continuer</button>${cancel}</div></form>`, async f => {
     const { token } = await api('POST', '/api/control/unlock', { code: f.code });
     savedToken.value = token;
@@ -328,7 +328,7 @@ function showMode() {
   if (!box || box.dataset.view === JSON.stringify([c.mode, c.accepted, c.can.includes('check')])) return;
   box.dataset.view = JSON.stringify([c.mode, c.accepted, c.can.includes('check')]);
   const state = { true: '<span class="ok">L\'imprimante accepte les commandes.</span>', false: '<span class="warn">L\'imprimante refuse les commandes : son mode développeur n\'est pas activé.</span>', null: 'On ne sait pas encore si l\'imprimante accepte les commandes.' }[c.accepted];
-  box.innerHTML = `<label class="check"><input type="radio" name="mode" value="cloud" ${c.mode === 'lan' ? '' : 'checked'}><span>Cloud<small>L'application suit les impressions sans rien commander. Bambu Handy et l'envoi par le cloud continuent de fonctionner.</small></span></label>
+  box.innerHTML = `<label class="check"><input type="radio" name="mode" value="cloud" ${c.mode === 'lan' ? '' : 'checked'}><span>Cloud<small>L'application suit les impressions et ne commande que la lumière. Bambu Handy et l'envoi par le cloud continuent de fonctionner.</small></span></label>
     <label class="check"><input type="radio" name="mode" value="lan" ${c.mode === 'lan' ? 'checked' : ''}><span>LAN, avec commandes<small>Pause, reprise, arrêt, chargement et déchargement depuis l'application. Bambu Handy et le cloud ne fonctionnent plus avec cette imprimante.</small></span></label>
     ${c.mode === 'lan' ? `<p id="accepted" role="status">${state}</p><p><button data-act="control-check" ${c.can.includes('check') ? '' : 'disabled'}>Vérifier les commandes</button></p>` : ''}
     <details ${c.mode === 'lan' && c.accepted !== true ? 'open' : ''}><summary>Activer le mode LAN sur l'imprimante</summary><p class="small">Ce choix ne change rien sur l'imprimante : il faut aussi le faire sur son écran.</p>
@@ -337,7 +337,7 @@ function showMode() {
 }
 async function setMode(mode) {
   try {
-    const save = async token => { await api('PUT', '/api/settings', { mode, token }); await refresh(); toast(mode === 'lan' ? 'Mode LAN : commandes activées' : 'Mode Cloud : lecture seule'); };
+    const save = async token => { await api('PUT', '/api/settings', { mode, token }); await refresh(); toast(mode === 'lan' ? 'Mode LAN : commandes activées' : 'Mode Cloud : seule la lumière se commande'); };
     await (mode === 'lan' ? withToken(save) : save(''));
   } finally { if ($('#mode')) { $('#mode').dataset.view = ''; showMode(); } }
 }
@@ -1887,6 +1887,8 @@ const ACTIONS = {
     finally { for (const x of document.querySelectorAll('[data-act=reread]')) { x.disabled = false; x.classList.remove('turning'); } }
   },
   control: b => control(b.dataset.do),
+  light: b => setLight(b),
+  camera: b => Cam.on ? closeCamera() : openCamera(b),
   'control-check': () => send('check'),
   'find-printer': b => findPrinter(b),
   'save-file': b => saveFile(history.prints.find(p => p.id === +b.dataset.print), b.dataset.kind),
