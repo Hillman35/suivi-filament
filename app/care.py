@@ -155,12 +155,12 @@ class Care:
             if limit:
                 parts.append((hours / limit, "hours", limit - hours))
             used, unit, left = max(parts)
-            tasks.append({"key": key, "name": name, "how": how, "supplies": supplies(key, how), "every": every, "hours": round(hours, 1), "limit": limit,
+            tasks.append({"key": key, "name": name, "how": how, "supplies": supplies(key, how), "every": every, "hours": round(hours, 3), "limit": limit,
                           "done": done.get(key, [])[::-1][:10], "asked": key in asked, "due": used >= 1 or key in asked,
-                          "used": round(min(max(used, 0), 1), 3), "unit": unit, "left": round(left, 1)})
+                          "used": round(min(max(used, 0), 1), 3), "unit": unit, "left": round(left, 3 if unit == "hours" else 1)})      # heures à la minute près
         tasks.sort(key=lambda t: (not t["due"], -t["used"]))
         return {"ready": True, "model": model, "tasks": tasks, "source": WIKI + page, "start": start,
-                "hours": round(sum(w[1] for w in work), 1), "first": min((w[0] for w in work), default=None)}
+                "hours": round(sum(w[1] for w in work), 3), "first": min((w[0] for w in work), default=None)}
 
     def _task(self, model: str, key: str) -> str:
         if key not in GUIDES.get(model, ({}, ""))[0] or not self.db.settings()["serial"]:
