@@ -1,1 +1,1 @@
-À l'import d'un fichier 3MF, vous pouvez changer ses couleurs : choisissez une de vos bobines pour chaque filament, et Bambu Studio ouvre une copie avec ces couleurs, à découper. Votre fichier d'origine n'est pas modifié.
+Le statut de l'imprimante affiche l'étape en cours : chauffe, nivellement, nettoyage de la buse, purge, raison d'une pause, et le numéro de la couche.

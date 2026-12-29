@@ -17,6 +17,7 @@ from .alerts import Alerts
 from .archive import Archive
 from .catalog import visible_color
 from .db import DB, now
+from .stages import Stages
 
 log = logging.getLogger("tracker")
 
@@ -119,6 +120,7 @@ class Tracker:
             self.loaded: dict[int, int | None] = {}  # emplacement engagé dans chaque buse
             self.emptied: tuple | None = None
             self.start_cmd: dict | None = None
+            self.stages = Stages()
             self.need_sync = True
 
     def replaced(self):
@@ -154,6 +156,7 @@ class Tracker:
                 if key not in ("ams", "vt_tray", "vir_slot"):
                     self.state[key] = value
             self._merge_trays(msg)
+            self.stages.update(self.state)
             first = self.need_sync
             if first:
                 if "gcode_state" not in msg or "subtask_name" not in msg:
@@ -493,7 +496,7 @@ class Tracker:
             slots += [s for s in assigned if s not in slots]
             return {
                 "gcode_state": self.state.get("gcode_state"),
-                "remaining_min": to_int(self.state.get("mc_remaining_time")),
+                "remaining_min": to_int(self.state.get("mc_remaining_time")), "stage": self.stages.view(self.state),
                 "active": self.active(), "units": self._view_units([s for s in slots if s < AMS_SLOTS]),
                 "has_ams": self.has_ams, "dual": self.dual,
                 "slots": [{

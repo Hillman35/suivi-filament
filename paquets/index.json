@@ -1,7 +1,7 @@
 {
-  "version": "1.49.1-0062",
-  "file": "SuiviFilament-1.49.1-0062.spk",
-  "md5": "804e5653b06cfa382cf2418cbe5cf6bf",
-  "size": 1495040,
-  "changelog": "Corrige l'affichage du bureau de DSM : les icônes de la barre du haut n'apparaissent plus en double. Après la mise à jour, rechargez la page de DSM."
+  "version": "1.50.0-0063",
+  "file": "SuiviFilament-1.50.0-0063.spk",
+  "md5": "0af57fe7ac99a87e14a5b227f3681523",
+  "size": 1505280,
+  "changelog": "Le statut de l'imprimante affiche l'étape en cours : chauffe, nivellement, nettoyage de la buse, purge, raison d'une pause, et le numéro de la couche."
 }

@@ -62,6 +62,8 @@ Si la recherche ne trouve rien, vérifiez que le pare-feu de DSM laisse entrer l
 
 En haut de la page, un schéma montre l'imprimante reconnue, ses AMS, la bobine de chaque emplacement et le chemin du filament engagé jusqu'à la buse. Il se dessine d'après ce que l'imprimante annonce. Touchez une bobine pour dire laquelle c'est. **Actualiser** relit l'état tout de suite ; sinon il se met à jour tout seul.
 
+Pendant une impression, l'étape en cours est affichée : chauffe, nivellement, nettoyage de la buse, purge, raison d'une pause… Avant la première couche, la liste des étapes prévues par l'imprimante montre où elle en est ; ensuite, c'est le numéro de la couche. La page se met à jour toutes les 5 secondes : une étape très courte peut ne pas apparaître.
+
 ## Mode Cloud ou mode LAN
 
 Dans les **Réglages**, **Cloud** est le choix de départ : l'application suit les impressions sans rien commander, et Bambu Handy continue de fonctionner.
